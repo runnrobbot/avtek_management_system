@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, PackageCheck, Plus, Send, Trash2, Wrench } from 'lucide-react'
+import { ArrowLeft, Download, PackageCheck, Plus, Send, Trash2, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { listAll, must, rpc } from '@/services/db'
+import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
+import { EximPanel } from '@/components/EximPanel'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { roTotals, searchTerm } from '@/lib/rules'
@@ -21,24 +23,53 @@ import { PrintButton } from '@/print/PrintPreview'
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
 const SHIP = 'PT Avtek Transutama\nPergudangan Bizhub, Blok GJ3-5-6\nJl Raya Serpong, Gunung Sindur\nBogor, Jawa Barat, Indonesia - 16340\nPhone : +6221 75675007'
 
+interface RekapRo {
+  ro_id: string; ro_date: string; ro_no: string; vendor_name: string; line_no: number; description: string; pn: string; sn: string; qty: number; uom: string; scope: string; ro_status: string
+  exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
+  rn_date: string | null; rn_no: string | null; rn_qty: number | null; rn_uom: string | null; received_by_name: string | null; inspection_status: string | null
+}
+// Urutan kolom mengikuti sheet "REKAP RO" pada workbook US COMP-REKAP PO DAN RO.
+const REKAP_RO: CsvColumn<RekapRo>[] = [
+  { header: 'Date', value: (r) => r.ro_date }, { header: 'Repair Order', value: (r) => r.ro_no }, { header: 'Vendor', value: (r) => r.vendor_name },
+  { header: 'Description', value: (r) => r.description }, { header: 'Part Number', value: (r) => r.pn }, { header: 'Serial Number', value: (r) => r.sn },
+  { header: 'Qty', value: (r) => r.qty }, { header: 'UOM', value: (r) => r.uom }, { header: 'Scope', value: (r) => r.scope },
+  { header: 'Shipper (Export)', value: (r) => r.exp_shipper }, { header: 'AWB (Export)', value: (r) => r.exp_awb }, { header: 'Date Shipment (Export)', value: (r) => r.exp_ship_date },
+  { header: 'Shipper (Import)', value: (r) => r.imp_shipper }, { header: 'AWB (Import)', value: (r) => r.imp_awb }, { header: 'Date Shipment (Import)', value: (r) => r.imp_ship_date },
+  { header: 'Catatan Exim', value: (r) => r.exim_note }, { header: 'Date Received (RN)', value: (r) => r.rn_date }, { header: 'Number Receiving Notice', value: (r) => r.rn_no },
+  { header: 'Qty Received', value: (r) => r.rn_qty }, { header: 'UoM Received', value: (r) => r.rn_uom }, { header: 'Received By', value: (r) => r.received_by_name },
+  { header: 'Inspection', value: (r) => r.inspection_status }, { header: 'Status RO', value: (r) => r.ro_status },
+]
+
 function RoList() {
-  const nav = useNavigate(); const { role } = useAuth(); const [status, setStatus] = useState('')
-  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'scope'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
+  const nav = useNavigate(); const { role } = useAuth(); const [status, setStatus] = useState(''); const toast = useToast(); const exp = useAction()
+  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'scope', 'exp_awb', 'imp_awb', 'exim_note'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
+  const exportRekap = () => exp.run(async () => {
+    try {
+      const rows = await listAll<RekapRo>({ table: 'v_rekap_ro', search: t.search, searchCols: ['ro_no', 'vendor_name', 'scope', 'exp_awb', 'imp_awb', 'exim_note', 'pn', 'sn'],
+        eq: { ro_status: status }, order: { col: 'ro_date', asc: true } })
+      if (!rows.length) return toast('warning', 'Tidak ada data RO untuk diekspor.')
+      rows.sort((a, b) => a.ro_date.localeCompare(b.ro_date) || a.ro_no.localeCompare(b.ro_no) || a.line_no - b.line_no || (a.rn_no ?? '').localeCompare(b.rn_no ?? ''))
+      downloadExcelCsv(`Rekap RO ${new Date().toISOString().slice(0, 10)}.csv`, toTsv(rows, REKAP_RO))
+      toast('success', `Rekap RO diekspor (${rows.length} baris).`)
+    } catch (e) { toast('error', (e as Error).message) }
+  })
   const cols: Column<RepairOrder>[] = [
     { key: 'no', header: 'RO No', sortKey: 'no', mobile: 'title', cell: (r) => <DocNo>{r.no}</DocNo> },
     { key: 'date', header: 'Date', sortKey: 'ro_date', cell: (r) => fmtDate(r.ro_date) },
     { key: 'vendor', header: 'Vendor', cell: (r) => r.vendor_name },
     { key: 'scope', header: 'Scope', cell: (r) => r.scope || '-' },
     { key: 'us', header: 'US Component', cell: (r) => r.us_component_id ? <Badge tone="blue">Terhubung</Badge> : '-' },
+    { key: 'awb', header: 'AWB Exp / Imp', cell: (r) => <span className="font-mono text-[12px]">{r.exp_awb || '-'} / {r.imp_awb || '-'}</span> },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
   ]
   return (
     <>
       <PageHeader title="Repair Order (AT-TBA)" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order' }]} subtitle="Dokumen terpisah dari PO, memakai layout form Repair Order sendiri. Nomor form final masih menunggu konfirmasi."
-        actions={canDo(role, 'ro.create') && <Button icon={Plus} onClick={() => nav('/purchasing/ro/new')}>Buat RO</Button>} />
+        actions={<><Button v="secondary" icon={Download} busy={exp.busy} onClick={() => void exportRekap()}>Ekspor rekap</Button>
+          {canDo(role, 'ro.create') && <Button icon={Plus} onClick={() => nav('/purchasing/ro/new')}>Buat RO</Button>}</>} />
       <PageBody>
         <Card pad={false}>
-          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="RO No, vendor, scope" /><FilterSelect label="Status" value={status} onChange={setStatus} options={['Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
+          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="RO No, vendor, scope, AWB, catatan Exim" /><FilterSelect label="Status" value={status} onChange={setStatus} options={['Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(r) => nav(`/purchasing/ro/${r.id}`)} empty={<EmptyState icon={Wrench} title="Belum ada Repair Order" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
@@ -167,6 +198,7 @@ function RoDetail() {
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn)}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand)}</dd></div>
           </dl>
         </Card>
+        <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
         <AuditTrail docType="ro" docId={r.id} />
       </PageBody>

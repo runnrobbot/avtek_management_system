@@ -14,6 +14,7 @@ import { Alert, Badge, Button, Card, ErrorState, KV, KVGrid, Spinner, StatusBadg
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { EximPanel } from '@/components/EximPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
 type PoLine = PoItem & { material_tickets: { no: string } | null }
@@ -75,6 +76,7 @@ export default function PoDetail() {
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
           </dl>
         </Card>
+        <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
         <Card title="Receiving Notice" pad={false}>
           {rns.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada penerimaan.</p> : <ul className="divide-y divide-ink-100">{rns.map((r) => <li key={r.id}><Link to={`/receiving/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{r.no}</DocNo><Badge>{r.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(r.rn_date)}</span></Link></li>)}</ul>}
         </Card>
