@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+*.log
+.env
+.env.local
+.env.*.local
+# file referensi & ekstraksi kerja (tidak dikomit)
+_prototype/
+_ref/
+*.zip
+*.pdf
+tools/ui-check/out/
+
+tools/proposal/dist/
+tools/proposal/preview/
+tools/proposal/proposal.full.html

@@ -1,0 +1,94 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { fdate } from '@/forms/fmt'
+import { GridForm, pageZoom, paginateGrow, logoUrl, type Bound, type Spec } from '@/forms/GridForm'
+import { LAYOUTS } from '@/forms/layouts'
+import type { MTPrint, PLPrint } from '@/forms/dto'
+
+export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string }
+export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean }
+
+const F = 'Arial, "Liberation Sans", Helvetica, sans-serif'
+const bd = '1px solid #000'
+const Box = ({ children, style, rowSpan }: { children?: ReactNode; style?: CSSProperties; rowSpan?: number }) => <td rowSpan={rowSpan} style={{ border: bd, padding: '3px 5px', fontSize: 11, ...style }}>{children}</td>
+
+/** Halaman dari form berbasis grid workbook (RN, DO, JO, PO, RO, RQ, SQ). */
+export function gridPages(spec: Spec, bound: Bound, pages: number): DocPage[] {
+  const key = spec.key; const grow = spec.items?.mode === 'grow'
+  const m = LAYOUTS[key].margins as { left?: number; right?: number; top?: number; bottom?: number }
+  const z = pageZoom(key, !grow)
+  const margins = { l: m.left || 0, r: m.right || 0, t: m.top || 0, b: m.bottom || 0 }
+  if (grow) return paginateGrow(spec, bound, z).map((part) => ({ key, zoom: z, margins, node: <GridForm spec={spec} bound={bound} part={part} /> }))
+  const cap = spec.items ? spec.items.last - spec.items.first + 1 : 0
+  return Array.from({ length: pages }, (_, p) => ({ key, zoom: z, margins, node: <GridForm spec={spec} bound={bound} itemsChunk={spec.items?.mode === 'pages' ? bound.items.slice(p * cap, (p + 1) * cap) : undefined} /> }))
+}
+export const plainPage = (key: string, node: ReactNode): DocPage => ({ key, node, zoom: 1, margins: { l: 0.45, r: 0.45, t: 0.5, b: 0.5 } })
+
+/* ---------- MT · AT-011 (mengikuti halaman PDF form) — 12 baris item per halaman ---------- */
+export const MT_ROWS = 12
+export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: number }) {
+  const items = d.items.slice(page * MT_ROWS, (page + 1) * MT_ROWS)
+  const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 3 : MT_ROWS) - items.length) }, () => null)]
+  const th = (t: string, w?: string) => <th style={{ border: bd, padding: '3px 2px', fontSize: 10, fontWeight: 400, width: w }}>{t}</th>
+  const last = page === pages - 1
+  return (
+    <div style={{ width: 700, fontFamily: F, color: '#000' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody>
+        <tr><td style={{ border: bd, width: 110, padding: 4, textAlign: 'center' }} rowSpan={5}><img src={logoUrl} alt="AVTEK" style={{ width: 96, height: 'auto' }} /></td><td colSpan={2} style={{ border: bd, textAlign: 'center', fontWeight: 700, fontSize: 18, padding: 6 }}>MATERIAL TICKET</td></tr>
+        <tr><Box style={{ width: 295 }}>1. Date &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{fdate(d.date, 'dd mmmm yyyy')}</b></Box><Box>5. P/N &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.pn}</b></Box></tr>
+        <tr><Box>2. MT No &nbsp;: &nbsp;<b>{d.no}</b></Box><Box>6. S/N &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.sn}</b></Box></tr>
+        <tr><Box>3. Priority &nbsp;: &nbsp;<b>{d.priority}</b></Box><Box rowSpan={2} style={{ verticalAlign: 'middle' }}>7. ECD &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
+        <tr><Box>4. JO &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.jo}</b></Box></tr>
+      </tbody></table>
+      <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
+        <thead><tr>{th('No.', '5%')}{th('8. Description', '17%')}{th('9. P/N', '12%')}{th('10. Alt Part Number', '12%')}{th('11. S/N', '9%')}{th('12. Qty Request', '8%')}{th('13 QTY Issued', '8%')}{th('14. Qty Bal.', '7%')}{th('15. Supplier', '11%')}{th('16. Remarks', '11%')}</tr></thead>
+        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box>{i?.pn}</Box><Box>{i?.alt}</Box><Box>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.supplier}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
+      </table>
+      {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
+        <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, verticalAlign: 'top' }}>Requested by,<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
+        <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<div style={{ height: 52 }} /><div>(Stock Keeper)</div></td>
+        <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
+      </tr></tbody></table>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, paddingTop: 4 }}><span>Form AT-011R1</span><span>{pages > 1 ? `Page ${page + 1}/${pages} · ` : ''}Distribution: Original PPIC, Yellow copy Production, Blue Work Package</span></div>
+    </div>
+  )
+}
+
+/* ---------- Pick List · AT-074 — 12 baris per halaman ---------- */
+export const PL_ROWS = 12
+const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
+export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: number }) {
+  const items = d.items.slice(page * PL_ROWS, (page + 1) * PL_ROWS)
+  const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 6 : PL_ROWS) - items.length) }, () => null)]
+  const fld = (l: string, v: string) => <div style={{ display: 'flex', gap: 6, padding: '3px 0', fontSize: 12 }}><span style={{ width: 70 }}>{l}</span><span>:</span><b>{v}</b></div>
+  return (
+    <div style={{ width: 640, fontFamily: F, color: '#000', border: bd, padding: '18px 26px 22px' }}>
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, margin: '4px 0 14px' }}>PICK LIST</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 30 }}>{fld('NAME', d.name)}{fld('J.O', d.jo)}{fld('DATE', fdate(d.date, 'dd mmmm yyyy'))}{fld('W.O', d.wo)}{fld('TAKE AT', d.takeAt)}{fld('RETURN AT', d.returnAt)}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', margin: '16px 0 12px', fontSize: 11 }}>{CATS.map((c) => <div key={c} style={{ textAlign: 'center' }}><div style={{ fontSize: 14, height: 18 }}>{d.cats.includes(c) ? '☑' : '☐'}</div>{c}</div>)}</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+        <thead><tr>{['NO.', 'DESCRIPTION', 'PART NO./TYPE', 'QUANTITY', 'REMAKS'].map((h, i) => <th key={h} style={{ border: bd, padding: '3px 4px', fontWeight: 400, width: ['8%', '34%', '24%', '14%', '20%'][i] }}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 22 }}><Box style={{ textAlign: 'center' }}>{i ? page * PL_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box>{i?.pn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
+      </table>
+      {page === pages - 1 && <div style={{ display: 'flex', justifyContent: 'space-around', marginTop: 26, fontSize: 11, textAlign: 'center' }}>
+        <div style={{ width: 200 }}>RECEIVED BY<div style={{ height: 44 }} /><div style={{ borderBottom: '1px solid #000' }} /><div style={{ fontSize: 10, marginTop: 2 }}>{d.receivedBy}</div></div>
+        <div style={{ width: 200 }}>PERSON ON DUTY<div style={{ height: 44 }} /><div style={{ borderBottom: '1px solid #000' }} /><div style={{ fontSize: 10, marginTop: 2 }}>{d.onDuty}</div></div>
+      </div>}
+      <div style={{ fontSize: 10, marginTop: 16, display: 'flex', justifyContent: 'space-between' }}><span>Form AT-074</span>{pages > 1 && <span>Page {page + 1}/{pages}</span>}</div>
+    </div>
+  )
+}
+
+/* ---------- kertas A4 ---------- */
+export function Paper({ page, preview, idx, total, draft }: { page: DocPage; preview?: boolean; idx: number; total: number; draft?: boolean }) {
+  const m = page.margins
+  return (
+    <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
+      <div style={{ zoom: page.zoom }}>{page.node}</div>
+      {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}
+      {preview && total > 1 && <div style={{ position: 'absolute', right: 8, bottom: 4, fontSize: 10, color: '#94a3b8' }}>Halaman {idx + 1}/{total}</div>}
+    </section>
+  )
+}
+export function Pages({ doc, preview }: { doc: DocBuild; preview?: boolean }) {
+  return <>{doc.pages.map((p, i) => <div key={i} style={{ marginBottom: preview ? 16 : 0 }}><Paper page={p} preview={preview} idx={i} total={doc.pages.length} draft={doc.draft} /></div>)}</>
+}

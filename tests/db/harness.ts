@@ -1,0 +1,58 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
+/* Menjalankan migration SQL asli di PGlite (PostgreSQL WASM).
+   Skema `auth` dan `storage` Supabase diganti stub minimal: auth.users, auth.uid() dari setting request.jwt.claim.sub,
+   storage.buckets/objects + storage.foldername(). Ini menguji SQL, RPC, constraint, dan RLS — BUKAN koneksi Supabase sungguhan. */
+const STUB = `
+create role anon nologin; create role authenticated nologin;
+create schema auth;
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}'::jsonb);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$
+  select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+grant usage on schema public, auth, storage to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated;
+grant select, insert on storage.objects to authenticated;
+`
+
+export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager'
+
+export class TestDb {
+  constructor(public db: PGlite) {}
+  static async create() {
+    const db = new PGlite()
+    await db.exec(STUB)
+    const dir = path.resolve(import.meta.dirname, '../../supabase/migrations')
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+      try { await db.exec(readFileSync(path.join(dir, f), 'utf8')) } catch (e) { throw new Error(`Migration ${f} gagal: ${(e as Error).message}`) }
+    }
+    return new TestDb(db)
+  }
+  /** Membuat user lewat auth.users (memicu trigger profil), lalu mengaktifkan role-nya sebagai superuser (setara bootstrap SQL). */
+  async user(role: Role | null, name = role ?? 'pending', active = true) {
+    const id = crypto.randomUUID()
+    await this.db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [id, `${name}@avtek.test`, JSON.stringify({ full_name: name })])
+    if (role) await this.db.query(`update public.profiles set role = $2, active = $3 where id = $1`, [id, role, active])
+    return id
+  }
+  /** Menjalankan query sebagai role `authenticated` dengan auth.uid() = uid (RLS & grant berlaku). */
+  async as<T = Record<string, unknown>>(uid: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
+    await this.db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false); set role ${uid ? 'authenticated' : 'anon'};`)
+    try { return (await this.db.query<T>(sql, params)).rows } finally { await this.db.exec('reset role') }
+  }
+  async one<T = Record<string, unknown>>(uid: string | null, sql: string, params: unknown[] = []): Promise<T> {
+    const r = await this.as<T>(uid, sql, params); return r[0]
+  }
+  async rpc<T = unknown>(uid: string, fn: string, args: unknown[]): Promise<T> {
+    const ph = args.map((_, i) => `$${i + 1}`).join(', ')
+    const r = await this.as<{ r: T }>(uid, `select public.${fn}(${ph}) as r`, args.map((a) => (a !== null && typeof a === 'object' ? JSON.stringify(a) : a)))
+    return r[0]?.r
+  }
+  async sql<T = Record<string, unknown>>(sql: string, params: unknown[] = []) { await this.db.exec('reset role'); return (await this.db.query<T>(sql, params)).rows }
+}

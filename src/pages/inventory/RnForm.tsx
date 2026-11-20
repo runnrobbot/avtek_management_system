@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { ArrowLeft, Copy, Plus, Send, Trash2 } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { useAction } from '@/hooks/useAsync'
+import { sb } from '@/lib/supabase'
+import { must, rpc, uploadAttachment } from '@/services/db'
+import { bytes, fmtQty, today } from '@/lib/format'
+import { searchTerm } from '@/lib/rules'
+import type { Customer, MissingItem, PurchaseOrder, RepairOrder, RoItem, ShopLine } from '@/lib/types'
+import { PageBody, PageHeader } from '@/components/layout/AppShell'
+import { Alert, Button, Card, Field, Tabs } from '@/components/ui/primitives'
+import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
+import { useToast } from '@/components/ui/overlay'
+import { CustomerPicker, PnPicker } from '@/components/shared'
+
+type Source = 'PO' | 'RO' | 'US'
+interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number }
+interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; reason: string }
+const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', reason: '' })
+
+export default function RnForm() {
+  const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session } = useAuth()
+  const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
+  const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
+  const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
+  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
+  const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
+  const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
+
+  const loadPo = useCallback(async (id: string) => {
+    const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('*').eq('id', id).single())
+    const out = await must<Outstanding[]>(sb().from('v_po_outstanding').select('po_item_id, pn, description, qty, qty_outstanding').eq('po_id', id))
+    setPo(o); setH((x) => ({ ...x, our_ref: o.no, our_ref_date: o.po_date }))
+    setLines(out.filter((i) => i.qty_outstanding > 0).map((i) => ({ ...blankUs(), ref: i.po_item_id, pn: i.pn, description: i.description, max: i.qty_outstanding, qty: i.qty_outstanding })))
+  }, [])
+  const loadRo = useCallback(async (id: string) => {
+    const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
+    const items = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', id).order('line_no'))
+    setRo(r); setH((x) => ({ ...x, our_ref: r.no, our_ref_date: r.ro_date }))
+    setLines(items.filter((i) => i.qty_received < i.qty).map((i) => ({ ...blankUs(), ref: i.id, pn: i.pn, description: i.description, sn: i.sn, max: i.qty - i.qty_received, qty: i.qty - i.qty_received })))
+  }, [])
+  useEffect(() => {
+    const p = sp.get('po'), r = sp.get('ro')
+    if (p) void loadPo(p).catch((e: Error) => setErr(e.message)); else if (r) void loadRo(r).catch((e: Error) => setErr(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const switchSrc = (s: Source) => { setSrc(s); setPo(null); setRo(null); setCust(null); setLines(s === 'US' ? [blankUs()] : []); setH((x) => ({ ...x, our_ref: '', our_ref_date: '' })) }
+  const searchPo = useCallback(async (q: string): Promise<Option[]> => {
+    let r = sb().from('purchase_orders').select('id, no, vendor_name, status').in('status', ['Issued', 'Partially Received']).order('created_at', { ascending: false }).limit(25)
+    const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,vendor_name.ilike.*${s}*`)
+    return (await must<Pick<PurchaseOrder, 'id' | 'no' | 'vendor_name' | 'status'>[]>(r)).map((o) => ({ value: o.id, label: o.no, sub: `${o.vendor_name} · ${o.status}` }))
+  }, [])
+  const searchRo = useCallback(async (q: string): Promise<Option[]> => {
+    let r = sb().from('repair_orders').select('id, no, vendor_name, status').in('status', ['Issued', 'Partially Received']).order('created_at', { ascending: false }).limit(25)
+    const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,vendor_name.ilike.*${s}*`)
+    return (await must<Pick<RepairOrder, 'id' | 'no' | 'vendor_name' | 'status'>[]>(r)).map((o) => ({ value: o.id, label: o.no, sub: `${o.vendor_name} · ${o.status}` }))
+  }, [])
+  const setM = (i: number, p: Partial<MissingItem>) => setMissing((x) => x.map((m, k) => (k === i ? { ...m, ...p } : m)))
+  const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  const submit = () => act.run(async () => {
+    setErr(null)
+    if (src === 'PO' && !po) return setErr('Pilih PO yang diterima.')
+    if (src === 'RO' && !ro) return setErr('Pilih RO yang diterima kembali.')
+    if (src === 'US' && !cust) return setErr('Pilih customer pemilik komponen.')
+    const used = lines.filter((l) => l.qty > 0)
+    if (!used.length) return setErr('Isi qty diterima minimal satu item.')
+    const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id) : -1
+    if (badUs >= 0) return setErr(`Komponen ${badUs + 1}: pilih Part Number dari Master Part Number.`)
+    const badM = missing.findIndex((m) => !m.part_number_id || !m.qty.trim())
+    if (badM >= 0) return setErr(`Missing item ${badM + 1}: pilih Part Number dari Master dan isi Qty, atau hapus barisnya.`)
+    const sum: Record<string, number> = {}; used.forEach((l) => { sum[l.ref] = (sum[l.ref] ?? 0) + l.qty })
+    const over = used.find((l) => src !== 'US' && sum[l.ref] > l.max)
+    if (over) return setErr(`Total qty ${over.pn} (${fmtQty(sum[over.ref])}) melebihi outstanding (${fmtQty(over.max)}).`)
+    try {
+      const id = await rpc<string>('rn_create', {
+        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: h.our_ref_date || null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
+        p_items: used.map((l) => src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
+          : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform }
+            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer, reason: l.reason }),
+      })
+      let upErr = ''
+      for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
+      toast(upErr ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}` : src === 'US' ? 'RN dicatat; komponen masuk US Component Monitoring.' : 'RN dibuat; item menunggu inspeksi.')
+      nav(`/receiving/${id}`)
+    } catch (e) { setErr((e as Error).message) }
+  })
+  return (
+    <>
+      <PageHeader title="Buat Receiving Notice (AT-008R1)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
+      <PageBody>
+        <Card>
+          <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Kembali dari RO' }, { value: 'US', label: 'US Component (customer)' }]} />
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {src === 'PO' && <Field label="Purchase Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={po?.id ?? null} label={po?.no} search={searchPo} onChange={(o) => o ? void loadPo(o.value).catch((e: Error) => setErr(e.message)) : (setPo(null), setLines([]))} placeholder="Cari PO outstanding…" />}</Field>}
+            {src === 'RO' && <Field label="Repair Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={ro?.id ?? null} label={ro?.no} search={searchRo} onChange={(o) => o ? void loadRo(o.value).catch((e: Error) => setErr(e.message)) : (setRo(null), setLines([]))} placeholder="Cari RO aktif…" />}</Field>}
+            {src === 'US' && <><Field label="(3) Supplier / Cust — customer" required className="sm:col-span-2">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
+              <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>
+              <Field label="Kode project">{(id) => <input id={id} className="input" value={h.project_code} onChange={(e) => setH({ ...h, project_code: e.target.value })} />}</Field></>}
+            <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
+            <Field label="(5) Date (Your Ref)">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
+            <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+            <Field label="(7) Date (Our Ref)" hint="Makna final pending confirmation.">{(id) => <input id={id} type="date" className="input" value={h.our_ref_date} onChange={(e) => setH({ ...h, our_ref_date: e.target.value })} />}</Field>
+          </div>
+        </Card>
+        <Card title="(8) Item diterima" subtitle={src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.'}
+          actions={src === 'US' && <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button>}>
+          {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
+            <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
+              {src === 'US' ? <>
+                <Field label="Part Number (Master PN)" required className="sm:col-span-3 lg:col-span-3">{(id) => <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '', uom: undefined })} />}</Field>
+                <Field label="Description" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled readOnly placeholder="Otomatis dari Master PN" />}</Field>
+                <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
+                <Field label="Manufacture" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
+                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
+                <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
+                <Field label="Reason customer" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.reason} onChange={(e) => setL(i, { reason: e.target.value })} />}</Field>
+              </> : <>
+                <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
+                <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
+                <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-2 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
+                {src === 'PO' && <>
+                  <Field label="Batch / lot" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.batch_lot} onChange={(e) => setL(i, { batch_lot: e.target.value })} />}</Field>
+                  <Field label="Kondisi" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="NEW" />}</Field>
+                  <Field label="Shelf life" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.shelf_life} onChange={(e) => setL(i, { shelf_life: e.target.value })} />}</Field>
+                  <Field label="Expiry" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
+                </>}
+                <div className="flex justify-end gap-1 lg:col-span-1">
+                  <Button v="ghost" size="sm" icon={Copy} title="Pecah baris (mis. beberapa S/N)" onClick={() => setLines([...lines.slice(0, i + 1), { ...l, qty: 0, sn: '' }, ...lines.slice(i + 1)])} aria-label="Pecah baris" />
+                  <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />
+                </div>
+              </>}
+            </div>))}</div>}
+        </Card>
+        <Card title="(9) Missing Item · (10) Document Received · (11)–(12)">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-ink-700">(9) Missing Item (maks. 6)</p>
+              {missing.map((m, i) => (
+                <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-xl border border-ink-200 p-2">
+                  <Field label="Part Number (Master PN)" className="col-span-12 sm:col-span-5">{(id) => <PnPicker id={id} value={m.part_number_id ?? null} label={m.pn || undefined} onChange={(p) => setM(i, p ? { part_number_id: p.id, pn: p.pn, desc: p.description } : { part_number_id: null, pn: '', desc: '' })} />}</Field>
+                  <Field label="Description" className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled readOnly />}</Field>
+                  <Field label="Qty" className="col-span-9 sm:col-span-2">{(id) => <input id={id} className="input" inputMode="decimal" value={m.qty} onChange={(e) => setM(i, { qty: e.target.value })} />}</Field>
+                  <div className="col-span-3 flex justify-end sm:col-span-1"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setMissing(missing.filter((_, k) => k !== i))} aria-label={`Hapus missing item ${i + 1}`} title="Hapus" /></div>
+                </div>))}
+              {missing.length < 6 && <Button size="sm" v="secondary" icon={Plus} onClick={() => setMissing([...missing, { desc: '', pn: '', qty: '', part_number_id: null }])}>Tambah missing item</Button>}
+              {missing.length === 0 && <p className="text-xs text-ink-500">Kosong = NIL pada cetakan.</p>}
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-ink-700">(10) Document Received</p>
+              <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
+                <label key={k} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />{l}</label>))}</div>
+            </div>
+            <Field label="(11) Non-Conformity">{(id) => <textarea id={id} className="input min-h-20" value={h.nonconformity} onChange={(e) => setH({ ...h, nonconformity: e.target.value })} />}</Field>
+            <Field label="(12) Suggestion">{(id) => <textarea id={id} className="input min-h-20" value={h.suggestion} onChange={(e) => setH({ ...h, suggestion: e.target.value })} />}</Field>
+          </div>
+        </Card>
+        <Card title="Dokumen pendukung" subtitle="Diunggah ke Supabase Storage setelah RN tersimpan (PDF/gambar/Excel/Word, maks. 10 MB).">
+          <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+          {files.length > 0 && <ul className="mt-2 text-xs text-ink-600">{files.map((f) => <li key={f.name}>{f.name} · {bytes(f.size)}</li>)}</ul>}
+        </Card>
+        {err && <Alert kind="error">{err}</Alert>}
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Simpan RN</Button></div>
+      </PageBody>
+    </>
+  )
+}

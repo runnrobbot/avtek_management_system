@@ -1,0 +1,89 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { FilePlus2 } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { useAction } from '@/hooks/useAsync'
+import { sb } from '@/lib/supabase'
+import { rpc, toDbError } from '@/services/db'
+import { canDo } from '@/lib/roles'
+import { fmtDateTime } from '@/lib/format'
+import type { MatCategory, PartNumber, PnRequest } from '@/lib/types'
+import { PageBody, PageHeader } from '@/components/layout/AppShell'
+import { Alert, Badge, Button, Card, EmptyState, Field, Tabs } from '@/components/ui/primitives'
+import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
+import { Modal, useToast } from '@/components/ui/overlay'
+import { DocNo, PnPicker } from '@/components/shared'
+import { CATEGORIES } from '@/pages/master/PartNumbers'
+
+type Row = PnRequest & { quotations: { no: string; type: string } | null }
+
+function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
+  const toast = useToast(); const act = useAction()
+  const [mode, setMode] = useState<'new' | 'existing' | 'reject'>('new')
+  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: r.uom, category: 'CONSUMABLE' as MatCategory })
+  const [pick, setPick] = useState<PartNumber | null>(null); const [note, setNote] = useState(''); const [err, setErr] = useState<string | null>(null)
+  const go = () => act.run(async () => {
+    setErr(null)
+    try {
+      if (mode === 'new') {
+        if (!f.pn.trim() || !f.description.trim()) return setErr('PN dan Description wajib diisi.')
+        const { data, error } = await sb().from('part_numbers').insert(f).select('id').single()
+        if (error) return setErr(toDbError(error).code === '23505' ? `PN ${f.pn} sudah terdaftar — gunakan opsi "PN yang sudah ada".` : toDbError(error).message)
+        await rpc('pn_request_resolve', { p_id: r.id, p_action: 'register', p_part_number_id: (data as { id: string }).id, p_note: note })
+      } else if (mode === 'existing') {
+        if (!pick) return setErr('Pilih PN dari Master.')
+        await rpc('pn_request_resolve', { p_id: r.id, p_action: 'register', p_part_number_id: pick.id, p_note: note })
+      } else {
+        if (!note.trim()) return setErr('Alasan penolakan wajib diisi.')
+        await rpc('pn_request_resolve', { p_id: r.id, p_action: 'reject', p_part_number_id: null, p_note: note })
+      }
+      toast('success', 'Pengajuan PN diproses.'); onDone()
+    } catch (e) { setErr((e as Error).message) }
+  })
+  return (
+    <Modal open onClose={onClose} title={`Tindak lanjut PN ${r.pn}`} footer={<><Button v="secondary" onClick={onClose}>Batal</Button><Button v={mode === 'reject' ? 'danger' : 'primary'} busy={act.busy} onClick={() => void go()}>{mode === 'reject' ? 'Tolak' : 'Simpan'}</Button></>}>
+      <div className="space-y-4">
+        <Tabs value={mode} onChange={setMode} tabs={[{ value: 'new', label: 'Daftarkan PN baru' }, { value: 'existing', label: 'PN yang sudah ada' }, { value: 'reject', label: 'Tolak' }]} />
+        {mode === 'new' && <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => setF({ ...f, pn: e.target.value })} />}</Field>
+          <Field label="UOM" required>{(id) => <input id={id} className="input uppercase" value={f.uom} onChange={(e) => setF({ ...f, uom: e.target.value })} />}</Field>
+          <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>
+          <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as MatCategory })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+          <p className="self-end text-xs text-ink-500">Atribut lain dapat dilengkapi di Master Part Number.</p>
+        </div>}
+        {mode === 'existing' && <Field label="PN di Master">{(id) => <PnPicker id={id} value={pick?.id ?? null} label={pick?.pn} onChange={setPick} />}</Field>}
+        <Field label={mode === 'reject' ? 'Alasan penolakan' : 'Catatan'} required={mode === 'reject'}>{(id) => <textarea id={id} className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        {err && <Alert kind="error">{err}</Alert>}
+      </div>
+    </Modal>
+  )
+}
+
+export default function PnRequests() {
+  const { role } = useAuth()
+  const [status, setStatus] = useState<'Open' | 'Registered' | 'Rejected'>('Open'); const [sel, setSel] = useState<Row | null>(null)
+  const t = useServerTable<Row>({ table: 'pn_requests', select: '*, quotations(no, type)', searchCols: ['pn', 'description'], eq: { status }, defaultSort: { col: 'requested_at', asc: false } })
+  const can = canDo(role, 'pn.request.resolve')
+  const cols: Column<Row>[] = [
+    { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
+    { key: 'desc', header: 'Description', cell: (r) => r.description },
+    { key: 'q', header: 'Quotation', cell: (r) => r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : '-' },
+    { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
+    { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
+    { key: 'resp', header: 'Respon', cell: (r) => r.response_note || '-' },
+  ]
+  return (
+    <>
+      <PageHeader title="Pengajuan PN Baru" crumbs={[{ label: 'Sales' }, { label: 'Pengajuan PN' }]} subtitle="PN pada quotation yang disetujui customer tetapi belum ada di Master. Sales tidak membuat Master PN; Engineering menindaklanjuti di sini." />
+      <PageBody>
+        <Card pad={false}>
+          <Toolbar><Tabs value={status} onChange={setStatus} tabs={[{ value: 'Open', label: 'Open' }, { value: 'Registered', label: 'Registered' }, { value: 'Rejected', label: 'Rejected' }]} /><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / description" /></Toolbar>
+          <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} onRowClick={can && status === 'Open' ? setSel : undefined}
+            empty={<EmptyState icon={FilePlus2} title={status === 'Open' ? 'Tidak ada pengajuan terbuka' : 'Tidak ada data'} />} />
+          <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
+        </Card>
+      </PageBody>
+      {sel && <Resolve r={sel} onClose={() => setSel(null)} onDone={() => { setSel(null); t.reload() }} />}
+    </>
+  )
+}

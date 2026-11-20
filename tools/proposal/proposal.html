@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Proposal Sistem Manajemen Internal AVTEK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 0; }
+  :root { --ink: #1b1b1b; --ink8: #262626; --ink6: #4d4d4d; --ink5: #666; --ink2: #d9d9d9; --ink1: #ececec; --surf: #f0f0f0; --brand: #e0662f; --brand8: #82361a; --brand1: #fdf2ec; --gold: #c9a227; --green: #0f8a5f; --red: #c8302c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { counter-reset: pg; font-family: Inter, Arial, sans-serif; color: var(--ink8); font-size: 10.5pt; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h1, h2, h3, .disp { font-family: Montserrat, Inter, Arial, sans-serif; }
+  .page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; background: #fff; }
+  .page { counter-increment: pg; } .ftr .pn::before { content: counter(pg); }
+  .page:last-child { page-break-after: auto; }
+  .stripes { background-image: repeating-linear-gradient(-45deg, rgba(224,102,47,.55) 0 3px, transparent 3px 22px); }
+
+  /* ---------- cover ---------- */
+  .cover { background: var(--ink); color: #fff; }
+  .cover .band { position: absolute; right: -40mm; top: -30mm; width: 150mm; height: 360mm; transform: rotate(18deg); opacity: .5; }
+  .cover .corner { position: absolute; left: 0; bottom: 0; width: 100%; height: 6mm; background: linear-gradient(90deg, var(--brand), var(--gold)); }
+  .cover .logo { position: absolute; left: 22mm; top: 24mm; width: 30mm; height: 30mm; background: #fff; border-radius: 6mm; display: grid; place-items: center; }
+  .cover .logo img { width: 24mm; }
+  .cover .kicker { position: absolute; left: 22mm; top: 92mm; font: 700 10pt Montserrat; letter-spacing: .35em; color: var(--brand); }
+  .cover h1 { position: absolute; left: 22mm; top: 102mm; width: 150mm; margin: 0; font-size: 32pt; line-height: 1.12; font-weight: 800; }
+  .cover .sub { position: absolute; left: 22mm; top: 168mm; width: 140mm; font-size: 12pt; color: #cfcfcf; }
+  .cover .meta { position: absolute; left: 22mm; bottom: 26mm; font-size: 10pt; color: #bdbdbd; }
+  .cover .meta b { color: #fff; font-weight: 600; }
+  .cover .meta div { margin-top: 2mm; }
+
+  /* ---------- content pages ---------- */
+  .content { padding: 20mm 18mm 18mm; }
+  .hdr { position: absolute; left: 0; top: 0; width: 100%; height: 12mm; display: flex; align-items: center; justify-content: space-between; padding: 0 18mm; font: 600 7.5pt Montserrat; letter-spacing: .25em; color: var(--ink5); border-bottom: 1.2pt solid var(--brand); }
+  .hdr .l { display: flex; align-items: center; gap: 3mm; }
+  .hdr .l i { width: 1.4mm; height: 4.5mm; background: var(--brand); border-radius: 1mm; display: inline-block; }
+  .ftr { position: absolute; left: 18mm; right: 18mm; bottom: 8mm; display: flex; justify-content: space-between; font-size: 7.5pt; color: var(--ink5); }
+  .ftr .stripe { position: absolute; right: -18mm; bottom: -8mm; width: 46mm; height: 20mm; opacity: .6; }
+  .sec { font: 700 8pt Montserrat; letter-spacing: .3em; color: var(--brand); text-transform: uppercase; margin: 0 0 1.5mm; }
+  h2 { font-size: 19pt; margin: 0 0 4mm; color: var(--ink); font-weight: 800; line-height: 1.2; }
+  h3 { font-size: 11.5pt; margin: 6mm 0 2mm; color: var(--ink); font-weight: 700; }
+  p { margin: 0 0 3mm; }
+  .lead { font-size: 11.5pt; color: var(--ink6); }
+  ul { margin: 0 0 3mm; padding-left: 5mm; }
+  li { margin-bottom: 1.2mm; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .card { border: 1px solid var(--ink2); border-radius: 3mm; padding: 4mm 4.5mm; background: #fff; position: relative; overflow: hidden; }
+  .card h4 { margin: 0 0 1.5mm; font: 700 10pt Montserrat; color: var(--ink); }
+  .card p { margin: 0; font-size: 9.5pt; color: var(--ink6); }
+  .card .num { font: 800 20pt Montserrat; color: var(--brand); line-height: 1; margin-bottom: 2mm; }
+  .card.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .card.dark h4 { color: #fff; } .card.dark p { color: #cfcfcf; }
+  .card .tick { position: absolute; right: -6mm; top: -6mm; width: 20mm; height: 20mm; transform: rotate(12deg); opacity: .18; }
+  .callout { background: var(--brand1); border-left: 1.4mm solid var(--brand); border-radius: 0 3mm 3mm 0; padding: 3.5mm 5mm; margin: 4mm 0; font-size: 10pt; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 2mm 0 4mm; }
+  table.t th { background: var(--ink); color: #fff; text-align: left; font: 600 8pt Montserrat; letter-spacing: .06em; padding: 2.2mm 3mm; }
+  table.t td { border-bottom: 1px solid var(--ink1); padding: 2mm 3mm; vertical-align: top; }
+  table.t tr:nth-child(even) td { background: #fafafa; }
+  table.t td b { color: var(--ink); }
+  .tag { display: inline-block; font-size: 7.5pt; font-weight: 600; padding: .3mm 2mm; border-radius: 10mm; background: var(--brand1); color: var(--brand8); border: 1px solid #f3c9b4; }
+
+  /* ---------- flow diagram ---------- */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 2mm 0 1mm; }
+  .node { flex: 1; border: 1.2pt solid var(--ink); border-radius: 2.5mm; padding: 2.4mm 2.2mm; background: #fff; text-align: center; font-size: 8.2pt; line-height: 1.3; display: flex; flex-direction: column; justify-content: center; min-height: 18mm; }
+  .node b { display: block; font: 700 8.6pt Montserrat; color: var(--ink); margin-bottom: .6mm; }
+  .node .who { display: block; margin-top: 1mm; font-size: 7pt; font-weight: 600; color: var(--brand8); text-transform: uppercase; letter-spacing: .05em; }
+  .node.start { background: var(--ink); border-color: var(--ink); color: #ddd; } .node.start b { color: #fff; } .node.start .who { color: #f4a37c; }
+  .node.key { background: var(--brand1); border-color: var(--brand); }
+  .node.end { background: var(--brand); border-color: var(--brand); color: #fff; } .node.end b { color: #fff; } .node.end .who { color: #fff2ea; }
+  .node.doc { border-style: dashed; }
+  .arr { width: 6mm; flex: 0 0 6mm; position: relative; }
+  .arr::before { content: ''; position: absolute; left: .6mm; right: 1.8mm; top: 50%; border-top: 1.4pt solid var(--brand); }
+  .arr::after { content: ''; position: absolute; right: .4mm; top: calc(50% - 1.6mm); border-left: 2.2mm solid var(--brand); border-top: 1.6mm solid transparent; border-bottom: 1.6mm solid transparent; }
+  .down { height: 7mm; position: relative; }
+  .down::before { content: ''; position: absolute; top: .5mm; bottom: 2mm; border-left: 1.4pt solid var(--brand); left: var(--x, 50%); }
+  .down::after { content: ''; position: absolute; bottom: .3mm; left: calc(var(--x, 50%) - 1.6mm); border-top: 2.2mm solid var(--brand); border-left: 1.6mm solid transparent; border-right: 1.6mm solid transparent; }
+  .lane { border: 1px solid var(--ink2); border-radius: 3.5mm; padding: 3.5mm 4mm 4mm; margin-bottom: 4.5mm; background: #fcfcfc; position: relative; }
+  .lane .lt { font: 700 8.5pt Montserrat; letter-spacing: .12em; color: var(--ink); text-transform: uppercase; display: flex; align-items: center; gap: 2mm; margin-bottom: 1mm; }
+  .lane .lt span { background: var(--brand); color: #fff; border-radius: 1.2mm; padding: .2mm 1.8mm; font-size: 8pt; letter-spacing: 0; }
+  .branch { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .branch .bl { font-size: 7.5pt; font-weight: 700; color: var(--brand8); margin: 1.5mm 0 0; text-transform: uppercase; letter-spacing: .06em; }
+
+  /* ---------- hub diagram ---------- */
+  .hub { position: relative; height: 104mm; margin: 9mm 0 6mm; }
+  .hub .core { position: absolute; left: 50%; top: 50%; width: 62mm; height: 34mm; transform: translate(-50%, -50%); background: var(--ink); color: #fff; border-radius: 4mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 3mm; z-index: 2; }
+  .hub .core b { font: 800 11pt Montserrat; } .hub .core small { color: #cfcfcf; font-size: 8pt; margin-top: 1mm; }
+  .hub .core .bar { width: 22mm; height: 1.2mm; background: var(--brand); border-radius: 1mm; margin-bottom: 2mm; }
+  .hub .m { position: absolute; width: 50mm; border: 1.2pt solid var(--ink); background: #fff; border-radius: 3mm; padding: 2.2mm 3mm; font-size: 8pt; z-index: 2; line-height: 1.35; }
+  .hub .m b { display: block; font: 700 8.8pt Montserrat; color: var(--ink); }
+  .hub .m.o { border-color: var(--brand); background: var(--brand1); }
+  .hub svg { position: absolute; inset: 0; z-index: 1; }
+
+  /* ---------- screenshots ---------- */
+  .shot { border-radius: 2.5mm; overflow: hidden; border: 1px solid var(--ink2); box-shadow: 0 2mm 6mm rgba(0,0,0,.08); background: #fff; }
+  .shot img { display: block; width: 100%; }
+  .cap { font-size: 8.5pt; color: var(--ink5); margin: 1.8mm 0 4.5mm; }
+  .cap b { color: var(--ink); }
+  .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .phone { border: 2.2mm solid var(--ink); border-radius: 7mm; overflow: hidden; background: var(--ink); }
+  .phone img { display: block; width: 100%; height: 118mm; object-fit: cover; object-position: top; }
+  .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: 8mm; text-align: center; font-size: 9.5pt; }
+  .sign .line { height: 24mm; border-bottom: 1px solid var(--ink6); margin-bottom: 2mm; }
+  .steps { counter-reset: s; }
+  .step { display: grid; grid-template-columns: 11mm 1fr; gap: 3mm; margin-bottom: 3.2mm; }
+  .step .n { counter-increment: s; width: 11mm; height: 11mm; border-radius: 2.5mm; background: var(--ink); color: #fff; font: 800 11pt Montserrat; display: grid; place-items: center; }
+  .step .n::before { content: counter(s); }
+  .step h4 { margin: 0 0 .6mm; font: 700 10pt Montserrat; color: var(--ink); }
+  .step p { margin: 0; font-size: 9.5pt; color: var(--ink6); }
+</style>
+</head>
+<body>
+
+<!-- ===================== COVER ===================== -->
+<section class="page cover">
+  <div class="band stripes"></div>
+  <div class="logo"><img src="{{img:logo}}" alt="AVTEK"></div>
+  <div class="kicker">PROPOSAL PENGAJUAN</div>
+  <h1>Sistem Manajemen Internal AVTEK</h1>
+  <div class="sub">Satu aplikasi untuk Sales, Store, PPIC, Engineering, Production, Purchasing, dan Maintenance Manager. Seluruh dokumen kerja, mulai dari quotation hingga pengiriman komponen ke customer, tercatat di satu tempat dan dicetak sesuai format form resmi AVTEK.</div>
+  <div class="meta">
+    <div>Ditujukan kepada: <b>Manajemen PT. Avtek Transutama</b></div>
+    <div>Tanggal: <b>{{date}}</b></div>
+    <div>Disusun oleh: <b>........................................</b></div>
+  </div>
+  <div class="corner"></div>
+</section>
+
+<!-- ===================== 1. RINGKASAN ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">01 · Ringkasan</p>
+  <h2>Ringkasan untuk Manajemen</h2>
+  <p class="lead">Proposal ini mengajukan penggunaan <b>Sistem Manajemen Internal AVTEK</b>, aplikasi berbasis web yang menyatukan alur kerja antar divisi ke dalam satu sistem. Setiap permintaan, persetujuan, pembelian, penerimaan barang, dan pengeluaran material tercatat dengan nomor dokumen, status, pelaku, dan waktu.</p>
+
+  <h3>Yang ingin diperbaiki</h3>
+  <div class="grid2">
+    <div class="card"><h4>Data tersebar di banyak file</h4><p>Quotation, MT, PO, RN, dan rekap stok tersimpan di workbook terpisah per divisi, sehingga status satu pekerjaan harus dicari di beberapa tempat.</p></div>
+    <div class="card"><h4>Status pekerjaan sulit dipantau</h4><p>Posisi komponen customer (di workshop, di vendor, menunggu part, siap kirim) dan sisa pesanan ke vendor tidak terlihat dalam satu layar.</p></div>
+    <div class="card"><h4>Persetujuan tidak terdokumentasi rapi</h4><p>Siapa yang memeriksa stok, siapa yang menyetujui, dan kapan, perlu tercatat agar dapat ditelusuri saat audit maupun evaluasi.</p></div>
+    <div class="card"><h4>Stok tidak selalu terkini</h4><p>Saldo stok bergantung pada pembaruan manual. Barang Hold, Rejected, atau kedaluwarsa perlu dipisahkan dari stok yang benar-benar tersedia.</p></div>
+  </div>
+
+  <h3>Yang ditawarkan</h3>
+  <div class="grid3">
+    <div class="card dark"><div class="tick stripes"></div><div class="num">1</div><h4>Satu sumber data</h4><p>Master Part Number dan Master Customer dipakai bersama oleh semua divisi.</p></div>
+    <div class="card dark"><div class="tick stripes"></div><div class="num">8</div><h4>Role dengan hak akses</h4><p>Setiap pengguna hanya melihat dan menjalankan tugas sesuai perannya.</p></div>
+    <div class="card dark"><div class="tick stripes"></div><div class="num">9</div><h4>Form resmi tercetak</h4><p>RQ, SQ, MT, PO, RO, RN, Pick List, DO, dan JO dicetak mengikuti format form AVTEK.</p></div>
+  </div>
+
+  <div class="callout"><b>Status saat ini:</b> aplikasi sudah selesai dibangun untuk seluruh modul yang tercantum pada proposal ini dan siap memasuki tahap uji coba bersama tiap divisi. Beberapa aturan bisnis masih memerlukan keputusan manajemen (lihat Bagian 07).</div>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 2. MANFAAT & RUANG LINGKUP ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">02 · Manfaat & Ruang Lingkup</p>
+  <h2>Manfaat bagi Perusahaan</h2>
+  <table class="t">
+    <tr><th style="width:30%">Manfaat</th><th>Penjelasan</th></tr>
+    <tr><td><b>Kontrol persetujuan</b></td><td>Material Ticket harus diperiksa Store dan disetujui Maintenance Manager sebelum barang dikeluarkan atau dibeli. Quotation baru menjadi pekerjaan setelah ada approval customer.</td></tr>
+    <tr><td><b>Stok yang dapat dipercaya</b></td><td>Stok bertambah hanya melalui Receiving Notice yang lolos inspeksi, dan berkurang hanya melalui Pick List. Barang Hold, Rejected, dan kedaluwarsa tidak dihitung sebagai stok tersedia.</td></tr>
+    <tr><td><b>Jejak audit lengkap</b></td><td>Setiap pembuatan, perubahan status, dan persetujuan tercatat otomatis: siapa, kapan, dari status apa ke status apa.</td></tr>
+    <tr><td><b>Pemantauan komponen customer</b></td><td>Komponen unserviceable milik customer dipantau dari penerimaan, pengerjaan, pengiriman ke vendor, hingga release dan Delivery Order, terpisah dari stok material AVTEK.</td></tr>
+    <tr><td><b>Dokumen seragam</b></td><td>Nomor dokumen dibuat otomatis dan berurutan. Cetakan mengikuti tata letak form resmi, sehingga tidak perlu menyalin ulang ke Excel.</td></tr>
+    <tr><td><b>Akses dari mana saja</b></td><td>Dibuka lewat browser di komputer, tablet, atau HP tanpa instalasi. Tampilan menyesuaikan ukuran layar.</td></tr>
+  </table>
+
+  <h3>Modul yang Tersedia</h3>
+  <table class="t">
+    <tr><th style="width:30%">Area</th><th>Modul & Form</th></tr>
+    <tr><td><b>Master Data</b></td><td>Master Part Number (dikelola Engineering) · Master Customer (dikelola Maintenance Manager) · Pengajuan PN baru dari Sales ke Engineering</td></tr>
+    <tr><td><b>Sales</b></td><td>Request Quotation (RQ) · Sales Quotation (SQ) · pencatatan approval customer · penerusan pekerjaan ke PPIC</td></tr>
+    <tr><td><b>Material & Pengadaan</b></td><td>Material Ticket <span class="tag">AT-011</span> · Purchase Order <span class="tag">AT-069</span> · Repair Order <span class="tag">AT-TBA</span> · Receiving Notice <span class="tag">AT-008R1</span></td></tr>
+    <tr><td><b>Gudang / Store</b></td><td>Inventory Stock · Stock Ledger (riwayat keluar-masuk) · Saldo Awal / Stock Opname · Pick List & Return <span class="tag">AT-074</span> · Delivery Order <span class="tag">AT-031</span></td></tr>
+    <tr><td><b>Komponen Customer</b></td><td>US Component Monitoring · Job Order <span class="tag">AT-009</span> · progress produksi · hasil SVC / U/S / RAI · release dokumen</td></tr>
+    <tr><td><b>Administrasi</b></td><td>Dashboard ringkasan · Audit Trail · Pengguna & Role · Penomoran Dokumen · daftar keputusan yang menunggu konfirmasi</td></tr>
+  </table>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 3. BLOCK DIAGRAM ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">03 · Gambaran Sistem</p>
+  <h2>Block Diagram Sistem</h2>
+  <p>Semua divisi bekerja pada satu database yang sama. Data yang diinput satu divisi langsung terlihat oleh divisi lain yang berwenang, tanpa kirim file.</p>
+  <div class="hub">
+    <svg viewBox="0 0 174 104" preserveAspectRatio="none">
+      <g stroke="#e0662f" stroke-width=".45" stroke-dasharray="1.6 1.2" fill="none">
+        <line x1="87" y1="52" x2="26" y2="10"/><line x1="87" y1="52" x2="148" y2="10"/>
+        <line x1="87" y1="52" x2="26" y2="52"/><line x1="87" y1="52" x2="148" y2="52"/>
+        <line x1="87" y1="52" x2="26" y2="94"/><line x1="87" y1="52" x2="148" y2="94"/>
+        <line x1="87" y1="52" x2="87" y2="6"/><line x1="87" y1="52" x2="87" y2="98"/>
+      </g>
+    </svg>
+    <div class="core"><div class="bar"></div><b>Database Terpusat AVTEK</b><small>Master PN · Master Customer · Dokumen · Stok · Audit Trail</small></div>
+    <div class="m" style="left:0;top:0"><b>Sales</b>RQ, SQ, approval customer, pengajuan PN</div>
+    <div class="m" style="right:0;top:0"><b>Engineering</b>Master Part Number, review komponen, verifikasi dokumen release</div>
+    <div class="m o" style="left:calc(50% - 25mm);top:-2mm"><b>Maintenance Manager</b>Approval MT, otorisasi release, pengguna & role</div>
+    <div class="m" style="left:0;top:calc(50% - 8mm)"><b>PPIC Workshop / Hangar</b>Job Order, penjadwalan, permintaan material</div>
+    <div class="m" style="right:0;top:calc(50% - 8mm)"><b>Purchasing</b>Purchase Order dan Repair Order ke vendor</div>
+    <div class="m" style="left:0;bottom:0"><b>Production</b>Progress pengerjaan, permintaan & pengembalian material</div>
+    <div class="m" style="right:0;bottom:0"><b>Store / Material Inspector</b>Stock check, penerimaan & inspeksi, Pick List, DO</div>
+    <div class="m o" style="left:calc(50% - 25mm);bottom:-2mm"><b>Output</b>Cetak form resmi (PDF), dashboard, laporan status</div>
+  </div>
+
+  <h3>Prinsip kerja sistem</h3>
+  <div class="grid2">
+    <div class="card"><h4>Satu PN, satu referensi</h4><p>Semua dokumen memilih Part Number dari Master PN yang dikelola Engineering. Tidak ada PN ketikan bebas pada transaksi material.</p></div>
+    <div class="card"><h4>Status berjalan berurutan</h4><p>Dokumen tidak bisa melompati tahap. Contoh: barang tidak dapat dikeluarkan sebelum MT disetujui.</p></div>
+    <div class="card"><h4>Hak akses ditegakkan di server</h4><p>Tombol yang tidak sesuai role tidak tampil, dan server tetap menolak tindakan tersebut walaupun dicoba lewat jalur lain.</p></div>
+    <div class="card"><h4>Semua tercatat</h4><p>Setiap tindakan masuk Audit Trail dan setiap pergerakan stok masuk Stock Ledger.</p></div>
+  </div>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 4. ALUR KERJA ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">04 · Alur Kerja</p>
+  <h2>Alur Kerja Aplikasi</h2>
+  <p>Tiga alur utama berikut menggambarkan bagaimana dokumen berpindah antar divisi di dalam aplikasi.</p>
+
+  <div class="lane">
+    <div class="lt"><span>A</span>Penawaran & Pekerjaan Customer</div>
+    <div class="flow">
+      <div class="node start"><b>Permintaan Customer</b>RFQ / komponen masuk<span class="who">Customer</span></div><div class="arr"></div>
+      <div class="node"><b>RQ / SQ</b>Quotation dibuat dari Master PN & Customer<span class="who">Sales</span></div><div class="arr"></div>
+      <div class="node key"><b>Approval Customer</b>Tanggal & referensi dicatat<span class="who">Sales</span></div><div class="arr"></div>
+      <div class="node"><b>Diteruskan</b>RQ ke PPIC · SQ ke MT<span class="who">Sales</span></div><div class="arr"></div>
+      <div class="node end"><b>Job Order / MT</b>Pekerjaan dimulai<span class="who">PPIC</span></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lt"><span>B</span>Permintaan Material & Pengadaan</div>
+    <div class="flow">
+      <div class="node start"><b>Material Ticket</b>Dari Sales, PPIC Hangar, Production, Store<span class="who">Pemohon</span></div><div class="arr"></div>
+      <div class="node"><b>Stock Check</b>Ketersediaan dihitung otomatis<span class="who">Store</span></div><div class="arr"></div>
+      <div class="node key"><b>Approval MT</b>Disetujui / ditolak<span class="who">Maintenance Mgr</span></div><div class="arr"></div>
+      <div class="node" style="flex:1.6;padding:0;border:0;background:none;display:block">
+        <div class="branch">
+          <div><div class="node" style="min-height:14mm"><b>Stok cukup</b>Pick List</div><p class="bl">Store</p></div>
+          <div><div class="node" style="min-height:14mm"><b>Stok kurang</b>Purchase Order</div><p class="bl">Purchasing</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="flow" style="margin-top:2mm">
+      <div class="node doc"><b>Vendor kirim barang</b>Sesuai outstanding PO</div><div class="arr"></div>
+      <div class="node"><b>Receiving Notice</b>Barang & dokumen diterima<span class="who">Store</span></div><div class="arr"></div>
+      <div class="node key"><b>Inspeksi</b>Accepted · Hold · Rejected<span class="who">Material Inspector</span></div><div class="arr"></div>
+      <div class="node"><b>Masuk Stok</b>Hanya yang Accepted<span class="who">Sistem</span></div><div class="arr"></div>
+      <div class="node end"><b>Pick List ke Production</b>Stok berkurang, sisa dikembalikan<span class="who">Store</span></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lt"><span>C</span>Komponen Customer (US Component)</div>
+    <div class="flow">
+      <div class="node start"><b>Komponen U/S Masuk</b>Receiving Notice sumber US<span class="who">Store</span></div><div class="arr"></div>
+      <div class="node"><b>Review Kemampuan</b>Capable / No Cap, scope<span class="who">Engineering</span></div><div class="arr"></div>
+      <div class="node"><b>Job Order</b>Setelah RQ disetujui<span class="who">PPIC</span></div><div class="arr"></div>
+      <div class="node"><b>Pengerjaan</b>Workshop atau Repair Order ke vendor<span class="who">Production / Purchasing</span></div>
+    </div>
+    <div class="flow" style="margin-top:2mm">
+      <div class="node"><b>Hasil</b>SVC · U/S · RAI<span class="who">Production</span></div><div class="arr"></div>
+      <div class="node key"><b>Verifikasi Dokumen</b>Dokumen release diperiksa<span class="who">Engineering</span></div><div class="arr"></div>
+      <div class="node key"><b>Otorisasi Release</b><span class="who">Maintenance Mgr</span></div><div class="arr"></div>
+      <div class="node end"><b>Delivery Order</b>Komponen dikirim ke customer<span class="who">Store</span></div>
+    </div>
+  </div>
+  <p style="font-size:8.5pt;color:#666;margin:0">Kotak oranye muda = titik persetujuan / kontrol. Kotak oranye = hasil akhir alur. Komponen customer tidak menambah stok material AVTEK.</p>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 5. TAMPILAN 1 ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">05 · Tampilan Aplikasi</p>
+  <h2>Tampilan Aplikasi</h2>
+  <p style="font-size:9pt;color:#666">Data yang terlihat pada tangkapan layar berikut adalah contoh ilustrasi untuk menunjukkan tampilan, bukan data operasional.</p>
+  <div class="shot"><img src="{{img:dashboard}}"></div>
+  <p class="cap"><b>Dashboard.</b> Ringkasan pekerjaan yang menunggu tindakan, pergerakan material masuk/keluar, dan aktivitas terbaru. Angka menyesuaikan hak akses pengguna.</p>
+  <div class="shot"><img src="{{img:mt-detail}}"></div>
+  <p class="cap"><b>Material Ticket.</b> Tahapan persetujuan terlihat jelas. Store melihat stok tersedia per item, dan sistem menandai item yang perlu dibeli.</p>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 6. TAMPILAN 2 ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <div class="shot"><img src="{{img:sq-print}}"></div>
+  <p class="cap"><b>Cetak form resmi.</b> Sales Quotation dicetak mengikuti format form SQ AVTEK dan dapat langsung disimpan sebagai PDF. Hal yang sama berlaku untuk RQ, MT, PO, RO, RN, Pick List, DO, dan JO.</p>
+  <div class="shot"><img src="{{img:us}}"></div>
+  <p class="cap"><b>US Component Monitoring.</b> Posisi setiap komponen customer (di workshop, di vendor, menunggu part, selesai, terkirim) beserta target serviceable.</p>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 7. TAMPILAN 3 ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <div class="grid2">
+    <div><div class="shot"><img src="{{img:stock}}"></div><p class="cap"><b>Inventory Stock.</b> Stok tersedia, Hold, dan kedaluwarsa dipisahkan per Part Number.</p></div>
+    <div><div class="shot"><img src="{{img:part-numbers}}"></div><p class="cap"><b>Master Part Number.</b> Referensi PN tunggal yang dikelola Engineering.</p></div>
+    <div><div class="shot"><img src="{{img:po-list}}"></div><p class="cap"><b>Purchase Order.</b> Status PO dan sisa barang yang belum diterima.</p></div>
+    <div><div class="shot"><img src="{{img:receiving}}"></div><p class="cap"><b>Receiving Notice.</b> Penerimaan barang dan hasil inspeksi.</p></div>
+    <div><div class="shot"><img src="{{img:ledger}}"></div><p class="cap"><b>Stock Ledger.</b> Riwayat setiap pergerakan stok beserta dokumen sumbernya.</p></div>
+    <div><div class="shot"><img src="{{img:audit}}"></div><p class="cap"><b>Audit Trail.</b> Siapa melakukan apa dan kapan.</p></div>
+  </div>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 7b. MOBILE ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <h2>Dapat Dibuka dari HP dan Tablet</h2>
+  <p>Tampilan otomatis menyesuaikan layar. Di HP, menu utama berada di bagian bawah agar mudah dijangkau, sehingga Store dan Production dapat memproses dokumen langsung dari gudang atau workshop.</p>
+  <div class="phones" style="margin-top:6mm">
+    <div><div class="phone"><img src="{{img:phone-dashboard}}"></div><p class="cap" style="text-align:center">Dashboard</p></div>
+    <div><div class="phone"><img src="{{img:phone-mt}}"></div><p class="cap" style="text-align:center">Daftar Material Ticket</p></div>
+    <div><div class="phone"><img src="{{img:phone-us}}"></div><p class="cap" style="text-align:center">US Component</p></div>
+  </div>
+  <h3>Halaman masuk</h3>
+  <div class="shot" style="width:56%"><img src="{{img:login}}"></div>
+  <p class="cap">Setiap pengguna masuk dengan akun masing-masing.</p>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 8. TEKNOLOGI ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">06 · Teknologi & Keamanan</p>
+  <h2>Teknologi yang Digunakan</h2>
+  <p>Aplikasi memakai teknologi yang umum dipakai perusahaan dan memiliki dukungan jangka panjang. Tabel berikut menjelaskan pilihan teknologi dan artinya bagi operasional AVTEK.</p>
+  <table class="t">
+    <tr><th style="width:24%">Komponen</th><th style="width:26%">Yang digunakan</th><th>Artinya bagi perusahaan</th></tr>
+    <tr><td><b>Cara akses</b></td><td>Aplikasi web (browser)</td><td>Cukup membuka alamat aplikasi di Chrome, Edge, atau Safari. Tidak ada instalasi di setiap komputer, dan pembaruan langsung berlaku untuk semua pengguna.</td></tr>
+    <tr><td><b>Tampilan</b></td><td>React (dipakai luas oleh perusahaan besar)</td><td>Tampilan cepat dan responsif, menyesuaikan layar komputer, tablet, dan HP.</td></tr>
+    <tr><td><b>Database</b></td><td>PostgreSQL, dikelola melalui layanan cloud Supabase</td><td>Database relasional yang matang dan banyak dipakai. Server, backup, dan pemeliharaan dikelola penyedia layanan, sehingga AVTEK tidak perlu menyiapkan server sendiri.</td></tr>
+    <tr><td><b>Login pengguna</b></td><td>Akun email dan kata sandi per pengguna</td><td>Setiap orang memakai akunnya sendiri, sehingga setiap tindakan dapat ditelusuri ke orangnya.</td></tr>
+    <tr><td><b>Hak akses</b></td><td>Aturan akses di tingkat database (Row Level Security)</td><td>Pembatasan data dijalankan di server, bukan hanya di tampilan. Pengguna tidak dapat membuka atau mengubah data di luar wewenangnya.</td></tr>
+    <tr><td><b>Lampiran dokumen</b></td><td>Penyimpanan file privat</td><td>Sertifikat, invoice, dan foto dapat dilampirkan ke dokumen. File hanya dapat dibuka oleh pengguna yang berwenang.</td></tr>
+    <tr><td><b>Cetak dokumen</b></td><td>Cetak & simpan PDF dari browser</td><td>Form tercetak mengikuti tata letak workbook resmi AVTEK. Tidak membutuhkan program tambahan.</td></tr>
+  </table>
+
+  <h3>Kontrol & keamanan data</h3>
+  <div class="grid2">
+    <div class="card"><h4>Proses kritis dijalankan di server</h4><p>Perhitungan stok, penomoran dokumen, dan perubahan status diproses di server sekaligus, sehingga data tidak setengah tersimpan atau terhitung dua kali.</p></div>
+    <div class="card"><h4>Tidak ada data yang dihapus diam-diam</h4><p>Dokumen yang dibatalkan tetap tersimpan dengan status Cancelled dan alasan pembatalannya.</p></div>
+    <div class="card"><h4>Koneksi terenkripsi</h4><p>Data dikirim melalui koneksi aman (HTTPS) antara browser pengguna dan server.</p></div>
+    <div class="card"><h4>Rekonsiliasi stok</h4><p>Saldo stok dapat dicocokkan kembali dengan riwayat pergerakan di Stock Ledger.</p></div>
+  </div>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 9. HAK AKSES & KEPUTUSAN ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">07 · Peran & Keputusan</p>
+  <h2>Peran Pengguna</h2>
+  <table class="t">
+    <tr><th style="width:28%">Role</th><th>Tugas utama di aplikasi</th></tr>
+    <tr><td><b>Sales</b></td><td>Membuat RQ/SQ, mencatat approval customer, meneruskan pekerjaan, mengajukan PN baru</td></tr>
+    <tr><td><b>Store / Material Inspector</b></td><td>Stock check MT, Receiving Notice & inspeksi, Pick List, verifikasi return, Delivery Order, saldo awal</td></tr>
+    <tr><td><b>PPIC Workshop / Hangar</b></td><td>Menerima pekerjaan dari Sales, membuat Job Order, mengajukan MT (Hangar)</td></tr>
+    <tr><td><b>Engineering</b></td><td>Mengelola Master Part Number, review kemampuan komponen, verifikasi dokumen release</td></tr>
+    <tr><td><b>Production</b></td><td>Memperbarui progress pengerjaan, mengajukan MT, mengembalikan sisa material</td></tr>
+    <tr><td><b>Purchasing</b></td><td>Membuat Purchase Order dan Repair Order ke vendor</td></tr>
+    <tr><td><b>Maintenance Manager</b></td><td>Menyetujui MT, otorisasi release komponen, mengelola Master Customer, pengguna, dan penomoran</td></tr>
+  </table>
+
+  <h3>Keputusan yang dimohonkan dari Manajemen</h3>
+  <p>Aturan berikut sudah berjalan di aplikasi dengan pengaturan sementara, dan dapat diubah sesuai keputusan manajemen.</p>
+  <table class="t">
+    <tr><th style="width:45%">Hal yang perlu diputuskan</th><th>Pengaturan sementara di aplikasi</th></tr>
+    <tr><td>Apakah MT yang seluruh itemnya tersedia tetap memerlukan approval Maintenance Manager</td><td>Semua MT melalui approval MM</td></tr>
+    <tr><td>Batas nilai atau jenis MT yang memerlukan approval</td><td>Tidak ada batas nilai</td></tr>
+    <tr><td>Aturan reset penomoran dokumen dan jumlah digit</td><td>Nomor diulang setiap tahun; MM dapat menetapkan nomor awal</td></tr>
+    <tr><td>Pejabat dan dokumen release komponen (8130-3 / CRS)</td><td>Verifikasi oleh Engineering, otorisasi oleh MM</td></tr>
+    <tr><td>Perlakuan "Other" (PO) dan "Discount" (RO) terhadap total</td><td>Mengikuti rumus workbook: ditampilkan, tidak dijumlahkan</td></tr>
+    <tr><td>Toleransi kelebihan / kekurangan kiriman vendor</td><td>Kelebihan ditolak; kekurangan dicatat sebagai Missing Item</td></tr>
+    <tr><td>Nomor final form DO, RN, MT, dan RO</td><td>Mengikuti nomor pada workbook (AT-031, AT-008R1, AT-011, AT-TBA)</td></tr>
+    <tr><td>Satu pengguna dengan lebih dari satu role</td><td>Satu role per pengguna</td></tr>
+  </table>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+<!-- ===================== 10. RENCANA & PERSETUJUAN ===================== -->
+<section class="page"><div class="hdr"><span class="l"><i></i>AVTEK INTERNAL MANAGEMENT SYSTEM</span><span>PROPOSAL</span></div>
+<div class="content">
+  <p class="sec">08 · Rencana Implementasi</p>
+  <h2>Usulan Tahapan Implementasi</h2>
+  <p>Jadwal setiap tahap disepakati bersama manajemen dan perwakilan divisi.</p>
+  <div class="steps">
+    <div class="step"><div class="n"></div><div><h4>Persetujuan & penetapan aturan</h4><p>Manajemen menyetujui proposal dan memutuskan butir pada Bagian 07.</p></div></div>
+    <div class="step"><div class="n"></div><div><h4>Penyiapan layanan & akun</h4><p>Aktivasi layanan cloud atas nama perusahaan, pembuatan akun pengguna, dan penetapan role per karyawan.</p></div></div>
+    <div class="step"><div class="n"></div><div><h4>Pengisian data awal</h4><p>Engineering mengisi Master Part Number, MM mengisi Master Customer, dan Store menginput saldo awal stok hasil stock opname.</p></div></div>
+    <div class="step"><div class="n"></div><div><h4>Uji coba per divisi</h4><p>Setiap divisi mencoba alurnya dengan dokumen nyata. Hasil cetak dibandingkan dengan form resmi, dan masukan diperbaiki.</p></div></div>
+    <div class="step"><div class="n"></div><div><h4>Pelatihan pengguna</h4><p>Pelatihan singkat per role sesuai tugas masing-masing di aplikasi.</p></div></div>
+    <div class="step"><div class="n"></div><div><h4>Penggunaan resmi & pendampingan</h4><p>Aplikasi dipakai untuk transaksi harian, dengan pendampingan di minggu-minggu awal.</p></div></div>
+  </div>
+
+  <h3>Kebutuhan biaya operasional</h3>
+  <p>Biaya berjalan utamanya adalah langganan layanan cloud database dan penyimpanan file. Layanan tersedia mulai dari paket gratis untuk uji coba, dan paket berbayar dapat dipilih sesuai jumlah data dan kebutuhan backup. Nilai pastinya mengikuti harga penyedia layanan saat aktivasi.</p>
+
+  <div class="callout">Dengan persetujuan ini, manajemen menyetujui penggunaan Sistem Manajemen Internal AVTEK dan dimulainya tahapan implementasi di atas.</div>
+
+  <div class="sign">
+    <div>Diajukan oleh,<div class="line"></div>( ................................ )</div>
+    <div>Diperiksa oleh,<div class="line"></div>( ................................ )</div>
+    <div>Disetujui oleh,<div class="line"></div>( ................................ )<br><span style="font-size:8.5pt;color:#666">Manajemen PT. Avtek Transutama</span></div>
+  </div>
+</div>
+<div class="ftr"><span>PT. Avtek Transutama · Proposal Sistem Manajemen Internal</span><span class="pn"></span><div class="stripe stripes"></div></div></section>
+
+</body>
+</html>

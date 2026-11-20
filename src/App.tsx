@@ -1,0 +1,112 @@
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { MotionConfig } from 'motion/react'
+import { ShieldAlert } from 'lucide-react'
+import { configProblem } from '@/lib/supabase'
+import { AuthProvider, useAuth } from '@/auth/AuthProvider'
+import { ToastProvider } from '@/components/ui/overlay'
+import { EmptyState, Spinner } from '@/components/ui/primitives'
+import { AppShell, PageBody } from '@/components/layout/AppShell'
+import { canRead, type READ } from '@/lib/roles'
+import { ConfigMissing, LoginScreen, PendingActivation, PlaneLoader } from '@/pages/auth/AuthScreens'
+
+const Dashboard = lazy(() => import('@/pages/Dashboard'))
+const PartNumbers = lazy(() => import('@/pages/master/PartNumbers'))
+const Customers = lazy(() => import('@/pages/master/Customers'))
+const Quotations = lazy(() => import('@/pages/sales/Quotations'))
+const QuotationForm = lazy(() => import('@/pages/sales/QuotationForm'))
+const QuotationDetail = lazy(() => import('@/pages/sales/QuotationDetail'))
+const PnRequests = lazy(() => import('@/pages/sales/PnRequests'))
+const MtList = lazy(() => import('@/pages/inventory/MtList'))
+const MtForm = lazy(() => import('@/pages/inventory/MtForm'))
+const MtDetail = lazy(() => import('@/pages/inventory/MtDetail'))
+const PoList = lazy(() => import('@/pages/inventory/PoList'))
+const PoForm = lazy(() => import('@/pages/inventory/PoForm'))
+const PoDetail = lazy(() => import('@/pages/inventory/PoDetail'))
+const RoPages = lazy(() => import('@/pages/inventory/RepairOrders'))
+const RnList = lazy(() => import('@/pages/inventory/RnList'))
+const RnForm = lazy(() => import('@/pages/inventory/RnForm'))
+const RnDetail = lazy(() => import('@/pages/inventory/RnDetail'))
+const PickLists = lazy(() => import('@/pages/inventory/PickLists'))
+const Delivery = lazy(() => import('@/pages/inventory/Delivery'))
+const Stock = lazy(() => import('@/pages/inventory/Stock'))
+const Ledger = lazy(() => import('@/pages/inventory/Ledger'))
+const StockOpening = lazy(() => import('@/pages/inventory/StockOpening'))
+const UsComponents = lazy(() => import('@/pages/us/UsComponents'))
+const JobOrders = lazy(() => import('@/pages/us/JobOrders'))
+const Audit = lazy(() => import('@/pages/admin/Audit'))
+const Users = lazy(() => import('@/pages/admin/Users'))
+const Numbering = lazy(() => import('@/pages/admin/Numbering'))
+const Notes = lazy(() => import('@/pages/admin/Notes'))
+const Profile = lazy(() => import('@/pages/admin/Profile'))
+
+/** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
+function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
+  const { role } = useAuth()
+  if (canRead(role, read)) return <>{children}</>
+  return <PageBody><EmptyState icon={ShieldAlert} title="Akses tidak tersedia">Role Anda tidak memiliki akses ke halaman ini.</EmptyState></PageBody>
+}
+
+function Gate() {
+  const { ready, session, role, launching } = useAuth()
+  // Layar loading pesawat 3D tampil minimal sebentar agar tidak sekadar berkedip saat sesi cepat terbaca.
+  const [minShown, setMinShown] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setMinShown(true), 1200); return () => clearTimeout(t) }, [])
+  if (!ready || !minShown) return <PlaneLoader label="Memeriksa sesi…" />
+  if (!session || launching) return <LoginScreen />
+  if (!role) return <PendingActivation />
+  const g = (read: keyof typeof READ, el: ReactNode) => <Guard read={read}>{el}</Guard>
+  return (
+    <AppShell>
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/master/part-numbers" element={g('part_number', <PartNumbers />)} />
+          <Route path="/master/customers" element={g('customer', <Customers />)} />
+          <Route path="/sales/:type" element={g('quotation', <Quotations />)} />
+          <Route path="/sales/:type/new" element={g('quotation', <QuotationForm />)} />
+          <Route path="/sales/q/:id" element={g('quotation', <QuotationDetail />)} />
+          <Route path="/sales/q/:id/edit" element={g('quotation', <QuotationForm />)} />
+          <Route path="/sales/pn-requests" element={g('part_number', <PnRequests />)} />
+          <Route path="/mt" element={g('mt', <MtList />)} />
+          <Route path="/mt/new" element={g('mt', <MtForm />)} />
+          <Route path="/mt/:id" element={g('mt', <MtDetail />)} />
+          <Route path="/purchasing/po" element={g('po', <PoList />)} />
+          <Route path="/purchasing/po/new" element={g('po', <PoForm />)} />
+          <Route path="/purchasing/po/:id" element={g('po', <PoDetail />)} />
+          <Route path="/purchasing/ro/*" element={g('ro', <RoPages />)} />
+          <Route path="/receiving" element={g('rn', <RnList />)} />
+          <Route path="/receiving/new" element={g('rn', <RnForm />)} />
+          <Route path="/receiving/:id" element={g('rn', <RnDetail />)} />
+          <Route path="/picklists/*" element={g('pl', <PickLists />)} />
+          <Route path="/delivery/*" element={g('do', <Delivery />)} />
+          <Route path="/stock" element={g('stock', <Stock />)} />
+          <Route path="/stock/opening" element={g('so', <StockOpening />)} />
+          <Route path="/stock/:pnId" element={g('stock', <Stock />)} />
+          <Route path="/ledger" element={g('ledger', <Ledger />)} />
+          <Route path="/us/*" element={g('us', <UsComponents />)} />
+          <Route path="/jo/*" element={g('jo', <JobOrders />)} />
+          <Route path="/audit" element={<Audit />} />
+          <Route path="/admin/users" element={g('admin', <Users />)} />
+          <Route path="/admin/numbering" element={g('admin', <Numbering />)} />
+          <Route path="/notes" element={<Notes />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </AppShell>
+  )
+}
+
+export default function App() {
+  if (configProblem) return <ConfigMissing problem={configProblem} />
+  return (
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <AuthProvider>
+          <ToastProvider><Gate /></ToastProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </MotionConfig>
+  )
+}

@@ -1,0 +1,42 @@
+import {
+  LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
+  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, type LucideIcon,
+} from 'lucide-react'
+import type { READ } from '@/lib/roles'
+
+export interface NavItem { to: string; label: string; icon: LucideIcon; read: keyof typeof READ; short?: string }
+export interface NavSection { title: string; items: NavItem[] }
+
+export const NAV: NavSection[] = [
+  { title: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, read: 'mt', short: 'Home' }] },
+  { title: 'Master Data', items: [
+    { to: '/master/part-numbers', label: 'Master Part Number', icon: Layers, read: 'part_number' },
+    { to: '/master/customers', label: 'Master Customer', icon: Users, read: 'customer' },
+  ] },
+  { title: 'Sales', items: [
+    { to: '/sales/rq', label: 'Request Quotation (RQ)', icon: FileText, read: 'quotation' },
+    { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
+    { to: '/sales/pn-requests', label: 'Pengajuan PN Baru', icon: FilePlus2, read: 'part_number' },
+  ] },
+  { title: 'Inventory & Material', items: [
+    { to: '/mt', label: 'Material Ticket (AT-011)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
+    { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
+    { to: '/purchasing/ro', label: 'Repair Order (AT-TBA)', icon: Wrench, read: 'ro' },
+    { to: '/receiving', label: 'Receiving Notice (AT-008R1)', icon: PackageCheck, read: 'rn' },
+    { to: '/picklists', label: 'Pick List & Return (AT-074)', icon: ClipboardList, read: 'pl' },
+    { to: '/delivery', label: 'Delivery Order (AT-031)', icon: Truck, read: 'do' },
+    { to: '/stock', label: 'Inventory Stock', icon: Boxes, read: 'stock', short: 'Stok' },
+    { to: '/ledger', label: 'Stock Ledger', icon: ScrollText, read: 'ledger' },
+    { to: '/stock/opening', label: 'Saldo Awal / Stock Opname', icon: Archive, read: 'so' },
+  ] },
+  { title: 'US Component', items: [
+    { to: '/us', label: 'US Component Monitoring', icon: Plane, read: 'us', short: 'US' },
+    { to: '/jo', label: 'Job Order (AT-009)', icon: Wrench, read: 'jo' },
+  ] },
+  { title: 'Administrasi', items: [
+    { to: '/audit', label: 'Audit Trail', icon: History, read: 'mt' },
+    { to: '/admin/users', label: 'Pengguna & Role', icon: ShieldCheck, read: 'admin' },
+    { to: '/admin/numbering', label: 'Penomoran Dokumen', icon: Hash, read: 'admin' },
+    { to: '/notes', label: 'Pending Confirmation', icon: HelpCircle, read: 'mt' },
+  ] },
+]

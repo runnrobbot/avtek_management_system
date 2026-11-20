@@ -1,0 +1,380 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { TestDb, type Role } from './harness'
+
+/* Uji alur AVTEK end-to-end di PostgreSQL (PGlite) memakai migration & RPC asli.
+   Urutan test berurutan dan saling bergantung (satu database per file). */
+let t: TestDb
+const u = {} as Record<Role | 'pending', string>
+const QH = { prepared_by_name: 'Doti Tri Prasetio', prepared_by_title: 'Account Manager', issuer: { name: 'PT. Avtek Transutama', address: 'Jakarta', phone: '021', email: 'sales@avtektransutama.com' } }
+const id = {} as Record<string, string>
+const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
+
+beforeAll(async () => {
+  t = await TestDb.create()
+  for (const r of ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'maintenance_manager'] as Role[]) u[r] = await t.user(r)
+  u.pending = await t.user(null, 'pending')
+})
+
+describe('autentikasi, role, dan RLS', () => {
+  it('anon tidak dapat membaca data apa pun', async () => {
+    await fails(t.as(null, 'select * from public.part_numbers'), /permission denied/)
+  })
+  it('akun belum aktif tidak melihat data dan tidak dapat memanggil RPC', async () => {
+    expect(await t.as(u.pending, 'select * from public.customers')).toEqual([])
+    await fails(t.rpc(u.pending, 'mt_create', [{ source: 'FLOATING', unit_code: 'STR' }, [{}]]), /belum aktif/)
+  })
+  it('hanya Maintenance Manager yang mengaktifkan user dan tidak dapat menurunkan dirinya sendiri', async () => {
+    await fails(t.rpc(u.store, 'admin_set_user', [u.pending, 'production', true, null]), /tidak berwenang/)
+    await fails(t.rpc(u.maintenance_manager, 'admin_set_user', [u.maintenance_manager, 'store', true, null]), /akun sendiri/)
+    await t.rpc(u.maintenance_manager, 'admin_set_user', [u.pending, 'production', true, 'Mechanic'])
+    expect((await t.sql('select role, active from public.profiles where id = $1', [u.pending]))[0]).toEqual({ role: 'production', active: true })
+    await t.rpc(u.maintenance_manager, 'admin_set_user', [u.pending, null, false, null])
+  })
+  it('klien tidak dapat menulis langsung ke tabel transaksi, ledger, atau audit', async () => {
+    await fails(t.as(u.store, `insert into public.stock_ledger (part_number_id) values (gen_random_uuid())`), /permission denied/)
+    await fails(t.as(u.store, `update public.material_tickets set stage = 'Approved'`), /permission denied/)
+    await fails(t.as(u.maintenance_manager, `delete from public.audit_log`), /permission denied/)
+    await fails(t.as(u.purchasing, `insert into public.doc_counters values ('PO:2099', 1)`), /permission denied/)
+  })
+  it('fungsi internal tidak dapat dipanggil klien', async () => {
+    await fails(t.as(u.store, `select public._lot_move(gen_random_uuid(), 'RECEIPT', 5, 'Available', 'x', gen_random_uuid(), 'x')`), /permission denied/)
+    await fails(t.as(u.store, `select public._next_no('PO:2026')`), /permission denied/)
+  })
+})
+
+describe('Master Data', () => {
+  it('hanya Engineering yang membuat PN; Type ROT/CON diturunkan, kategori lain null', async () => {
+    await fails(t.as(u.sales, `insert into public.part_numbers (pn, description, category) values ('X1', 'X', 'ROTABLE')`), /row-level security/)
+    const rows = await t.as<{ id: string; pn: string; type_code: string | null }>(u.engineering, `insert into public.part_numbers (pn, description, category, uom) values
+      ('M83248/1-012', 'O-RING', 'CONSUMABLE', 'ea'), ('2606672-4', 'BRAKE ASSY', 'ROTABLE', 'EA'), ('MOBIL JET OIL II', 'SYNTHETIC OIL', 'CHEMICAL', 'CAN'),
+      ('LPS 2', 'HEAVY DUTY LUBRICANT', 'CHEMICAL', 'CAN') returning id, pn, type_code`)
+    expect(rows.map((r) => r.type_code)).toEqual(['CON', 'ROT', null, null])
+    rows.forEach((r) => (id[r.pn] = r.id))
+    const audit = await t.sql(`select count(*)::int as n from public.audit_log where doc_type = 'part_number' and action = 'Create'`)
+    expect(audit[0].n).toBe(4)
+  })
+  it('mencegah duplikasi PN (abaikan kapital/spasi)', async () => {
+    await fails(t.as(u.engineering, `insert into public.part_numbers (pn, description, category) values (' m83248/1-012 ', 'dup', 'CONSUMABLE')`), /duplicate key/)
+  })
+  it('created_by tidak dapat dipalsukan', async () => {
+    const r = await t.one<{ created_by: string }>(u.engineering, `insert into public.part_numbers (pn, description, category, created_by) values ('AN737TW74', 'CLAMP', 'CONSUMABLE', $1) returning created_by`, [u.sales])
+    expect(r.created_by).toBe(u.engineering)
+    id['AN737TW74'] = (await t.sql<{ id: string }>(`select id from public.part_numbers where pn = 'AN737TW74'`))[0].id
+  })
+  it('Master Customer dikelola Maintenance Manager dengan pencegahan duplikasi', async () => {
+    await fails(t.as(u.sales, `insert into public.customers (name, category) values ('NAM AIR', 'Civil')`), /row-level security/)
+    const c = await t.one<{ id: string; code: string }>(u.maintenance_manager, `insert into public.customers (code, name, category, address, contact) values ('nam', 'NAM AIR', 'Civil', 'Jakarta', 'Bapak A') returning id, code`)
+    expect(c.code).toBe('NAM'); id.cust = c.id
+    id.mil = (await t.one<{ id: string }>(u.maintenance_manager, `insert into public.customers (name, category) values ('PNGDF', 'Military') returning id`)).id
+    await fails(t.as(u.maintenance_manager, `insert into public.customers (name, category) values ('nam air', 'Civil')`), /duplicate key/)
+  })
+})
+
+describe('Sales RQ/SQ → approval customer → penerusan', () => {
+  it('Sales membuat RQ dengan PN master dan PN yang belum terdaftar; nomor RQ.<n>/<tahun>', async () => {
+    await fails(t.rpc(u.store, 'quotation_save', [null, {}, []]), /tidak berwenang/)
+    id.rq = await t.rpc<string>(u.sales, 'quotation_save', [null,
+      { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Repair brake', shop: 'Workshop', tax_rate: 11, conditions: ['Warranty 3 month'] },
+      [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1500000 }, { pn: 'NEW-PN-1', description: 'SEAL KIT', qty: 2, unit_price: 50000 }]])
+    const q = await t.one<{ no: string; status: string; customer_snapshot: { name: string } }>(u.sales, 'select no, status, customer_snapshot from public.quotations where id = $1', [id.rq])
+    expect(q.no).toMatch(/^RQ\.1\/\d{4}$/); expect(q.status).toBe('Draft'); expect(q.customer_snapshot.name).toBe('NAM AIR')
+  })
+  it('quotation tidak masuk inventory/produksi dan tidak dapat diteruskan sebelum approval', async () => {
+    expect((await t.sql('select count(*)::int n from public.stock_ledger'))[0].n).toBe(0)
+    await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /belum disetujui customer/)
+    await fails(t.rpc(u.sales, 'mt_create', [{ source: 'RQ', unit_code: 'SLS', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /belum disetujui/)
+  })
+  it('transisi status tercatat dan Approved membuat pengajuan PN ke Engineering', async () => {
+    await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2026-01-01', '']), /tidak diizinkan/)
+    await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Submitted', '', null, ''])
+    await fails(t.rpc(u.sales, 'quotation_save', [id.rq, { ...QH, customer_id: id.cust, subject: 'x' }, [{ pn: 'A', description: 'B', qty: 1 }]]), /tidak dapat diubah/)
+    await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2099-01-01', 'PO-CUST-01'])
+    const hist = await t.as(u.sales, `select from_status, to_status from public.audit_log where doc_id = $1 order by id`, [id.rq])
+    expect(hist).toEqual([{ from_status: null, to_status: 'Draft' }, { from_status: 'Draft', to_status: 'Submitted' }, { from_status: 'Submitted', to_status: 'Approved' }])
+    const req = await t.as<{ pn: string; status: string }>(u.engineering, 'select pn, status from public.pn_requests')
+    expect(req).toEqual([{ pn: 'NEW-PN-1', status: 'Open' }])
+  })
+  it('penerusan diblokir sampai Engineering mendaftarkan PN; Sales tidak dapat membuat PN', async () => {
+    await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /NEW-PN-1/)
+    await fails(t.as(u.sales, `insert into public.part_numbers (pn, description, category) values ('NEW-PN-1', 'SEAL KIT', 'CONSUMABLE')`), /row-level security/)
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, category) values ('NEW-PN-1', 'SEAL KIT', 'CONSUMABLE') returning id`)
+    const req = await t.one<{ id: string }>(u.engineering, 'select id from public.pn_requests')
+    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
+    await fails(t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK']), /sudah diproses/)
+    id.fwd = await t.rpc<string>(u.sales, 'quotation_forward', [id.rq, 'Mohon diproses'])
+    await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /sudah diteruskan/)
+  })
+  it('PPIC jalur lain tidak dapat menerima; PPIC dapat mengembalikan untuk input ulang lalu Sales meneruskan lagi', async () => {
+    await fails(t.rpc(u.ppic_hangar, 'forward_return', [id.fwd, 'x']), /jalur lain/)
+    await t.rpc(u.ppic_workshop, 'forward_return', [id.fwd, 'Scope belum jelas'])
+    id.fwd = await t.rpc<string>(u.sales, 'quotation_forward', [id.rq, 'Scope diperjelas'])
+  })
+  it('SQ dibuat dengan nomor SQ.<nnn>/<tahun>', async () => {
+    id.sq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.mil, subject: 'Pengadaan O-ring' }, [{ part_number_id: id['M83248/1-012'], qty: 10, unit_price: 1000, cond: ' ne ', tat: '7 Days' }]])
+    expect((await t.one<{ no: string }>(u.sales, 'select no from public.quotations where id = $1', [id.sq])).no).toMatch(/^SQ\.001\/\d{4}$/)
+    expect(await t.one<{ cond: string; tat: string }>(u.sales, 'select cond, tat from public.quotation_items where quotation_id = $1', [id.sq])).toEqual({ cond: 'NE', tat: '7 Days' })
+  })
+  it('nomor manual, Prepared By manual, PT penerbit, dan customer baru dari form quotation', async () => {
+    const item = [{ part_number_id: id['M83248/1-012'], qty: 1, unit_price: 1 }]
+    await fails(t.rpc(u.sales, 'quotation_save', [null, { type: 'SQ', customer_id: id.mil, subject: 'x', issuer: QH.issuer }, item]), /Prepared By wajib/)
+    await fails(t.rpc(u.store, 'customer_quick_create', [{ name: 'PT. BARU' }]), /tidak berwenang/)
+    const nc = await t.rpc<string>(u.sales, 'customer_quick_create', [{ name: 'PT. Airfast Indonesia', address: 'Tangerang', contact: 'Bapak Donny', country: 'Indonesia' }])
+    expect(await t.rpc<string>(u.sales, 'customer_quick_create', [{ name: ' pt. airfast indonesia ' }])).toBe(nc)
+    expect(await t.one(u.sales, 'select category, country, contact from public.customers where id = $1', [nc])).toEqual({ category: null, country: 'Indonesia', contact: 'Bapak Donny' })
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: nc, subject: 'Garmin', no: 'SQ.151', prepared_signature: 'data:image/png;base64,AAAA' }, item])
+    expect(await t.one(u.sales, 'select no, prepared_by_name, prepared_by_title, prepared_signature, issuer ->> \'name\' as pt from public.quotations where id = $1', [q]))
+      .toEqual({ no: 'SQ.151', prepared_by_name: 'Doti Tri Prasetio', prepared_by_title: 'Account Manager', prepared_signature: 'data:image/png;base64,AAAA', pt: 'PT. Avtek Transutama' })
+    await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: nc, subject: 'dup', no: 'SQ.151' }, item]), /sudah dipakai/)
+    await fails(t.rpc(u.sales, 'quotation_customer_sign', [q, 'Bapak Donny', 'data:image/png;base64,BBBB']), /Submitted\/Approved/)
+    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await t.rpc(u.sales, 'quotation_customer_sign', [q, 'Bapak Donny', 'data:image/png;base64,BBBB'])
+    expect(await t.one(u.sales, 'select customer_signer_name, customer_signature from public.quotations where id = $1', [q])).toEqual({ customer_signer_name: 'Bapak Donny', customer_signature: 'data:image/png;base64,BBBB' })
+    expect((await t.one<{ s: { country: string } }>(u.sales, 'select customer_snapshot as s from public.quotations where id = $1', [q])).s.country).toBe('Indonesia')
+    // Deactive: hanya MM yang mengubah status; customer Deactive tidak dapat dipakai lagi
+    await t.as(u.sales, 'update public.customers set active = false where id = $1', [nc])   // RLS: tidak ada baris yang berubah
+    expect((await t.sql<{ active: boolean }>('select active from public.customers where id = $1', [nc]))[0].active).toBe(true)
+    await t.as(u.maintenance_manager, 'update public.customers set active = false where id = $1', [nc])
+    await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: nc, subject: 'x' }, item]), /Deactive/)
+    await fails(t.rpc(u.sales, 'customer_quick_create', [{ name: 'PT. AIRFAST INDONESIA' }]), /Deactive/)
+    await t.as(u.maintenance_manager, 'update public.customers set active = true where id = $1', [nc])
+  })
+})
+
+describe('US Component → JO', () => {
+  it('RN sumber US mencatat komponen customer tanpa menambah stok', async () => {
+    id.rnUs = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust, your_ref: 'WO/IN513', docs_received: { po: true, tag: true } },
+      [{ part_number_id: id['2606672-4'], sn: 'BC1047', qty: 1, manufacturer: 'BENDIX', reason: 'DT PIN OUT OFF LIMIT' }]])
+    const rn = await t.one<{ no: string; status: string }>(u.store, 'select no, status from public.receiving_notices where id = $1', [id.rnUs])
+    expect(rn.no).toMatch(/^001\/\d\d\/\d\d\/RN\/US$/); expect(rn.status).toBe('Recorded')
+    const c = await t.one<{ id: string; status: string; docs_attached: string[]; civ_mil: string }>(u.production, 'select id, status, docs_attached, civ_mil from public.us_components')
+    expect(c.status).toBe('At Store'); expect(c.docs_attached).toEqual(['PO/RO/WO', 'Unserviceable Tag']); expect(c.civ_mil).toBe('Civil'); id.comp = c.id
+    expect((await t.sql('select count(*)::int n from public.stock_lots'))[0].n).toBe(0)
+    const it0 = await t.one<{ pn: string; description: string; part_number_id: string }>(u.store, 'select pn, description, part_number_id from public.rn_items where rn_id = $1', [id.rnUs])
+    expect(it0).toEqual({ pn: '2606672-4', description: 'BRAKE ASSY', part_number_id: id['2606672-4'] })
+  })
+  it('RN US Component menolak PN yang diketik manual (wajib dari Master PN)', async () => {
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ pn: 'TYPED-1', description: 'X', qty: 1 }]]), /Master Part Number/)
+  })
+  it('JO hanya dari RQ yang diteruskan ke jalur PPIC yang benar; nomor JO unik', async () => {
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_no: '1001-05A26', ecd: '2026-12-31', quotation_id: id.rq, main_work: 'Repair' }]), /jalur lain/)
+    id.jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_no: '1001-05A26', ecd: '2026-12-31', quotation_id: id.rq, us_component_id: id.comp, main_work: 'Repair' }])
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_no: '1001-05a26', ecd: '2026-12-31', quotation_id: id.rq, main_work: 'x' }]), /sudah dipakai/)
+    const c = await t.one<{ status: string; jo_id: string }>(u.store, 'select status, jo_id from public.us_components where id = $1', [id.comp])
+    expect(c).toEqual({ status: 'WIP', jo_id: id.jo })
+    expect((await t.one<{ status: string }>(u.sales, 'select status from public.quotation_forwards where id = $1', [id.fwd])).status).toBe('Accepted')
+  })
+})
+
+describe('Material Ticket → PO → RN → stok', () => {
+  it('sumber MT dibatasi per role', async () => {
+    await fails(t.rpc(u.production, 'mt_create', [{ source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak dapat menerbitkan/)
+    await fails(t.rpc(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'brk1' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Kode unit/)
+  })
+  it('Production membuat MT untuk JO; Store stock check; MM approve', async () => {
+    id.mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo, priority: 'Urgent' },
+      [{ part_number_id: id['M83248/1-012'], qty: 100, remarks: 'Perlu C of C' }, { part_number_id: id['AN737TW74'], qty: 4 }]])
+    const m = await t.one<{ no: string; header_pn: string }>(u.production, 'select no, header_pn from public.material_tickets where id = $1', [id.mt])
+    expect(m.no).toMatch(/^0001\/\d\d\/\d\d\/MT\/BRK$/); expect(m.header_pn).toBe('2606672-4')
+    await fails(t.rpc(u.maintenance_manager, 'mt_decide', [id.mt, 'Approved', '']), /tidak sedang menunggu approval/)
+    await fails(t.rpc(u.production, 'mt_stock_check', [id.mt, []]), /tidak berwenang/)
+    await t.rpc(u.store, 'mt_stock_check', [id.mt, []])
+    const items = await t.as<{ qty_available: string }>(u.store, 'select qty_available from public.mt_items where mt_id = $1 order by line_no', [id.mt])
+    expect(items.map((i) => Number(i.qty_available))).toEqual([0, 0])
+    await fails(t.rpc(u.maintenance_manager, 'mt_decide', [id.mt, 'Rejected', '']), /Alasan/)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [id.mt, 'Approved', 'OK'])
+    await fails(t.rpc(u.maintenance_manager, 'mt_decide', [id.mt, 'Approved', 'OK']), /tidak sedang menunggu approval/)
+  })
+  it('PO dari MT dibatasi kebutuhan pembelian; nomor PO.<nnn>.<MM>.<YYYY>', async () => {
+    const mi = await t.as<{ id: string; pn: string }>(u.purchasing, 'select id, pn from public.mt_items where mt_id = $1 order by line_no', [id.mt])
+    id.mi1 = mi[0].id; id.mi2 = mi[1].id
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'Textron' }, [{ mt_item_id: id.mi1, qty: 101, unit_price: 1 }]]), /melebihi kebutuhan/)
+    id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', vat_rate: 11, currency: 'USD' },
+      [{ mt_item_id: id.mi1, qty: 100, unit_price: 2.5 }, { mt_item_id: id.mi2, qty: 4, unit_price: 10 }]])
+    const po = await t.one<{ no: string; internal_ref: string }>(u.purchasing, 'select no, internal_ref from public.purchase_orders where id = $1', [id.po])
+    expect(po.no).toMatch(/^PO\.001\.\d\d\.\d{4}$/); expect(po.internal_ref).toMatch(/MT\/BRK/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /melebihi kebutuhan/)
+    await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
+  })
+  it('RN tidak boleh melebihi outstanding PO (termasuk barang yang masih diinspeksi)', async () => {
+    const pis = await t.as<{ id: string; pn: string }>(u.store, 'select id, pn from public.po_items where po_id = $1 order by line_no', [id.po])
+    id.pi1 = pis[0].id; id.pi2 = pis[1].id
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: id.pi1, qty: 60 }, { po_item_id: id.pi1, qty: 41 }]]), /melebihi outstanding/)
+    id.rn1 = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po, your_ref: 'INV-1', missing_items: [{ part_number_id: id['M83248/1-012'], qty: '1' }] },
+      [{ po_item_id: id.pi1, qty: 99, expiry_date: '2099-01-01' }, { po_item_id: id.pi2, qty: 4 }]])
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: id.pi1, qty: 2 }]]), /melebihi outstanding PO \(1\)/)
+    const mi = await t.one<{ m: { pn: string; desc: string; qty: string }[] }>(u.store, 'select missing_items as m from public.receiving_notices where id = $1', [id.rn1])
+    expect(mi.m[0]).toMatchObject({ pn: 'M83248/1-012', desc: 'O-RING', qty: '1' })
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po, missing_items: [{ desc: 'manual', pn: 'X-1', qty: '1' }] }, [{ po_item_id: id.pi2, qty: 1 }]]), /Master Part Number/)
+  })
+  it('Hold tidak dihitung available; Accepted menambah stok & ledger; tidak dapat diinspeksi ganda', async () => {
+    const its = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1 order by line_no', [id.rn1])
+    await fails(t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', '', '', '']), /Catatan wajib/)
+    await t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', 'Menunggu C of C', 'BIZHUB', ''])
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(0)
+    await fails(t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', 'x', '', '']), /sudah diproses/)
+    await t.rpc(u.store, 'rn_inspect', [its[0].id, 'Accepted', 'C of C diterima', 'BIZHUB', 'H2.4'])
+    await t.rpc(u.store, 'rn_inspect', [its[1].id, 'Accepted', '', 'BIZHUB', 'K1.6'])
+    await fails(t.rpc(u.store, 'rn_inspect', [its[1].id, 'Accepted', '', '', '']), /sudah diproses/)
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(99)
+    const po = await t.one<{ status: string }>(u.store, 'select status from public.purchase_orders where id = $1', [id.po])
+    expect(po.status).toBe('Partially Received')
+    const rn = await t.one<{ status: string }>(u.store, 'select status from public.receiving_notices where id = $1', [id.rn1])
+    expect(rn.status).toBe('Completed')
+    const led = await t.as<{ movement: string; qty: string }>(u.store, `select movement, qty from public.stock_ledger where part_number_id = $1 order by id`, [id['M83248/1-012']])
+    expect(led.map((l) => [l.movement, Number(l.qty)])).toEqual([['RECEIPT_HOLD', 99], ['HOLD_RELEASE', 0]])
+  })
+  it('Rejected tidak masuk stok dan membebaskan outstanding PO', async () => {
+    const rn2 = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: id.pi1, qty: 1 }]])
+    const it = await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn2])
+    await t.rpc(u.store, 'rn_inspect', [it.id, 'Rejected', 'Damaged', '', ''])
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(99)
+    const out = await t.one<{ qty_outstanding: string }>(u.store, 'select qty_outstanding from public.v_po_outstanding where po_item_id = $1', [id.pi1])
+    expect(Number(out.qty_outstanding)).toBe(1)
+  })
+})
+
+describe('Pick List, Material Return, Stock Ledger', () => {
+  it('Issue mengurangi stok FEFO, tidak boleh melebihi saldo MT atau stok', async () => {
+    await fails(t.rpc(u.store, 'pl_issue', [id.mt, { name: 'Bayu' }, [{ mt_item_id: id.mi1, qty: 101 }]]), /melebihi saldo MT/)
+    await fails(t.rpc(u.store, 'pl_issue', [id.mt, { name: 'Bayu' }, [{ mt_item_id: id.mi1, qty: 100 }]]), /tidak cukup: diminta 100, tersedia 99/)
+    await fails(t.rpc(u.ppic_hangar, 'pl_issue', [id.mt, { name: 'Bayu' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /tidak berwenang/)
+    id.pl = await t.rpc<string>(u.store, 'pl_issue', [id.mt, { name: 'Bayu', wo: 'WO-1', categories: ['SPARE PART'] }, [{ mt_item_id: id.mi1, qty: 10 }, { mt_item_id: id.mi2, qty: 4 }]])
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(89)
+    const mi = await t.one<{ qty_issued: string }>(u.store, 'select qty_issued from public.mt_items where id = $1', [id.mi1])
+    expect(Number(mi.qty_issued)).toBe(10)
+    const led = await t.one<{ jo_id: string }>(u.store, `select jo_id from public.stock_ledger where movement = 'ISSUE' limit 1`)
+    expect(led.jo_id).toBe(id.jo)
+  })
+  it('Return dibatasi qty issue − return sebelumnya; verifikasi Store menambah stok sekali', async () => {
+    const it = await t.as<{ id: string; pn: string }>(u.production, `select i.id, i.pn from public.pick_list_items i where pick_list_id = $1 order by line_no`, [id.pl])
+    await fails(t.rpc(u.production, 'pl_return_create', [id.pl, {}, [{ ref_item_id: it[0].id, qty: 11 }]]), /melebihi yang dapat dikembalikan \(10\)/)
+    const r1 = await t.rpc<string>(u.production, 'pl_return_create', [id.pl, { note: 'Sisa' }, [{ ref_item_id: it[0].id, qty: 3 }]])
+    await fails(t.rpc(u.production, 'pl_return_create', [id.pl, {}, [{ ref_item_id: it[0].id, qty: 8 }]]), /melebihi yang dapat dikembalikan \(7\)/)
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(89)
+    await fails(t.rpc(u.production, 'pl_return_verify', [r1, 'Available', '']), /tidak berwenang/)
+    await t.rpc(u.store, 'pl_return_verify', [r1, 'Available', ''])
+    await fails(t.rpc(u.store, 'pl_return_verify', [r1, 'Available', '']), /sudah diverifikasi/)
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(92)
+  })
+  it('MT tertutup otomatis setelah seluruh qty dikeluarkan; komponen Awaiting Parts kembali WIP', async () => {
+    await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Awaiting Parts', 10, { Disassembly: { plan: 4, actual: 3 } }, 'Tunggu O-ring'])
+    await t.rpc(u.production, 'pl_issue', [id.mt, { name: 'Bayu', on_duty: 'Store A' }, [{ mt_item_id: id.mi1, qty: 90 }]])   // Production juga dapat menerbitkan Pick Slip
+    expect((await t.one<{ stage: string }>(u.store, 'select stage from public.material_tickets where id = $1', [id.mt])).stage).toBe('Closed')
+    expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('WIP')
+    await fails(t.rpc(u.store, 'pl_issue', [id.mt, { name: 'Bayu' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /sudah disetujui \(saat ini Closed\)/)
+  })
+  it('saldo setiap lot sama dengan jumlah pergerakan ledger dan tidak ada stok negatif', async () => {
+    const bad = await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')
+    expect(bad).toEqual([])
+    expect((await t.sql('select count(*)::int n from public.stock_lots where qty < 0'))[0].n).toBe(0)
+    const sum = await t.one<{ s: string }>(u.store, `select sum(qty) s from public.stock_ledger where part_number_id = $1`, [id['M83248/1-012']])
+    expect(Number(sum.s)).toBe(2)
+  })
+  it('saldo awal (stock opname) wajib referensi dan masuk ledger OPENING', async () => {
+    await fails(t.rpc(u.store, 'stock_opening_create', [{ reference: '' }, [{ part_number_id: id['LPS 2'], qty: 5 }]]), /Referensi/)
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'REF S/O 06/03/2024' }, [{ part_number_id: id['LPS 2'], qty: 5, expiry_date: '2000-01-01' }, { part_number_id: id['LPS 2'], qty: 2 }]])
+    expect(Number(await t.rpc(u.store, 'stock_available', [id['LPS 2']]))).toBe(2)   // lot kedaluwarsa tidak dihitung
+    const s = await t.one<{ qty_expired: string }>(u.store, 'select qty_expired from public.v_stock_summary where part_number_id = $1', [id['LPS 2']])
+    expect(Number(s.qty_expired)).toBe(5)
+  })
+})
+
+describe('US Component: RO, SVC, release, Delivery', () => {
+  it('RO terpisah dari PO; komponen At Vendor lalu kembali WIP setelah RN RO Accepted', async () => {
+    id.ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind', us_component_id: id.comp, scope: 'Overhaul' },
+      [{ part_number_id: id['2606672-4'], sn: 'BC1047', qty: 1, unit_price: 1000 }]])
+    expect((await t.one<{ no: string }>(u.purchasing, 'select no from public.repair_orders where id = $1', [id.ro])).no).toMatch(/^RO\.001\./)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X', us_component_id: id.comp }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /At Vendor/)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ pn: 'MANUAL-1', description: 'manual', qty: 1 }]]), /Master Part Number/)
+    const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [id.ro])
+    const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'RO', ro_id: id.ro }, [{ ro_item_id: ri.id, qty: 1 }]])
+    const it = await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn])
+    await t.rpc(u.store, 'rn_inspect', [it.id, 'Accepted', '', '', ''])
+    expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('WIP')
+    expect((await t.sql(`select count(*)::int n from public.stock_lots where source_doc_no = (select no from public.receiving_notices where id = $1)`, [rn]))[0].n).toBe(0)
+  })
+  it('DO diblokir sampai SVC + verifikasi dokumen + otorisasi release; SVC ulang mereset release', async () => {
+    const doArgs = [{ kind: 'US Component', deliver_to: 'NAM AIR', us_component_id: id.comp, docs_shipped: { 'FAA 8130-3': true } }, []]
+    await fails(t.rpc(u.store, 'do_create', doArgs), /belum selesai proses/)
+    await t.rpc(u.engineering, 'us_set_svc', [id.comp, 'SVC', '', null])
+    await fails(t.rpc(u.store, 'do_create', doArgs), /Dokumen release belum diverifikasi/)
+    await fails(t.rpc(u.maintenance_manager, 'us_authorize_release', [id.comp, '']), /diverifikasi Engineering terlebih dahulu/)
+    await t.rpc(u.engineering, 'us_verify_release_docs', [id.comp, ''])
+    await fails(t.rpc(u.store, 'do_create', doArgs), /belum diotorisasi/)
+    await t.rpc(u.engineering, 'us_set_svc', [id.comp, 'SVC', 'Re-test', null])
+    const c = await t.one<{ release_docs_at: string | null }>(u.store, 'select release_docs_at from public.us_components where id = $1', [id.comp])
+    expect(c.release_docs_at).toBeNull()
+    await t.rpc(u.engineering, 'us_verify_release_docs', [id.comp, ''])
+    await t.rpc(u.maintenance_manager, 'us_authorize_release', [id.comp, ''])
+    await fails(t.rpc(u.store, 'do_create', [{ ...doArgs[0] as object, docs_shipped: { Foo: true } }, []]), /tidak dikenal/)
+    const d = await t.rpc<string>(u.store, 'do_create', doArgs)
+    expect((await t.one<{ no: string }>(u.store, 'select no from public.delivery_orders where id = $1', [d])).no).toMatch(/^001\/\d\d\/\d\d\/DO$/)
+    expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('Delivered')
+    await fails(t.rpc(u.store, 'do_create', doArgs), /sudah dikirim/)
+  })
+  it('U/S wajib catatan dan tidak dapat dikirim sebagai serviceable', async () => {
+    const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.mil }, [{ part_number_id: id['2606672-4'], sn: 'S1', qty: 1 }]])
+    const c = await t.one<{ id: string; civ_mil: string }>(u.store, 'select c.id, c.civ_mil from public.us_components c where rn_id = $1', [rn])
+    expect(c.civ_mil).toBe('Military')
+    await fails(t.rpc(u.engineering, 'us_set_svc', [c.id, 'SVC', '', null]), /belum memiliki Job Order/)
+  })
+})
+
+describe('Data Exim PO/RO (tidak dicetak, muncul di rekap)', () => {
+  it('hanya Purchasing yang mengisi; dapat diubah setelah PO diterima; tercatat di audit', async () => {
+    await fails(t.rpc(u.store, 'exim_update', ['po', id.po, { imp_awb: 'X' }]), /Akses ditolak|tidak berwenang/)
+    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_shipper: ' DHL ', imp_awb: '2190978300', imp_ship_date: '2026-01-28', exim_note: 'PIB 0012' }])
+    const o = await t.one<{ imp_shipper: string; imp_awb: string; imp_ship_date: string; exim_note: string }>(u.purchasing, 'select imp_shipper, imp_awb, imp_ship_date::text, exim_note from public.purchase_orders where id = $1', [id.po])
+    expect(o).toEqual({ imp_shipper: 'DHL', imp_awb: '2190978300', imp_ship_date: '2026-01-28', exim_note: 'PIB 0012' })
+    const a = await t.one<{ action: string }>(u.maintenance_manager, `select action from public.audit_log where doc_type = 'po' and doc_id = $1 order by id desc limit 1`, [id.po])
+    expect(a.action).toBe('Update Exim')
+    // dikosongkan lagi = opsional
+    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_shipper: 'DHL', imp_awb: '2190978300', imp_ship_date: '', exim_note: '' }])
+    expect((await t.one<{ d: string | null }>(u.purchasing, 'select imp_ship_date d from public.purchase_orders where id = $1', [id.po])).d).toBeNull()
+  })
+  it('rekap PO & RO memuat data Exim dan penerimaan RN', async () => {
+    const po = await t.as<{ po_no: string; imp_awb: string; rn_no: string | null }>(u.purchasing, 'select po_no, imp_awb, rn_no from public.v_rekap_po where po_id = $1 order by line_no, rn_no', [id.po])
+    expect(po.length).toBeGreaterThan(0); expect(po.every((r) => r.imp_awb === '2190978300')).toBe(true); expect(po.some((r) => r.rn_no)).toBe(true)
+    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_shipper: 'FedEx', exp_awb: 'EX-1', exp_ship_date: '2026-02-01', imp_awb: 'IM-1', exim_note: 'Re-export' }])
+    const ro = await t.as<{ exp_awb: string; imp_awb: string; exim_note: string; rn_no: string | null }>(u.purchasing, 'select exp_awb, imp_awb, exim_note, rn_no from public.v_rekap_ro where ro_id = $1', [id.ro])
+    expect(ro[0]).toMatchObject({ exp_awb: 'EX-1', imp_awb: 'IM-1', exim_note: 'Re-export' })
+    await fails(t.rpc(u.purchasing, 'exim_update', ['do', id.ro, {}]), /PO atau RO/)
+  })
+})
+describe('Lampiran & Storage', () => {
+  it('unggah lampiran hanya oleh role yang berwenang dan path harus sesuai dokumen', async () => {
+    const path = `rn/${id.rn1}/a-invoice.pdf`
+    await fails(t.as(u.sales, `insert into public.attachments (doc_type, doc_id, storage_path, file_name, size_bytes) values ('rn', $1, $2, 'invoice.pdf', 10)`, [id.rn1, path]), /row-level security/)
+    await t.as(u.store, `insert into public.attachments (doc_type, doc_id, storage_path, file_name, size_bytes) values ('rn', $1, $2, 'invoice.pdf', 10)`, [id.rn1, path])
+    await fails(t.as(u.store, `insert into public.attachments (doc_type, doc_id, storage_path, file_name, size_bytes) values ('rn', $1, 'po/x/y.pdf', 'y.pdf', 10)`, [id.rn1]), /check constraint/)
+    await fails(t.as(u.store, `insert into public.attachments (doc_type, doc_id, storage_path, file_name, size_bytes) values ('rn', $1, $2, 'big.pdf', 20000000)`, [id.rn1, `rn/${id.rn1}/big.pdf`]), /check constraint/)
+    expect(await t.as(u.sales, 'select * from public.attachments')).toEqual([])
+    expect((await t.as(u.purchasing, 'select * from public.attachments')).length).toBe(1)
+  })
+  it('policy storage.objects mengikuti matriks dokumen', async () => {
+    await fails(t.as(u.sales, `insert into storage.objects (bucket_id, name) values ('documents', 'rn/x/file.pdf')`), /row-level security/)
+    await t.as(u.store, `insert into storage.objects (bucket_id, name) values ('documents', 'rn/x/file.pdf')`)
+    expect(await t.as(u.sales, `select name from storage.objects`)).toEqual([])
+    expect((await t.as(u.purchasing, `select name from storage.objects`)).length).toBe(1)
+  })
+})
+
+describe('Penomoran & audit', () => {
+  it('Maintenance Manager dapat melanjutkan nomor dari sistem lama tetapi tidak mundur', async () => {
+    const y = new Date().getFullYear()
+    await t.rpc(u.maintenance_manager, 'admin_set_counter', [`PO:${y}`, 410])
+    await fails(t.rpc(u.maintenance_manager, 'admin_set_counter', [`PO:${y}`, 5]), /mundur/)
+    const p = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V' }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
+    expect((await t.one<{ no: string }>(u.purchasing, 'select no from public.purchase_orders where id = $1', [p])).no).toMatch(/^PO\.411\./)
+  })
+  it('setiap aksi transaksi tercatat dengan user dan role', async () => {
+    const a = await t.as<{ user_role: string; action: string }>(u.maintenance_manager, `select user_role, action from public.audit_log where doc_type = 'mt' and doc_id = $1 order by id`, [id.mt])
+    expect(a.map((x) => `${x.user_role}:${x.action}`)).toEqual(['production:Create', 'store:Stock Check', 'maintenance_manager:Approve', 'production:Auto Close'])   // ditutup otomatis oleh Pick List terakhir (diterbitkan Production)
+  })
+  it('kode PN yang sudah dipakai dokumen tidak dapat diganti; atribut lain boleh, dokumen tetap snapshot', async () => {
+    await fails(t.as(u.engineering, `update public.part_numbers set pn = 'NEW' where id = $1`, [id['M83248/1-012']]), /sudah dipakai dokumen/)
+    await t.as(u.engineering, `update public.part_numbers set description = 'O-RING (REV)' where id = $1`, [id['M83248/1-012']])
+    const d = await t.one<{ description: string }>(u.store, 'select description from public.mt_items where id = $1', [id.mi1])
+    expect(d.description).toBe('O-RING')
+  })
+})

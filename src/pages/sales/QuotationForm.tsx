@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowLeft, ListPlus, Plus, Save, Trash2 } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { useAction, useAsync } from '@/hooks/useAsync'
+import { sb } from '@/lib/supabase'
+import { must, rpc } from '@/services/db'
+import { canDo } from '@/lib/roles'
+import { fmtMoney } from '@/lib/format'
+import { quoteTotals } from '@/lib/rules'
+import type { Customer, Issuer, Quotation, QuotationItem, ShopLine } from '@/lib/types'
+import { CONDITION_TEMPLATES, DEFAULT_ISSUER } from '@/lib/quotation'
+import { SignaturePad } from '@/components/ui/SignaturePad'
+import { PageBody, PageHeader } from '@/components/layout/AppShell'
+import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
+import { useToast } from '@/components/ui/overlay'
+import { CustomerPicker, PnPicker } from '@/components/shared'
+
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string }
+const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '' })
+
+export default function QuotationForm() {
+  const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
+  const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id])
+  const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
+  const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
+  const [h, setH] = useState({ no: '', quote_date: '', subject: '', shop: 'Workshop' as ShopLine, reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
+  const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
+  const [sig, setSig] = useState<string | null>(null)
+  const [lines, setLines] = useState<Line[]>([blank()])
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    const d = existing.data; if (!d) return
+    setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
+    setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, shop: d.q.shop ?? 'Workshop', reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null)
+    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note })))
+  }, [existing.data])
+  if (existing.loading && id) return <Spinner />
+  if (existing.error) return <PageBody><ErrorState error={existing.error} retry={existing.reload} /></PageBody>
+  if (existing.data && existing.data.q.status !== 'Draft') return <PageBody><Alert kind="warn" title="Quotation tidak dapat diubah">Hanya quotation berstatus Draft yang dapat diubah. Kembalikan ke Draft (revisi) dari halaman detail.</Alert></PageBody>
+  const condLines = h.conditions.split('\n').map((x) => x.trim()).filter(Boolean)
+  const toggleCond = (c: string) => setH((x) => { const ls = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: (ls.includes(c) ? ls.filter((y) => y !== c) : [...ls, c]).join('\n') } })
+  const applyTpl = (ls: string[]) => setH((x) => { const cur = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: [...cur, ...ls.filter((l) => !cur.includes(l))].join('\n') } })
+  const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  const tot = quoteTotals(lines.map((l) => ({ qty: l.qty || 0, unit_price: l.unit_price || 0 })), h.tax_rate)
+  const save = () => act.run(async () => {
+    setErr(null)
+    if (!cust) return setErr('Pilih customer dari Master Customer.')
+    if (!h.subject.trim()) return setErr('Perihal wajib diisi.')
+    if (!issuer.name.trim()) return setErr('Nama perusahaan (PT) penerbit wajib diisi.')
+    if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
+    const bad = lines.findIndex((l) => (!l.part_number_id && (!l.pn.trim() || !l.description.trim())) || !(l.qty > 0) || l.unit_price < 0)
+    if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, dan harga ≥ 0 wajib diisi.`)
+    try {
+      const qid = await rpc<string>('quotation_save', {
+        p_id: id ?? null,
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: h.subject, shop: type === 'RQ' ? h.shop : null, reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trim()).filter(Boolean) },
+        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note })),
+      })
+      toast('success', id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
+    } catch (e) { setErr((e as Error).message) }
+  })
+  return (
+    <>
+      <PageHeader title={id ? `Ubah ${existing.data?.q.no}` : `Buat ${type === 'RQ' ? 'Request Quotation' : 'Sales Quotation'}`} crumbs={[{ label: 'Sales' }, { label: type, to: `/sales/${type.toLowerCase()}` }, { label: id ? 'Ubah' : 'Baru' }]}
+        actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
+      <PageBody>
+        {!canDo(role, 'quotation.manage') && <Alert kind="warn">Quotation hanya dapat dibuat oleh Sales.</Alert>}
+        <Card title="Nomor & perusahaan penerbit" subtitle="Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label={type === 'SQ' ? 'Quote # (nomor SQ)' : 'Quote # (nomor RQ)'} hint={`Kosongkan untuk nomor otomatis (${type === 'SQ' ? 'SQ.001/2026' : 'RQ.1/2026'}).`}>{(fid) => <input id={fid} className="input font-mono" placeholder="Otomatis" value={h.no} onChange={(e) => setH({ ...h, no: e.target.value })} />}</Field>
+            <Field label="Date">{(fid) => <input id={fid} type="date" className="input" value={h.quote_date} onChange={(e) => setH({ ...h, quote_date: e.target.value })} />}</Field>
+            <Field label="Nama perusahaan (PT)" required className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.name} onChange={(e) => setIssuer({ ...issuer, name: e.target.value })} />}</Field>
+            <Field label="Alamat perusahaan" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.address} onChange={(e) => setIssuer({ ...issuer, address: e.target.value })} />}</Field>
+            <Field label="Telp">{(fid) => <input id={fid} className="input" value={issuer.phone} onChange={(e) => setIssuer({ ...issuer, phone: e.target.value })} />}</Field>
+            <Field label="Email">{(fid) => <input id={fid} type="email" className="input" value={issuer.email} onChange={(e) => setIssuer({ ...issuer, email: e.target.value })} />}</Field>
+          </div>
+        </Card>
+        <Card title="Header">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Customer" required hint="Cari dari Master Customer. Bila belum ada, ketik namanya lalu pilih “Tambah customer baru”.">{(fid) => <CustomerPicker id={fid} allowCreate value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => { setCust(c ? { id: c.id, name: c.name } : null); if (c && !h.attention) setH((x) => ({ ...x, attention: c.contact })) }} />}</Field>
+            <Field label="Perihal" required className="lg:col-span-2">{(fid) => <input id={fid} className="input" value={h.subject} onChange={(e) => setH({ ...h, subject: e.target.value })} />}</Field>
+            {type === 'RQ' && <Field label="Jalur pekerjaan" required hint="Menentukan PPIC tujuan penerusan.">{(fid) => <select id={fid} className="input" value={h.shop} onChange={(e) => setH({ ...h, shop: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>}
+            <Field label="Reference" hint="No. RFQ / WO customer">{(fid) => <input id={fid} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
+            <Field label="Valid until">{(fid) => <input id={fid} type="date" className="input" value={h.valid_until} onChange={(e) => setH({ ...h, valid_until: e.target.value })} />}</Field>
+            <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
+            <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
+            <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value as 'IDR' })}><option>IDR</option><option>USD</option></select>}</Field>
+            <Field label="Vat (%)" hint="Tarif diisi Sales; ketentuan resmi pending confirmation.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
+          </div>
+        </Card>
+        <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu kondisi per baris.">
+          <div className="space-y-3">
+            {CONDITION_TEMPLATES[type].map((t) => (
+              <div key={t.name} className="rounded-xl border border-ink-200 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700">Template: {t.name}</p><Button size="sm" v="secondary" icon={ListPlus} onClick={() => applyTpl(t.lines)}>Pakai semua</Button></div>
+                <div className="flex flex-wrap gap-2">{t.lines.map((c) => <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12.5px] hover:bg-ink-50"><input type="checkbox" className="size-4 accent-brand-500" checked={condLines.includes(c)} onChange={() => toggleCond(c)} />{c}</label>)}</div>
+              </div>))}
+            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder="Satu kondisi per baris" />}</Field>
+          </div>
+        </Card>
+        <Card title="Item" subtitle="Pilih PN dari Master bila tersedia. PN yang belum terdaftar boleh diketik manual; setelah customer approve, PN tersebut diajukan ke Engineering."
+          actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>}>
+          <div className="space-y-3">
+            <AnimatePresence initial={false}>
+              {lines.map((l, i) => (
+                <motion.div key={i} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                  <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
+                    <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="grid size-6 place-items-center rounded-md bg-ink-800 text-[11px] font-bold text-white">{i + 1}</span>
+                      <span className="text-xs text-ink-500">{l.part_number_id ? 'PN dari Master' : 'PN belum terdaftar (input manual)'}</span>
+                      {lines.length > 1 && <button className="ml-auto rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus baris"><Trash2 size={15} /></button>}</div>
+                    <Field label="PN dari Master" className="sm:col-span-6 lg:col-span-4">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null })} />}</Field>
+                    <Field label="PN" required className="sm:col-span-3 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" disabled={!!l.part_number_id} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value })} />}</Field>
+                    <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(fid) => <input id={fid} className="input" disabled={!!l.part_number_id} value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
+                    <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" disabled={!!l.part_number_id} value={l.uom} onChange={(e) => setL(i, { uom: e.target.value })} />}</Field>
+                    <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                    <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.unit_price} onChange={(e) => setL(i, { unit_price: Number(e.target.value) })} />}</Field>
+                    {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
+                    <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
+                    <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></div>
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+          <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
+            <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, h.currency)}</dd></div>
+            <div className="flex justify-between"><dt>Vat ({h.tax_rate}%)</dt><dd className="tabular">{fmtMoney(tot.tax, h.currency)}</dd></div>
+            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand, h.currency)}</dd></div>
+          </dl>
+        </Card>
+        <Card title="Prepared By & Authorized Signature" subtitle="Diisi manual; nama, jabatan, dan tanda tangan tercetak pada kolom Authorized Signature.">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid content-start gap-4 sm:grid-cols-2">
+              <Field label="Prepared By" required>{(fid) => <input id={fid} className="input" value={h.prepared_by_name} onChange={(e) => setH({ ...h, prepared_by_name: e.target.value })} placeholder="Nama penyusun" />}</Field>
+              <Field label="Jabatan">{(fid) => <input id={fid} className="input" value={h.prepared_by_title} onChange={(e) => setH({ ...h, prepared_by_title: e.target.value })} placeholder="mis. Account Manager" />}</Field>
+            </div>
+            <SignaturePad label="Tanda tangan digital (opsional)" value={sig} onChange={setSig} />
+          </div>
+        </Card>
+        {err && <Alert kind="error">{err}</Alert>}
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Save} busy={act.busy} onClick={() => void save()}>Simpan Draft</Button></div>
+      </PageBody>
+    </>
+  )
+}

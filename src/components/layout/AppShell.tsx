@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { NavLink, Link, useLocation } from 'react-router'
+import { AnimatePresence, motion } from 'motion/react'
+import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { canRead, ROLE_LABEL } from '@/lib/roles'
+import { cx } from '@/lib/format'
+import logo from '@/assets/avtek-logo.png'
+import { NAV, type NavItem } from './nav'
+
+const COLLAPSE_KEY = 'avtek.sidebar.collapsed'   // preferensi tampilan saja, bukan data aplikasi
+
+function Brand({ compact }: { compact?: boolean }) {
+  return (
+    <Link to="/" className="flex items-center gap-3 overflow-hidden px-4 py-4">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-1 shadow-inner"><img src={logo} alt="AVTEK" className="size-full object-contain" /></span>
+      <AnimatePresence initial={false}>
+        {!compact && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} className="min-w-0">
+          <span className="block font-display text-[15px] font-extrabold tracking-[0.28em] text-white">AVTEK</span>
+          <span className="block truncate text-[10.5px] font-medium uppercase tracking-wider text-ink-400">Internal Management</span>
+        </motion.span>}
+      </AnimatePresence>
+    </Link>
+  )
+}
+
+function NavList({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const { role } = useAuth()
+  return (
+    <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
+      {NAV.map((s) => {
+        const items = s.items.filter((i) => canRead(role, i.read))
+        if (!items.length) return null
+        return (
+          <div key={s.title}>
+            {!compact ? <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-500">{s.title}</p> : <div className="mx-3 mb-2 h-px bg-white/10" />}
+            {items.map((i) => (
+              <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/stock'} onClick={onNavigate} title={compact ? i.label : undefined}
+                className={({ isActive }) => cx('group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors', isActive ? 'text-white' : 'text-ink-300 hover:bg-white/5 hover:text-white')}>
+                {({ isActive }) => <>
+                  {isActive && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-lg bg-gradient-to-r from-brand-500/25 to-transparent ring-1 ring-inset ring-brand-500/30" transition={{ type: 'spring', stiffness: 450, damping: 36 }} />}
+                  {isActive && <motion.span layoutId="nav-bar" className="absolute inset-y-2 left-0 w-1 rounded-r bg-brand-500" />}
+                  <i.icon size={17} className={cx('relative shrink-0', isActive ? 'text-brand-400' : 'text-ink-400 group-hover:text-ink-200')} />
+                  {!compact && <span className="relative truncate">{i.label}</span>}
+                </>}
+              </NavLink>
+            ))}
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+function ProfileMenu() {
+  const { profile, role, signOut } = useAuth()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f) }, [])
+  const name = profile?.full_name || profile?.email || ''
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setOpen(!open)} className="flex min-h-10 items-center gap-2 rounded-xl py-1 pl-1 pr-2 hover:bg-ink-100" aria-haspopup="menu" aria-expanded={open}>
+        <span className="grid size-8 place-items-center rounded-lg bg-ink-800 font-display text-xs font-bold text-white">{name.slice(0, 2).toUpperCase()}</span>
+        <span className="hidden text-left leading-tight sm:block"><span className="block max-w-40 truncate text-[13px] font-semibold text-ink-900">{name}</span><span className="block text-[11px] text-ink-500">{role ? ROLE_LABEL[role] : '-'}</span></span>
+      </button>
+      <AnimatePresence>
+        {open && <motion.div role="menu" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.15 }}
+          className="absolute right-0 z-50 mt-2 w-64 origin-top-right overflow-hidden rounded-xl border border-ink-200 bg-white shadow-xl">
+          <div className="border-b border-ink-100 px-4 py-3"><p className="truncate font-semibold">{name}</p><p className="truncate text-xs text-ink-500">{profile?.email}</p>{profile?.title && <p className="mt-1 text-xs text-ink-500">{profile.title}</p>}</div>
+          <Link to="/profile" onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-2 px-4 text-[13px] hover:bg-ink-50"><UserRound size={15} />Profil saya</Link>
+          <button onClick={() => void signOut()} className="flex min-h-10 w-full items-center gap-2 px-4 text-[13px] text-signal-700 hover:bg-signal-50"><LogOut size={15} />Keluar</button>
+        </motion.div>}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+const MOBILE_TABS = (): NavItem[] => NAV.flatMap((s) => s.items).filter((i) => i.short)
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const loc = useLocation()
+  const { role } = useAuth()
+  useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
+  useEffect(() => { setMobileOpen(false) }, [loc.pathname])
+  const tabs = MOBILE_TABS().filter((i) => canRead(role, i.read))
+  return (
+    <div className="flex min-h-dvh">
+      {/* sidebar desktop (lg+) */}
+      <motion.aside animate={{ width: collapsed ? 76 : 272 }} transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+        className="sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden bg-ink-900 lg:flex">
+        <div className="pointer-events-none absolute -bottom-10 -right-16 h-48 w-48 rotate-12 opacity-40 diag-stripes" />
+        <Brand compact={collapsed} />
+        <NavList compact={collapsed} />
+        <button onClick={() => setCollapsed(!collapsed)} className="relative m-2 flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] text-ink-400 hover:bg-white/5 hover:text-white" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>
+          {collapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={17} />Ciutkan</>}
+        </button>
+      </motion.aside>
+
+      {/* drawer navigasi mobile/tablet */}
+      <AnimatePresence>
+        {mobileOpen && <>
+          <motion.div className="fixed inset-0 z-50 bg-ink-950/50 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} />
+          <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+            className="fixed inset-y-0 left-0 z-50 flex w-[86vw] max-w-xs flex-col bg-ink-900 lg:hidden">
+            <div className="flex items-center justify-between pr-3"><Brand /><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-ink-300 hover:bg-white/10" aria-label="Tutup menu"><X size={20} /></button></div>
+            <NavList onNavigate={() => setMobileOpen(false)} />
+          </motion.aside>
+        </>}
+      </AnimatePresence>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-40 border-b border-ink-200/80 bg-white/90 backdrop-blur pt-[env(safe-area-inset-top)]">
+          <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
+            <button className="grid size-10 place-items-center rounded-lg hover:bg-ink-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu"><Menu size={20} /></button>
+            <img src={logo} alt="" className="size-8 lg:hidden" />
+            <div className="hidden min-w-0 items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-400 sm:flex">
+              <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Internal Management System
+            </div>
+            <div className="ml-auto"><ProfileMenu /></div>
+          </div>
+          <div className="h-0.5 bg-gradient-to-r from-brand-500 via-brand-400/60 to-transparent" />
+        </header>
+        <main className="min-w-0 flex-1 pb-24 lg:pb-8">
+          <AnimatePresence mode="wait">
+            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+              {children}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      {/* navigasi bawah mobile */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigasi utama">
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
+          {tabs.map((t) => (
+            <NavLink key={t.to} to={t.to} end={t.to === '/' || t.to === '/stock'} className={({ isActive }) => cx('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold', isActive ? 'text-brand-600' : 'text-ink-500')}>
+              {({ isActive }) => <>{isActive && <motion.span layoutId="tab-ind" className="absolute top-0 h-0.5 w-10 rounded bg-brand-500" />}<t.icon size={20} />{t.short}</>}
+            </NavLink>
+          ))}
+          <button onClick={() => setMobileOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-semibold text-ink-500"><Menu size={20} />Menu</button>
+        </div>
+      </nav>
+    </div>
+  )
+}
+
+export function PageHeader({ title, subtitle, crumbs, actions }: { title: ReactNode; subtitle?: ReactNode; crumbs?: { label: string; to?: string }[]; actions?: ReactNode }) {
+  return (
+    <div className="relative overflow-hidden border-b border-ink-200/70 bg-white">
+      <div className="pointer-events-none absolute -right-10 top-0 hidden h-full w-72 diag-corner opacity-[0.07] md:block" />
+      <div className="relative mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+        {crumbs && crumbs.length > 0 && (
+          <nav aria-label="Breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-xs text-ink-500">
+            {crumbs.map((c, i) => <span key={i} className="flex items-center gap-1">{c.to ? <Link to={c.to} className="hover:text-brand-600">{c.label}</Link> : <span className="text-ink-700">{c.label}</span>}{i < crumbs.length - 1 && <ChevronRight size={12} />}</span>)}
+          </nav>
+        )}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="break-words font-display text-xl font-bold tracking-tight text-ink-900 sm:text-2xl">{title}</h1>
+            {subtitle && <div className="mt-1 max-w-3xl text-[13px] text-ink-500">{subtitle}</div>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      </div>
+    </div>
+  )
+}
+export const PageBody = ({ children }: { children: ReactNode }) => <div className="mx-auto max-w-[1440px] space-y-4 px-3 py-4 sm:px-6 sm:py-6">{children}</div>

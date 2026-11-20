@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { ClipboardCheck, Plus } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { canDo } from '@/lib/roles'
+import { fmtDate } from '@/lib/format'
+import type { MaterialTicket, MtStage } from '@/lib/types'
+import { PageBody, PageHeader } from '@/components/layout/AppShell'
+import { Badge, Button, Card, EmptyState, Tabs } from '@/components/ui/primitives'
+import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
+import { DocNo } from '@/components/shared'
+
+export const MT_SOURCE_LABEL = { SQ: 'Sales (SQ)', RQ: 'Sales (RQ)', PPIC_HANGAR: 'PPIC Hangar', PRODUCTION: 'Production', FLOATING: 'Store (floating stock)' } as const
+const STAGES: (MtStage | '')[] = ['', 'Submitted', 'Pending Approval', 'Approved', 'Closed', 'Rejected', 'Cancelled']
+
+export default function MtList() {
+  const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
+  const [stage, setStage] = useState<MtStage | ''>((sp.get('stage') as MtStage) ?? ''); const [src, setSrc] = useState('')
+  const t = useServerTable<MaterialTicket & { job_orders: { jo_no: string } | null }>({ table: 'material_tickets', select: '*, job_orders(jo_no)', searchCols: ['no', 'requested_by_name', 'note', 'header_pn'], eq: { stage, source: src }, defaultSort: { col: 'created_at', asc: false } })
+  const cols: Column<MaterialTicket & { job_orders: { jo_no: string } | null }>[] = [
+    { key: 'no', header: 'MT No', sortKey: 'no', mobile: 'title', cell: (m) => <DocNo>{m.no}</DocNo> },
+    { key: 'date', header: 'Tanggal', sortKey: 'mt_date', cell: (m) => fmtDate(m.mt_date) },
+    { key: 'src', header: 'Sumber', cell: (m) => MT_SOURCE_LABEL[m.source] },
+    { key: 'jo', header: 'JO', cell: (m) => m.job_orders?.jo_no ?? '-' },
+    { key: 'pri', header: 'Priority', cell: (m) => <Badge>{m.priority}</Badge> },
+    { key: 'by', header: 'Requested by', cell: (m) => m.requested_by_name },
+    { key: 'st', header: 'Stage', sortKey: 'stage', cell: (m) => <Badge>{m.stage}</Badge> },
+  ]
+  return (
+    <>
+      <PageHeader title="Material Ticket (AT-011)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
+        subtitle="Mengontrol permintaan, pengeluaran, dan saldo kebutuhan material: Qty Request, Qty Issued, Qty Balance. Alur: permintaan → stock check Store → approval Maintenance Manager → Pick List / Purchasing."
+        actions={canDo(role, 'mt.create') && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />
+      <PageBody>
+        <Card pad={false}>
+          <Toolbar>
+            <Tabs value={stage} onChange={setStage} tabs={STAGES.map((s) => ({ value: s, label: s || 'Semua' }))} />
+          </Toolbar>
+          <Toolbar>
+            <SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari MT No, pemohon, catatan, PN header" />
+            <FilterSelect label="Sumber" value={src} onChange={setSrc} options={Object.entries(MT_SOURCE_LABEL).map(([value, label]) => ({ value, label }))} />
+          </Toolbar>
+          <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(m) => nav(`/mt/${m.id}`)}
+            empty={<EmptyState icon={ClipboardCheck} title="Belum ada Material Ticket" action={canDo(role, 'mt.create') && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />} />
+          <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
+        </Card>
+      </PageBody>
+    </>
+  )
+}

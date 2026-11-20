@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ArrowLeft } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { useAction, useAsync } from '@/hooks/useAsync'
+import { sb } from '@/lib/supabase'
+import { must, rpc } from '@/services/db'
+import { canDo } from '@/lib/roles'
+import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
+import type { InspectionStatus, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import { PageBody, PageHeader } from '@/components/layout/AppShell'
+import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
+import { DataTable, type Column } from '@/components/ui/DataTable'
+import { Modal, useToast } from '@/components/ui/overlay'
+import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { PrintButton } from '@/print/PrintPreview'
+
+const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
+  Accepted: 'Barang masuk stok tersedia (Available), tercatat di Stock Ledger, dan menambah qty diterima pada PO/MT.',
+  Hold: 'Barang disimpan sebagai lot Hold — tidak dihitung sebagai stok tersedia. Keputusan lanjutan (Accepted/Rejected) hanya dapat dilakukan satu kali.',
+  Rejected: 'Barang tidak masuk stok tersedia. Qty dibebaskan dari outstanding PO sehingga dapat dikirim ulang vendor.',
+}
+
+export default function RnDetail() {
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
+  const { data, error, loading, reload } = useAsync(async () => {
+    const r = await must<ReceivingNotice>(sb().from('receiving_notices').select('*').eq('id', id).single())
+    const items = await must<RnItem[]>(sb().from('rn_items').select('*').eq('rn_id', id).order('line_no'))
+    const comps = r.source === 'US' ? await must<UsComponent[]>(sb().from('us_components').select('*').eq('rn_id', id)) : []
+    return { r, items, comps }
+  }, [id])
+  const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
+  const [f, setF] = useState({ note: '', store: '', rack: '' })
+  if (loading && !data) return <Spinner />
+  if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
+  const { r, items, comps } = data
+  const can = canDo(role, 'rn.inspect') && r.source !== 'US'
+  const open = (item: RnItem, d: 'Accepted' | 'Hold' | 'Rejected') => { setIns({ item, d }); setF({ note: '', store: '', rack: '' }) }
+  const go = () => ins && act.run(async () => {
+    try { await rpc('rn_inspect', { p_item_id: ins.item.id, p_decision: ins.d, p_note: f.note, p_store: f.store, p_rack: f.rack }); toast('success', `${ins.item.pn}: ${ins.d}.`); setIns(null); reload() }
+    catch (e) { toast('error', (e as Error).message) }
+  })
+  const actions = (i: RnItem) => {
+    if (!can) return null
+    const opts: InspectionStatus[] = i.inspection_status === 'Pending' ? ['Accepted', 'Hold', 'Rejected'] : i.inspection_status === 'Hold' ? ['Accepted', 'Rejected'] : []
+    return opts.length ? <div className="flex flex-wrap gap-1">{opts.map((d) => <Button key={d} size="sm" v={d === 'Accepted' ? 'success' : d === 'Rejected' ? 'danger' : 'secondary'} onClick={() => open(i, d as 'Accepted')}>{d === 'Accepted' ? 'Accept' : d}</Button>)}</div> : null
+  }
+  const cols: Column<RnItem>[] = [
+    { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
+    { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },
+    { key: 'int', header: 'Internal (tidak dicetak)', cell: (i) => <span className="text-xs text-ink-600">{[i.batch_lot && `Lot ${i.batch_lot}`, i.condition, i.shelf_life && `SL ${i.shelf_life}`, i.expiry_date && `Exp ${fmtDate(i.expiry_date)}`].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'ins', header: 'Inspeksi', cell: (i) => <><StatusBadge value={i.inspection_status} />{i.inspection_note && <span className="block text-xs text-ink-500">{i.inspection_note}</span>}{i.inspected_at && <span className="block text-[11px] text-ink-400">{fmtDateTime(i.inspected_at)}</span>}</> },
+    ...(can ? [{ key: 'act', header: 'Aksi', cell: actions }] : []),
+  ]
+  return (
+    <>
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">RN {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
+        actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} /></>} />
+      <PageBody>
+        {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">Item Hold tidak dihitung sebagai stok tersedia sampai diputuskan Accepted atau Rejected. Pejabat yang berwenang melepas Hold menunggu konfirmasi.</Alert>}
+        <Card title="Header (AT-008R1)">
+          <KVGrid>
+            <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
+            <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Date" v={fmtDate(r.our_ref_date)} />
+            <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
+            <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={r.received_by_name} />
+            <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}`).join('; ') : 'NIL'} />
+          </KVGrid>
+        </Card>
+        <Card title="(8) Item & inspeksi" pad={false}><DataTable columns={cols} rows={items} /></Card>
+        {comps.length > 0 && <Card title="US Component tercatat" pad={false}><ul className="divide-y divide-ink-100">{comps.map((c) => <li key={c.id}><Link to={`/us/${c.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-medium">{c.description}</span><span className="font-mono text-xs">{c.pn} · SN {c.sn || '-'}</span><Badge className="ml-auto">{c.status}</Badge></Link></li>)}</ul></Card>}
+        <AttachmentsPanel docType="rn" docId={r.id} canUpload={canDo(role, 'rn.create')} />
+        <AuditTrail docType="rn" docId={r.id} />
+      </PageBody>
+      <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}
+        footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
+        {ins && <div className="space-y-3">
+          <Alert kind={ins.d === 'Accepted' ? 'success' : ins.d === 'Hold' ? 'warn' : 'error'}>{DECISION_INFO[ins.d]}</Alert>
+          {ins.d !== 'Rejected' && <div className="grid grid-cols-2 gap-3">
+            <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
+            <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}
+          <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+        </div>}
+      </Modal>
+    </>
+  )
+}

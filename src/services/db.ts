@@ -1,0 +1,103 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+import { sb, STORAGE_BUCKET } from '@/lib/supabase'
+import { searchTerm } from '@/lib/rules'
+import type { Attachment, DocType } from '@/lib/types'
+
+/* Lapisan akses data tipis di atas supabase-js. Semua operasi transaksi lewat RPC; baca lewat tabel/view (RLS). */
+
+export class DbError extends Error {
+  constructor(message: string, public code?: string) { super(message) }
+}
+export function toDbError(e: PostgrestError | Error | { message?: string; code?: string } | null): DbError {
+  if (!e) return new DbError('Terjadi kesalahan.')
+  const code = 'code' in e ? e.code : undefined
+  const msg = e.message ?? 'Terjadi kesalahan.'
+  if (code === 'P0001') return new DbError(msg, code)                                   // aturan bisnis dari RPC
+  if (code === '42501') return new DbError(msg.includes('Akses ditolak') || msg.includes('belum aktif') ? msg : 'Akses ditolak: Anda tidak berwenang untuk aksi ini.', code)
+  if (code === '23505') return new DbError('Data sudah ada (duplikat). Periksa kode/nama yang dimasukkan.', code)
+  if (code === '23514') return new DbError('Data tidak memenuhi aturan validasi database.', code)
+  if (code === 'PGRST301' || /JWT/i.test(msg)) return new DbError('Sesi berakhir. Silakan login kembali.', code)
+  if (/Failed to fetch|NetworkError/i.test(msg)) return new DbError('Tidak dapat terhubung ke server Supabase. Periksa koneksi.', code)
+  return new DbError(msg, code)
+}
+/** Membuka respons Supabase; baris dikembalikan sebagai tipe T yang dideklarasikan di lib/types (batas akses data). */
+export async function must<T>(q: PromiseLike<{ data: unknown; error: PostgrestError | null }>): Promise<T> {
+  const { data, error } = await q
+  if (error) throw toDbError(error)
+  return data as T
+}
+export async function rpc<T = void>(fn: string, args: Record<string, unknown>): Promise<T> {
+  return must<T>(sb().rpc(fn, args))
+}
+
+export interface PageQuery {
+  table: string; select?: string; page: number; pageSize: number; search?: string; searchCols?: string[]
+  eq?: Record<string, string | boolean | number | null | undefined>; inValues?: Record<string, string[]>
+  order?: { col: string; asc: boolean }; gte?: Record<string, string | undefined>; lte?: Record<string, string | undefined>; gt?: Record<string, number>
+}
+export async function listPage<T>(q: PageQuery): Promise<{ rows: T[]; count: number }> {
+  let r = sb().from(q.table).select(q.select ?? '*', { count: 'exact' })
+  Object.entries(q.eq ?? {}).forEach(([k, v]) => { if (v !== undefined && v !== '') r = v === null ? r.is(k, null) : r.eq(k, v) })
+  Object.entries(q.inValues ?? {}).forEach(([k, v]) => { if (v.length) r = r.in(k, v) })
+  Object.entries(q.gte ?? {}).forEach(([k, v]) => { if (v) r = r.gte(k, v) })
+  Object.entries(q.lte ?? {}).forEach(([k, v]) => { if (v) r = r.lte(k, v) })
+  Object.entries(q.gt ?? {}).forEach(([k, v]) => { r = r.gt(k, v) })
+  const s = searchTerm(q.search ?? '')
+  if (s && q.searchCols?.length) r = r.or(q.searchCols.map((c) => `${c}.ilike.*${s}*`).join(','))
+  if (q.order) r = r.order(q.order.col, { ascending: q.order.asc })
+  const from = (q.page - 1) * q.pageSize
+  const { data, error, count } = await r.range(from, from + q.pageSize - 1)
+  if (error) throw toDbError(error)
+  return { rows: (data ?? []) as T[], count: count ?? 0 }
+}
+/** Mengambil SELURUH baris sesuai filter (per 1000 baris, batas default PostgREST) — untuk ekspor rekap. */
+export async function listAll<T>(q: Omit<PageQuery, 'page' | 'pageSize'>, max = 20000): Promise<T[]> {
+  const out: T[] = []
+  for (let page = 1; ; page++) {
+    const { rows } = await listPage<T>({ ...q, page, pageSize: 1000 })
+    out.push(...rows)
+    if (rows.length < 1000 || out.length >= max) return out
+  }
+}
+export async function getOne<T>(table: string, id: string, select = '*', col = 'id'): Promise<T | null> {
+  const { data, error } = await sb().from(table).select(select).eq(col, id).maybeSingle()
+  if (error) throw toDbError(error)
+  return (data as T | null) ?? null
+}
+export async function count(table: string, filter?: Record<string, string | string[]>): Promise<number> {
+  let r = sb().from(table).select('id', { count: 'exact', head: true })
+  Object.entries(filter ?? {}).forEach(([k, v]) => { r = Array.isArray(v) ? r.in(k, v) : r.eq(k, v) })
+  const { count: n, error } = await r
+  if (error) throw toDbError(error)
+  return n ?? 0
+}
+
+// ---------------------------------------------------------------- lampiran (Supabase Storage, bucket privat)
+const MAX = 10 * 1024 * 1024
+const ALLOWED = /^(application\/pdf|image\/(png|jpe?g|webp)|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document)|application\/msword|application\/vnd\.ms-excel|text\/csv)$/
+/** UUID v4 untuk nama file lampiran. crypto.randomUUID hanya ada di secure context (HTTPS/localhost);
+    di http://<IP-LAN> dipakai crypto.getRandomValues yang tersedia di semua konteks. */
+export function uuid(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+export async function uploadAttachment(docType: DocType, docId: string, file: File, userId: string): Promise<void> {
+  if (file.size <= 0) throw new DbError('File kosong.')
+  if (file.size > MAX) throw new DbError(`${file.name} melebihi batas 10 MB.`)
+  if (!ALLOWED.test(file.type)) throw new DbError(`Tipe file ${file.name} tidak diizinkan (PDF, gambar, Excel, Word, CSV).`)
+  const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-120)
+  const path = `${docType}/${docId}/${uuid()}-${safe}`
+  const up = await sb().storage.from(STORAGE_BUCKET).upload(path, file, { contentType: file.type, upsert: false })
+  if (up.error) throw new DbError(/row-level|security|Unauthorized|403/i.test(up.error.message) ? 'Anda tidak berwenang mengunggah lampiran untuk dokumen ini.' : up.error.message)
+  const { error } = await sb().from('attachments').insert({ doc_type: docType, doc_id: docId, storage_path: path, file_name: file.name, mime_type: file.type, size_bytes: file.size, uploaded_by: userId })
+  if (error) throw toDbError(error)
+}
+export const listAttachments = (docType: DocType, docId: string) =>
+  must<Attachment[]>(sb().from('attachments').select('*').eq('doc_type', docType).eq('doc_id', docId).order('uploaded_at', { ascending: false }))
+export async function attachmentUrl(path: string): Promise<string> {
+  const { data, error } = await sb().storage.from(STORAGE_BUCKET).createSignedUrl(path, 120)
+  if (error || !data) throw new DbError('Tidak dapat membuka lampiran (akses ditolak atau file tidak ada).')
+  return data.signedUrl
+}

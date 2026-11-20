@@ -1,0 +1,82 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@300;500;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import 'tailwindcss';
+
+/* Identitas visual diadaptasi dari company profile AVTEK: permukaan abu muda, charcoal dominan,
+   oranye (#e0662f) sebagai aksen utama, merah untuk sinyal, gold sebagai aksen sekunder, motif garis diagonal. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Montserrat', 'Inter', ui-sans-serif, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-ink-950: #121212;
+  --color-ink-900: #1b1b1b;
+  --color-ink-800: #262626;
+  --color-ink-700: #333333;
+  --color-ink-600: #4a4a4a;
+  --color-ink-500: #666666;
+  --color-ink-400: #8c8c8c;
+  --color-ink-300: #b8b8b8;
+  --color-ink-200: #dcdcdc;
+  --color-ink-100: #ebebeb;
+  --color-ink-50: #f5f5f5;
+  --color-surface: #f0f0f0;
+
+  --color-brand-50: #fdf2ec;
+  --color-brand-100: #fbe2d4;
+  --color-brand-200: #f6c2a5;
+  --color-brand-300: #f0a078;
+  --color-brand-400: #e8814f;
+  --color-brand-500: #e0662f;
+  --color-brand-600: #c8531f;
+  --color-brand-700: #a6431a;
+  --color-brand-800: #82361a;
+
+  --color-signal-50: #fdeeee;
+  --color-signal-500: #c8302c;
+  --color-signal-700: #9b201d;
+  --color-gold-100: #fbf0d2;
+  --color-gold-400: #e5ad2e;
+  --color-gold-600: #a97c12;
+
+  --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-surface text-ink-800 text-sm antialiased; font-feature-settings: 'cv11', 'ss01'; }
+  h1, h2, h3 { font-family: var(--font-display); }
+  button:not(:disabled), [role='button'] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+  input, select, textarea { font-size: 16px; }              /* cegah auto-zoom iOS */
+  @media (min-width: 768px) { input, select, textarea { font-size: 14px; } }
+}
+
+@layer components {
+  .input {
+    @apply w-full min-h-10 rounded-lg border border-ink-200 bg-white px-3 py-2 text-ink-900 shadow-[0_1px_0_rgba(0,0,0,0.02)]
+      outline-none transition placeholder:text-ink-400 hover:border-ink-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15
+      disabled:cursor-not-allowed disabled:bg-ink-50 disabled:text-ink-500 aria-invalid:border-signal-500;
+  }
+  .diag-stripes {
+    background-image: repeating-linear-gradient(135deg, transparent 0 14px, rgba(224, 102, 47, 0.9) 14px 18px, transparent 18px 34px);
+  }
+  .diag-corner { background: linear-gradient(135deg, transparent 0 55%, var(--color-brand-500) 55% 62%, transparent 62% 68%, var(--color-ink-700) 68%); }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---- Cetak dokumen AT: hanya .print-root yang tampil; ukuran A4, margin mengikuti workbook asli ---- */
+.print-root { display: none; }
+@page { size: A4; margin: 0; }
+@page fixedform { size: A4; margin: 0; }
+@media print {
+  body.printing > *:not(.print-root) { display: none !important; }
+  body.printing .print-root { display: block; }
+  body.printing .paper { box-shadow: none !important; page: fixedform; break-after: page; margin: 0; }
+  body.printing .paper:last-child { break-after: auto; }
+  body.printing .paper tr { break-inside: avoid; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff; }
+}

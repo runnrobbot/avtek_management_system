@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm } from '@/lib/rules'
+import { canDo, canRead, READ } from '@/lib/roles'
+import type { MtItem } from '@/lib/types'
+
+const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', ...p })
+
+describe('aturan MT', () => {
+  it('kebutuhan pembelian = request − tersedia saat check − sudah dipesan', () => {
+    expect(purchaseNeed(item({ qty_available: 4 }))).toBe(6)
+    expect(purchaseNeed(item({ qty_available: 4, qty_ordered: 6 }))).toBe(0)
+    expect(purchaseNeed(item({ qty_available: 12 }))).toBe(0)
+  })
+  it('Qty Bal. = request − issued', () => { expect(mtBalance(item({ qty_issued: 3 }))).toBe(7) })
+  it('status item mengikuti tahapan', () => {
+    expect(mtItemState(item({}))).toBe('Menunggu Stock Check')
+    expect(mtItemState(item({ qty_available: 10 }))).toBe('Tersedia')
+    expect(mtItemState(item({ qty_available: 0 }))).toBe('Perlu Pembelian')
+    expect(mtItemState(item({ qty_available: 0, qty_ordered: 10 }))).toBe('Dipesan')
+    expect(mtItemState(item({ qty_available: 0, qty_ordered: 10, qty_received: 4 }))).toBe('Diterima Sebagian')
+    expect(mtItemState(item({ qty_available: 10, qty_issued: 10 }))).toBe('Terpenuhi')
+  })
+})
+
+describe('outstanding PO & return', () => {
+  it('Rejected tidak mengurangi outstanding; Pending/Hold/Accepted mengurangi', () => {
+    const rn = [{ po_item_id: 'a', qty: 3, inspection_status: 'Accepted' as const }, { po_item_id: 'a', qty: 2, inspection_status: 'Hold' as const }, { po_item_id: 'a', qty: 4, inspection_status: 'Rejected' as const }, { po_item_id: 'b', qty: 9, inspection_status: 'Pending' as const }]
+    expect(poOutstanding({ id: 'a', qty: 10 }, rn)).toBe(5)
+  })
+  it('return dibatasi issued − return sebelumnya', () => { expect(returnable(10, 3)).toBe(7); expect(returnable(3, 5)).toBe(0) })
+})
+
+describe('total dokumen mengikuti rumus sel workbook', () => {
+  it('AT-069: Total = Sub Total + Vat; Other tidak dijumlahkan', () => {
+    expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 31.9, total: 321.9 })
+  })
+  it('AT-TBA: Grand Total = Sub Total + PPN; Discount tidak dikurangkan', () => {
+    expect(roTotals([{ qty: 1, unit_price: 1000 }], 11, 100)).toEqual({ sub: 1000, discount: 100, ppn: 110, grand: 1110 })
+  })
+  it('RQ: Grand Total = Sub Total + Vat, pembulatan 2 desimal', () => {
+    expect(quoteTotals([{ qty: 3, unit_price: 33.335 }], 11)).toEqual({ sub: 100.01, tax: 11, grand: 111.01 })
+  })
+})
+
+describe('utilitas input', () => {
+  it('parseCsv mendukung kutip, koma dalam kutip, dan titik koma', () => {
+    expect(parseCsv('pn,description\n"A,1","O-RING ""X"""\nB,C\n')).toEqual([['pn', 'description'], ['A,1', 'O-RING "X"'], ['B', 'C']])
+    expect(parseCsv('pn;qty\r\nX;5')).toEqual([['pn', 'qty'], ['X', '5']])
+  })
+  it('searchTerm membuang karakter sintaks filter PostgREST', () => { expect(searchTerm('a,b(c)*%')).toBe('a b c') })
+})
+
+describe('matriks role (cermin RLS)', () => {
+  it('hanya Engineering mengelola PN; hanya MM mengelola customer & approve MT', () => {
+    expect(canDo('engineering', 'pn.manage')).toBe(true); expect(canDo('sales', 'pn.manage')).toBe(false)
+    expect(canDo('maintenance_manager', 'customer.manage')).toBe(true); expect(canDo('store', 'mt.approve')).toBe(false)
+  })
+  it('Production tidak dapat membaca PO; semua role membaca stok', () => {
+    expect(canRead('production', 'po')).toBe(false)
+    expect(READ.stock.length).toBe(8)
+    expect(canRead(null, 'mt')).toBe(false)
+  })
+})

@@ -1,0 +1,125 @@
+/* Tipe baris database (cermin dari supabase/migrations). Kuantitas & harga numeric dikirim PostgREST sebagai number. */
+export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager'
+export type CivMil = 'Civil' | 'Military'
+export type ShopLine = 'Workshop' | 'Hangar'
+export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
+export type DocType = 'part_number' | 'customer' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so'
+
+export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string }
+
+export interface PartNumber {
+  id: string; pn: string; description: string; alt_pn: string; manufacturer: string; uom: string; category: MatCategory; type_code: string | null
+  effectivity: string; specification: string; remarks: string; active: boolean; created_at: string; updated_at: string
+}
+export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
+
+export type QuotationStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled'
+export interface CustomerSnapshot { name: string; code: string; category: CivMil | null; address: string; country?: string; contact: string; phone: string; email: string }
+export interface Quotation {
+  id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
+  shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
+  tax_rate: number; currency: 'IDR' | 'USD'; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
+  created_by: string; created_at: string; updated_at: string
+  issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
+}
+/** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
+export interface Issuer { name: string; address: string; phone: string; email: string }
+export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string }
+export interface PnRequest {
+  id: string; quotation_id: string; quotation_item_id: string; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
+  part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
+}
+export interface QuotationForward { id: string; quotation_id: string; target_role: Role; status: 'Pending' | 'Accepted' | 'Returned'; note: string; response_note: string; forwarded_at: string; responded_at: string | null }
+
+export type UsStatus = 'At Store' | 'At Workshop' | 'WIP' | 'Awaiting Parts' | 'Awaiting Stage' | 'At Vendor' | 'Completed' | 'Delivered'
+export type SvcResult = 'Not Assessed' | 'SVC' | 'U/S' | 'RAI'
+export interface JobOrder {
+  id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string; forward_id: string | null; us_component_id: string | null; customer_id: string | null
+  customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
+  civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_at: string
+}
+export interface StageMh { plan?: number; actual?: number }
+export interface UsComponent {
+  id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
+  manufacturer: string; reason: string; docs_attached: string[]; manual_ref: string; capability: 'Review' | 'Capable' | 'No Cap'; shop: string; shop_line: ShopLine; scope: string
+  status: UsStatus; svc: SvcResult; svc_date: string | null; svc_note: string; release_docs_by: string | null; release_docs_at: string | null; release_auth_by: string | null
+  release_auth_at: string | null; mh_plan: number; mh_actual: number; production_stages: Record<string, StageMh>; target_svc: string | null; project_code: string
+  customer_wo: string; quotation_id: string | null; jo_id: string | null; stage_note: string; created_at: string; updated_at: string
+}
+
+export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PRODUCTION' | 'FLOATING'
+export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Closed' | 'Cancelled'
+export interface MaterialTicket {
+  id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'
+  ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_at: string | null
+  approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
+}
+export interface MtItem {
+  id: string; mt_id: string; line_no: number; part_number_id: string; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
+  qty_available: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
+}
+
+export interface PurchaseOrder {
+  id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
+  currency: string; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
+  cancel_reason: string; created_at: string
+}
+export interface PoItem {
+  id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
+  unit_price: number; qty_received: number; mt_id: string | null; mt_item_id: string | null
+}
+export interface RepairOrder {
+  id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
+  method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
+  status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
+}
+export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number }
+
+export type InspectionStatus = 'Pending' | 'Hold' | 'Accepted' | 'Rejected' | 'N/A'
+export interface MissingItem { desc: string; pn: string; qty: string; part_number_id?: string | null }
+export interface DocsReceived { po: boolean; dn: boolean; tag: boolean; other: boolean }
+export interface ReceivingNotice {
+  id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
+  your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
+  suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded'; received_by_name: string; created_at: string
+}
+export interface RnItem {
+  id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean
+  po_item_id: string | null; ro_item_id: string | null; batch_lot: string; condition: string; shelf_life: string; expiry_date: string | null
+  inspection_status: InspectionStatus; inspection_note: string; inspected_at: string | null
+}
+
+export type LotStatus = 'Available' | 'Hold' | 'Rejected'
+export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'RETURN' | 'RETURN_HOLD'
+export interface StockLot {
+  id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
+  status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
+}
+export interface StockSummary {
+  part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
+  qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
+}
+export interface LedgerRow {
+  id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number
+  doc_type: string; doc_id: string; doc_no: string; jo_id: string | null; mt_id: string | null; note: string; created_by: string
+}
+export interface StockOpening { id: string; no: string; so_date: string; reference: string; note: string; created_at: string }
+
+export interface PickList {
+  id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
+  return_at: string; categories: string[]; received_by_name: string; on_duty_name: string; status: 'Issued' | 'Pending Verification' | 'Verified'
+  verified_condition: 'Available' | 'Hold' | null; note: string; created_at: string; verified_at: string | null
+}
+export interface PickListItem { id: string; pick_list_id: string; line_no: number; mt_item_id: string; ref_item_id: string | null; part_number_id: string; pn: string; description: string; qty: number; uom: string; remarks: string }
+
+export interface DeliveryOrder {
+  id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>
+  comment: string; received_by_name: string; shipped_by_name: string; us_component_id: string | null; created_at: string
+}
+export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
+
+export interface Attachment { id: string; doc_type: DocType; doc_id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number; uploaded_by: string; uploaded_at: string }
+export interface AuditRow {
+  id: number; at: string; user_id: string | null; user_name: string; user_role: Role | null; action: string; doc_type: string; doc_id: string | null; doc_no: string | null
+  from_status: string | null; to_status: string | null; related: string | null; details: Record<string, unknown>
+}
