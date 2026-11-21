@@ -7,7 +7,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Card, EmptyState } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 
-const DOC_TYPES = [['quotation', 'Quotation'], ['pn_request', 'Pengajuan PN'], ['part_number', 'Master PN'], ['customer', 'Customer'], ['mt', 'Material Ticket'], ['po', 'PO'], ['ro', 'RO'], ['rn', 'RN'], ['pl', 'Pick List'], ['do', 'DO'], ['jo', 'JO'], ['us', 'US Component'], ['so', 'Saldo awal'], ['profile', 'Pengguna']] as const
+const DOC_TYPES = [['quotation', 'Quotation'], ['pn_request', 'Pengajuan PN'], ['part_number', 'Master PN'], ['customer', 'Customer'], ['mt', 'Material Ticket'], ['po', 'PO'], ['ro', 'RO'], ['rn', 'RN'], ['pl', 'Pick List'], ['do', 'DO'], ['jo', 'JO'], ['us', 'US Component'], ['so', 'Saldo awal'], ['qs', 'Quality System'], ['profile', 'Pengguna']] as const
 
 export default function Audit() {
   const [doc, setDoc] = useState(''); const [role, setRole] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')

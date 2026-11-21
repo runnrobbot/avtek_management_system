@@ -17,6 +17,7 @@ const CONFIRMED = [
   'US Component dimonitor tersendiri dan tidak menambah stok; delivery setelah SVC dan persyaratan dokumen release terpenuhi.',
 ]
 const PENDING: [string, string][] = [
+  ['Siapa yang mengisi & melihat register Quality System', 'Sementara hanya Maintenance Manager (belum ada role Quality pada daftar role). Field register mengikuti usulan awal dan dapat disesuaikan.'],
   ['Kode Type untuk RAW MATERIAL, CHEMICAL, TOOLS', 'Tidak diberi kode; tampil "Belum ditetapkan".'],
   ['Nomor form Delivery Order', 'Referensi menyebut AT-031 (workbook) dan AT-010 (PDF "FORM AT (numbering)"). Aplikasi memakai AT-031 sesuai instruksi.'],
   ['Nomor form RN: AT-008R1 vs AT-008', 'Workbook bernomor AT-008R1, PDF numbering AT-008. Aplikasi memakai AT-008R1.'],

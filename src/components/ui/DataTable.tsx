@@ -87,7 +87,7 @@ export function Pagination({ page, pageSize, count, onPage }: { page: number; pa
 
 export function SearchInput({ value, onChange, placeholder = 'Cari…' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
-    <div className="relative min-w-0 flex-1 sm:max-w-sm">
+    <div className="relative min-w-full flex-1 sm:min-w-0 sm:max-w-sm">
       <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
       <input className="input pl-9 pr-9" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
       {value && <button className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-400 hover:text-ink-700" onClick={() => onChange('')} aria-label="Hapus pencarian"><X size={14} /></button>}

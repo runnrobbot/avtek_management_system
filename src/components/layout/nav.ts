@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 
@@ -32,6 +32,14 @@ export const NAV: NavSection[] = [
   { title: 'US Component', items: [
     { to: '/us', label: 'US Component Monitoring', icon: Plane, read: 'us', short: 'US' },
     { to: '/jo', label: 'Job Order (AT-009)', icon: Wrench, read: 'jo' },
+  ] },
+  { title: 'Quality System', items: [
+    { to: '/quality/authorization', label: 'Authorized Personnel (CS & Insp)', icon: BadgeCheck, read: 'qs' },
+    { to: '/quality/mechanic', label: 'Mechanic Qualification', icon: HardHat, read: 'qs' },
+    { to: '/quality/training', label: 'Training Record', icon: GraduationCap, read: 'qs' },
+    { to: '/quality/experience', label: 'Experience Record', icon: NotebookPen, read: 'qs' },
+    { to: '/quality/audit', label: 'Internal & External Audit', icon: SearchCheck, read: 'qs' },
+    { to: '/quality/vendor', label: 'Maintenance Function / AVL / ASL', icon: Building2, read: 'qs' },
   ] },
   { title: 'Administrasi', items: [
     { to: '/audit', label: 'Audit Trail', icon: History, read: 'mt' },

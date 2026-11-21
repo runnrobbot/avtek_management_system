@@ -9,7 +9,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 /* Cermin matriks kewenangan di database (can_read_doc + _require pada RPC).
    Dipakai UI untuk menampilkan menu/tombol; keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs', Role[]> = {
   part_number: ALL, customer: ALL, mt: ALL, jo: ALL, us: ALL, stock: ALL,
   quotation: ['sales', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'store', 'engineering'],
   po: ['purchasing', 'store', 'maintenance_manager'],
@@ -20,6 +20,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock', Role[]> = {
   ledger: ['store', 'purchasing', 'maintenance_manager', 'engineering'],
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
+  qs: ['maintenance_manager'],   // Quality System (sementara MM; pending confirmation role Quality)
 }
 
 export const ACT = {
@@ -30,7 +31,7 @@ export const ACT = {
   'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
   'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'], 'us.release.docs': ['engineering'], 'us.release.auth': ['maintenance_manager'],
-  'admin.users': ['maintenance_manager'],
+  'admin.users': ['maintenance_manager'], 'qs.manage': ['maintenance_manager'],
 } satisfies Record<string, Role[]>
 export type Action = keyof typeof ACT
 
