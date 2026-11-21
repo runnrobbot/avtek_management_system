@@ -8,7 +8,7 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; read: ke
 export interface NavSection { title: string; items: NavItem[] }
 
 export const NAV: NavSection[] = [
-  { title: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, read: 'mt', short: 'Home' }] },
+  { title: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, read: 'any', short: 'Home' }] },
   { title: 'Master Data', items: [
     { to: '/master/part-numbers', label: 'Master Part Number', icon: Layers, read: 'part_number' },
     { to: '/master/customers', label: 'Master Customer', icon: Users, read: 'customer' },
@@ -42,9 +42,9 @@ export const NAV: NavSection[] = [
     { to: '/quality/vendor', label: 'Maintenance Function / AVL / ASL', icon: Building2, read: 'qs' },
   ] },
   { title: 'Administrasi', items: [
-    { to: '/audit', label: 'Audit Trail', icon: History, read: 'mt' },
+    { to: '/audit', label: 'Audit Trail', icon: History, read: 'any' },
     { to: '/admin/users', label: 'Pengguna & Role', icon: ShieldCheck, read: 'admin' },
     { to: '/admin/numbering', label: 'Penomoran Dokumen', icon: Hash, read: 'admin' },
-    { to: '/notes', label: 'Pending Confirmation', icon: HelpCircle, read: 'mt' },
+    { to: '/notes', label: 'Pending Confirmation', icon: HelpCircle, read: 'any' },
   ] },
 ]

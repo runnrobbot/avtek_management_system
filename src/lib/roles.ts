@@ -1,15 +1,16 @@
 import type { DocType, Role } from './types'
 
-export const ROLES: Role[] = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'maintenance_manager']
+export const ROLES: Role[] = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'quality', 'maintenance_manager']
 export const ROLE_LABEL: Record<Role, string> = {
   sales: 'Sales', store: 'Store / Material Inspector', ppic_workshop: 'PPIC Workshop', ppic_hangar: 'PPIC Hangar', engineering: 'Engineering',
-  production: 'Production', purchasing: 'Purchasing', maintenance_manager: 'Maintenance Manager',
+  production: 'Production', purchasing: 'Purchasing', quality: 'Quality', maintenance_manager: 'Maintenance Manager',
 }
 
 /* Cermin matriks kewenangan di database (can_read_doc + _require pada RPC).
-   Dipakai UI untuk menampilkan menu/tombol; keamanan sebenarnya tetap ditegakkan RLS & RPC. */
+   READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
+   dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
   part_number: ALL, customer: ALL, mt: ALL, jo: ALL, us: ALL, stock: ALL,
   quotation: ['sales', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'store', 'engineering'],
   po: ['purchasing', 'store', 'maintenance_manager'],
@@ -20,7 +21,8 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs', Role[]>
   ledger: ['store', 'purchasing', 'maintenance_manager', 'engineering'],
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
-  qs: ['maintenance_manager'],   // Quality System (sementara MM; pending confirmation role Quality)
+  qs: ['quality', 'maintenance_manager'],
+  any: ALL,                                   // Dashboard, Audit Trail, Pending Confirmation, Profil
 }
 
 export const ACT = {
@@ -31,11 +33,37 @@ export const ACT = {
   'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
   'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'], 'us.release.docs': ['engineering'], 'us.release.auth': ['maintenance_manager'],
-  'admin.users': ['maintenance_manager'], 'qs.manage': ['maintenance_manager'],
+  'admin.users': ['maintenance_manager'], 'qs.manage': ['quality', 'maintenance_manager'],
 } satisfies Record<string, Role[]>
 export type Action = keyof typeof ACT
 
-export const canRead = (role: Role | null | undefined, d: keyof typeof READ) => !!role && READ[d].includes(role)
+/** Halaman yang dapat diatur on/off per divisi (sama dengan _access_pages() di database). */
+export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: string }[] = [
+  { key: 'part_number', label: 'Master Part Number & Pengajuan PN', note: 'Menu saja — data PN tetap dapat dipilih di form lain.' },
+  { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
+  { key: 'quotation', label: 'Request & Sales Quotation (RQ/SQ)' },
+  { key: 'mt', label: 'Material Ticket (AT-011)' },
+  { key: 'po', label: 'Purchase Order (AT-069)' },
+  { key: 'ro', label: 'Repair Order (AT-TBA)' },
+  { key: 'rn', label: 'Receiving Notice (AT-008R1)' },
+  { key: 'pl', label: 'Pick List & Return (AT-074)' },
+  { key: 'do', label: 'Delivery Order (AT-031)' },
+  { key: 'stock', label: 'Inventory Stock' },
+  { key: 'ledger', label: 'Stock Ledger' },
+  { key: 'so', label: 'Saldo Awal / Stock Opname' },
+  { key: 'us', label: 'US Component Monitoring' },
+  { key: 'jo', label: 'Job Order (AT-009)' },
+  { key: 'qs', label: 'Quality System (6 register)' },
+]
+export type PageAccess = Partial<Record<string, boolean>> | null
+/** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */
+export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pages?: PageAccess) => {
+  if (!role) return false
+  if (d === 'any') return true
+  if (d === 'admin') return role === 'maintenance_manager'
+  const v = pages?.[d]
+  return typeof v === 'boolean' ? v : READ[d].includes(role)
+}
 export const canDo = (role: Role | null | undefined, a: Action) => !!role && (ACT[a] as Role[]).includes(role)
 
 // Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).

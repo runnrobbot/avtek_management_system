@@ -14,10 +14,11 @@ const CONFIRMED = [
   'RN berdasarkan PO / referensi sah; tidak boleh melebihi outstanding PO; Hold & Rejected tidak dihitung stok tersedia.',
   'Pick List untuk pengeluaran ke Production; return berlebih wajib merujuk pengeluaran sebelumnya.',
   'RO terpisah dari PO dan memakai form RO sendiri.',
+  'Divisi Quality mengisi register Quality System; Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).',
   'US Component dimonitor tersendiri dan tidak menambah stok; delivery setelah SVC dan persyaratan dokumen release terpenuhi.',
 ]
 const PENDING: [string, string][] = [
-  ['Siapa yang mengisi & melihat register Quality System', 'Sementara hanya Maintenance Manager (belum ada role Quality pada daftar role). Field register mengikuti usulan awal dan dapat disesuaikan.'],
+  ['Field register Quality System', 'Mengikuti usulan awal (praktik umum record quality organisasi perawatan); dapat disesuaikan bila ada format dari Quality.'],
   ['Kode Type untuk RAW MATERIAL, CHEMICAL, TOOLS', 'Tidak diberi kode; tampil "Belum ditetapkan".'],
   ['Nomor form Delivery Order', 'Referensi menyebut AT-031 (workbook) dan AT-010 (PDF "FORM AT (numbering)"). Aplikasi memakai AT-031 sesuai instruksi.'],
   ['Nomor form RN: AT-008R1 vs AT-008', 'Workbook bernomor AT-008R1, PDF numbering AT-008. Aplikasi memakai AT-008R1.'],

@@ -43,8 +43,8 @@ const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 
 /** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
 function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
-  const { role } = useAuth()
-  if (canRead(role, read)) return <>{children}</>
+  const { role, pages } = useAuth()
+  if (canRead(role, read, pages)) return <>{children}</>
   return <PageBody><EmptyState icon={ShieldAlert} title="Akses tidak tersedia">Role Anda tidak memiliki akses ke halaman ini.</EmptyState></PageBody>
 }
 

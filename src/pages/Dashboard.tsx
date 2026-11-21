@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { count, must } from '@/services/db'
-import { canRead, ROLE_LABEL } from '@/lib/roles'
+import { canRead, ROLE_LABEL, type PageAccess } from '@/lib/roles'
 import { cx, fmtDateTime, fmtQty } from '@/lib/format'
 import type { AuditRow, LedgerRow } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -16,41 +16,41 @@ import { AnimatedNumber } from '@/components/ui/anime'
 interface Kpi { label: string; value: number; to: string; tone?: 'brand' | 'amber' | 'red' | 'green' }
 interface Group { title: string; icon: LucideIcon; items: Kpi[] }
 
-async function loadGroups(role: Parameters<typeof canRead>[0]): Promise<Group[]> {
+async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess): Promise<Group[]> {
   const g: Group[] = []
   const add = async (title: string, icon: LucideIcon, defs: [string, () => Promise<number>, string, Kpi['tone']?][]) => {
     g.push({ title, icon, items: await Promise.all(defs.map(async ([label, f, to, tone]) => ({ label, value: await f(), to, tone }))) })
   }
   const jobs: Promise<void>[] = []
-  if (canRead(role, 'stock')) jobs.push(add('Inventory', Boxes, [
+  if (canRead(role, 'stock', pages)) jobs.push(add('Inventory', Boxes, [
     ['PN dengan stok tersedia', () => countView('qty_available'), '/stock'],
     ['PN dengan stok Hold', () => countView('qty_hold'), '/stock?f=hold', 'amber'],
     ['PN dengan lot kedaluwarsa', () => countView('qty_expired'), '/stock?f=expired', 'red'],
   ]))
-  if (canRead(role, 'mt')) jobs.push(add('Material Ticket', ClipboardCheck, [
+  if (canRead(role, 'mt', pages)) jobs.push(add('Material Ticket', ClipboardCheck, [
     ['Menunggu stock check', () => count('material_tickets', { stage: 'Submitted' }), '/mt?stage=Submitted', 'amber'],
     ['Menunggu approval MM', () => count('material_tickets', { stage: 'Pending Approval' }), '/mt?stage=Pending Approval', 'amber'],
     ['Approved (berjalan)', () => count('material_tickets', { stage: 'Approved' }), '/mt?stage=Approved', 'brand'],
   ]))
-  if (canRead(role, 'rn')) jobs.push(add('Receiving Notice', PackageCheck, [
+  if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice', PackageCheck, [
     ['Menunggu inspeksi', () => count('receiving_notices', { status: 'Pending Inspection' }), '/receiving?status=Pending Inspection', 'amber'],
     ['Hold', () => count('receiving_notices', { status: 'Hold' }), '/receiving?status=Hold', 'red'],
   ]))
-  if (canRead(role, 'po')) jobs.push(add('Purchase Order', ShoppingCart, [
+  if (canRead(role, 'po', pages)) jobs.push(add('Purchase Order', ShoppingCart, [
     ['PO outstanding', () => count('purchase_orders', { status: ['Issued', 'Partially Received'] }), '/purchasing/po?status=open', 'brand'],
   ]))
-  if (canRead(role, 'ro')) jobs.push(add('Repair Order', Wrench, [
+  if (canRead(role, 'ro', pages)) jobs.push(add('Repair Order', Wrench, [
     ['RO di vendor / belum kembali', () => count('repair_orders', { status: ['Issued', 'Partially Received'] }), '/purchasing/ro', 'brand'],
   ]))
-  if (canRead(role, 'pl')) jobs.push(add('Pick List', Undo2, [
+  if (canRead(role, 'pl', pages)) jobs.push(add('Pick List', Undo2, [
     ['Return menunggu verifikasi', () => count('pick_lists', { kind: 'RETURN', status: 'Pending Verification' }), '/picklists?kind=RETURN', 'amber'],
   ]))
-  if (canRead(role, 'us')) jobs.push(add('US Component', Plane, [
+  if (canRead(role, 'us', pages)) jobs.push(add('US Component', Plane, [
     ['Komponen aktif', () => countUsActive(), '/us', 'brand'],
     ['Awaiting parts', () => count('us_components', { status: 'Awaiting Parts' }), '/us?status=Awaiting Parts', 'amber'],
     ['Selesai, menunggu release/DO', () => count('us_components', { status: 'Completed' }), '/us?status=Completed', 'green'],
   ]))
-  if (canRead(role, 'quotation')) jobs.push(add('Quotation', FileText, [
+  if (canRead(role, 'quotation', pages)) jobs.push(add('Quotation', FileText, [
     ['Menunggu approval customer', () => count('quotations', { status: 'Submitted' }), '/sales/rq?status=Submitted', 'amber'],
     ['Approved', () => count('quotations', { status: 'Approved' }), '/sales/rq?status=Approved', 'green'],
   ]))
@@ -100,9 +100,9 @@ function Movement({ days }: { days: Period }) {
 }
 
 export default function Dashboard() {
-  const { role, profile } = useAuth()
+  const { role, profile, pages } = useAuth()
   const [period, setPeriod] = useState<Period>('30')
-  const groups = useAsync(() => loadGroups(role), [role])
+  const groups = useAsync(() => loadGroups(role, pages), [role, pages])
   const recent = useAsync(() => must<AuditRow[]>(sb().from('audit_log').select('*').order('id', { ascending: false }).limit(12)), [])
   return (
     <>
@@ -128,12 +128,12 @@ export default function Dashboard() {
           </div>
         )}
         <div className="grid gap-4 lg:grid-cols-5">
-          {canRead(role, 'ledger') && (
+          {canRead(role, 'ledger', pages) && (
             <Card className="lg:col-span-2" title="Material masuk & keluar" actions={<Tabs value={period} onChange={setPeriod} tabs={PERIODS.map((p) => ({ value: p.value, label: p.label }))} />}>
               <Movement days={period} />
             </Card>
           )}
-          <Card className={canRead(role, 'ledger') ? 'lg:col-span-3' : 'lg:col-span-5'} title={<span className="inline-flex items-center gap-2"><Activity size={15} />Aktivitas terbaru</span>} pad={false}>
+          <Card className={canRead(role, 'ledger', pages) ? 'lg:col-span-3' : 'lg:col-span-5'} title={<span className="inline-flex items-center gap-2"><Activity size={15} />Aktivitas terbaru</span>} pad={false}>
             {recent.error ? <ErrorState error={recent.error} retry={recent.reload} /> : !recent.data ? <Skeleton rows={4} /> : !recent.data.length ? <EmptyState title="Belum ada aktivitas">Aktivitas muncul setelah transaksi pertama dibuat.</EmptyState> : (
               <ul className="divide-y divide-ink-100">
                 {recent.data.map((a) => (

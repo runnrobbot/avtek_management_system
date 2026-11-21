@@ -6,11 +6,16 @@ const u = {} as Record<Role, string>
 const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
 beforeAll(async () => {
   t = await TestDb.create()
-  for (const r of ['sales', 'engineering', 'production', 'maintenance_manager'] as Role[]) u[r] = await t.user(r)
+  for (const r of ['sales', 'engineering', 'production', 'maintenance_manager', 'quality'] as Role[]) u[r] = await t.user(r)
 })
 
 describe('Quality System registers', () => {
-  it('hanya Maintenance Manager yang dapat entry & melihat; tidak ada delete', async () => {
+  it('divisi Quality dapat entry & melihat register', async () => {
+    const [r] = await t.as<{ created_by: string }>(u.quality, `insert into public.qs_vendors (list_type, name) values ('ASL', 'PT Aviaone Royal Internasional') returning created_by`)
+    expect(r.created_by).toBe(u.quality)
+    expect(await t.as(u.quality, 'select * from public.qs_vendors')).toHaveLength(1)
+  })
+  it('hanya Quality & Maintenance Manager yang dapat entry; role lain tidak melihat; tidak ada delete', async () => {
     await fails(t.as(u.engineering, `insert into public.qs_trainings (name, training_name) values ('Budi', 'Human Factors')`), /row-level security/)
     const [r] = await t.as<{ id: string; created_by: string }>(u.maintenance_manager, `insert into public.qs_trainings (name, training_name, valid_until) values ('Budi', 'Human Factors', '2027-01-31') returning id, created_by`)
     expect(r.created_by).toBe(u.maintenance_manager)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm } from '@/lib/rules'
-import { canDo, canRead, READ } from '@/lib/roles'
+import { canDo, canRead, READ, ROLES } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
 const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', ...p })
@@ -57,7 +57,12 @@ describe('matriks role (cermin RLS)', () => {
   })
   it('Production tidak dapat membaca PO; semua role membaca stok', () => {
     expect(canRead('production', 'po')).toBe(false)
-    expect(READ.stock.length).toBe(8)
+    expect(READ.stock.length).toBe(ROLES.length)
     expect(canRead(null, 'mt')).toBe(false)
+    // peta akses dari server (saklar MM) mengalahkan matriks bawaan; admin & halaman umum tidak terpengaruh
+    expect(canRead('production', 'po', { po: true })).toBe(true)
+    expect(canRead('production', 'stock', { stock: false })).toBe(false)
+    expect(canRead('production', 'admin', { admin: true } as never)).toBe(false)
+    expect(canRead('quality', 'qs')).toBe(true); expect(canRead('production', 'any', {})).toBe(true)
   })
 })

@@ -1,0 +1,49 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { TestDb, type Role } from './harness'
+/* Akses halaman per divisi: saklar on/off oleh Maintenance Manager, ditegakkan di RLS (bukan hanya menu). */
+let t: TestDb
+const u = {} as Record<Role, string>
+const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
+beforeAll(async () => {
+  t = await TestDb.create()
+  for (const r of ['production', 'store', 'maintenance_manager', 'quality'] as Role[]) u[r] = await t.user(r)
+})
+const access = async (uid: string) => (await t.rpc<Record<string, boolean>>(uid, 'my_access', []))
+
+describe('akses halaman per divisi', () => {
+  it('default mengikuti matriks bawaan', async () => {
+    const p = await access(u.production)
+    expect(p).toMatchObject({ mt: true, pl: true, po: false, qs: false })
+    expect((await access(u.quality)).qs).toBe(true)
+    expect(Object.values(await access(u.maintenance_manager)).every(Boolean)).toBe(true)
+  })
+  it('hanya Maintenance Manager yang dapat mengatur; akses MM tidak dapat diubah', async () => {
+    await fails(t.rpc(u.store, 'role_access_set', ['production', 'po', true]), /Akses ditolak|tidak berwenang/)
+    await fails(t.rpc(u.maintenance_manager, 'role_access_set', ['maintenance_manager', 'po', false]), /tidak dapat diubah/)
+    await fails(t.rpc(u.maintenance_manager, 'role_access_set', ['production', 'admin', true]), /tidak dikenal/)
+    await fails(t.rpc(u.store, 'role_access_matrix', []), /Akses ditolak|tidak berwenang/)
+  })
+  it('mematikan halaman menutup data di database, menyalakan memberi akses baca saja', async () => {
+    // Production: matikan Stock, nyalakan Quality System
+    await t.rpc(u.maintenance_manager, 'role_access_set', ['production', 'stock', false])
+    await t.rpc(u.maintenance_manager, 'role_access_set', ['production', 'qs', true])
+    expect(await access(u.production)).toMatchObject({ stock: false, qs: true, mt: true })
+    await t.as(u.maintenance_manager, `insert into public.qs_trainings (name, training_name) values ('Eko', 'OJT')`)
+    expect(await t.as(u.production, 'select * from public.qs_trainings')).toHaveLength(1)
+    await fails(t.as(u.production, `insert into public.qs_trainings (name, training_name) values ('X', 'Y')`), /row-level security/)
+    const pol = await t.as<{ ok: boolean }>(u.production, `select public.can_read_doc('stock') as ok`)
+    expect(pol[0].ok).toBe(false)
+    expect((await t.as<{ ok: boolean }>(u.store, `select public.can_read_doc('stock') as ok`))[0].ok).toBe(true)   // divisi lain tidak terpengaruh
+  })
+  it('matriks menandai perubahan dari default; audit tercatat; reset kembali ke default', async () => {
+    const rows = await t.as<{ page: string; enabled: boolean; is_default: boolean }>(u.maintenance_manager, `select page, enabled, is_default from public.role_access_matrix() where role = 'production' and page in ('stock', 'qs', 'mt') order by page`)
+    expect(rows).toEqual([{ page: 'mt', enabled: true, is_default: true }, { page: 'qs', enabled: true, is_default: false }, { page: 'stock', enabled: false, is_default: false }])
+    const a = await t.as<{ action: string; from_status: string; to_status: string }>(u.maintenance_manager, `select action, from_status, to_status from public.audit_log where action = 'Update Page Access' order by id`)
+    expect(a).toEqual([{ action: 'Update Page Access', from_status: 'On', to_status: 'Off' }, { action: 'Update Page Access', from_status: 'Off', to_status: 'On' }])
+    // menyalakan kembali ke nilai default = baris override dihapus
+    await t.rpc(u.maintenance_manager, 'role_access_set', ['production', 'stock', true])
+    expect((await t.sql<{ n: number }>(`select count(*)::int n from public.role_access where role = 'production'`))[0].n).toBe(1)
+    await t.rpc(u.maintenance_manager, 'role_access_reset', ['production'])
+    expect(await access(u.production)).toMatchObject({ stock: true, qs: false })
+  })
+})

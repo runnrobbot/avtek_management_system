@@ -25,11 +25,11 @@ function Brand({ compact }: { compact?: boolean }) {
 }
 
 function NavList({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
-  const { role } = useAuth()
+  const { role, pages } = useAuth()
   return (
     <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
       {NAV.map((s) => {
-        const items = s.items.filter((i) => canRead(role, i.read))
+        const items = s.items.filter((i) => canRead(role, i.read, pages))
         if (!items.length) return null
         return (
           <div key={s.title}>
@@ -82,10 +82,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [mobileOpen, setMobileOpen] = useState(false)
   const loc = useLocation()
-  const { role } = useAuth()
+  const { role, pages } = useAuth()
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
   useEffect(() => { setMobileOpen(false) }, [loc.pathname])
-  const tabs = MOBILE_TABS().filter((i) => canRead(role, i.read))
+  const tabs = MOBILE_TABS().filter((i) => canRead(role, i.read, pages))
   return (
     <div className="flex min-h-dvh">
       {/* sidebar desktop (lg+) */}

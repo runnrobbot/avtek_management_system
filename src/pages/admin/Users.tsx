@@ -10,6 +10,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, Field } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
+import { PageAccessPanel } from './PageAccess'
 
 export default function Users() {
   const { profile: me } = useAuth(); const toast = useToast(); const act = useAction()
@@ -38,6 +39,7 @@ export default function Users() {
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={open} empty={<EmptyState icon={UserCog} title="Belum ada pengguna" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
+        <PageAccessPanel />
       </PageBody>
       <Modal open={!!sel} onClose={() => setSel(null)} title={`Akses: ${sel?.full_name || sel?.email}`}
         footer={<><Button v="secondary" onClick={() => setSel(null)}>Batal</Button><Button icon={ShieldCheck} busy={act.busy} onClick={() => void save()}>Simpan</Button></>}>

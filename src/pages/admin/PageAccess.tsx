@@ -1,0 +1,75 @@
+import { useState } from 'react'
+import { LayoutGrid, RotateCcw } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
+import { useAction, useAsync } from '@/hooks/useAsync'
+import { must, rpc } from '@/services/db'
+import { sb } from '@/lib/supabase'
+import { ACCESS_PAGES, ROLE_LABEL, ROLES } from '@/lib/roles'
+import type { Role } from '@/lib/types'
+import { Alert, Badge, Button, Card, ErrorState, Skeleton } from '@/components/ui/primitives'
+import { ConfirmDialog, useToast } from '@/components/ui/overlay'
+import { Switch } from '@/components/ui/Switch'
+
+interface Cell { role: Role; page: string; enabled: boolean; is_default: boolean }
+const DIVISIONS = ROLES.filter((r) => r !== 'maintenance_manager')
+
+/** Pengaturan akses halaman per divisi (saklar on/off). Hanya Maintenance Manager. */
+export function PageAccessPanel() {
+  const toast = useToast(); const act = useAction(); const { refreshProfile } = useAuth()
+  const [div, setDiv] = useState<Role>('production')
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [reset, setReset] = useState(false)
+  const m = useAsync(() => must<Cell[]>(sb().rpc('role_access_matrix')), [])
+  const cells = m.data?.filter((c) => c.role === div) ?? []
+  const get = (page: string) => cells.find((c) => c.page === page)
+  const changed = cells.filter((c) => !c.is_default).length
+
+  const toggle = async (page: string, v: boolean) => {
+    setBusyKey(page)
+    try {
+      await rpc('role_access_set', { p_role: div, p_page: page, p_enabled: v })
+      m.reload(); void refreshProfile()
+      toast('success', `${ACCESS_PAGES.find((p) => p.key === page)?.label}: ${v ? 'ON' : 'OFF'} untuk ${ROLE_LABEL[div]}.`)
+    } catch (e) { toast('error', (e as Error).message) } finally { setBusyKey(null) }
+  }
+  const doReset = () => act.run(async () => {
+    try { await rpc('role_access_reset', { p_role: div }); toast('success', `Akses ${ROLE_LABEL[div]} dikembalikan ke bawaan.`); setReset(false); m.reload(); void refreshProfile() }
+    catch (e) { toast('error', (e as Error).message) }
+  })
+
+  return (
+    <Card title={<span className="inline-flex items-center gap-2"><LayoutGrid size={15} />Akses halaman per divisi</span>}
+      subtitle="Nyalakan atau matikan halaman yang dapat dibuka tiap divisi. Halaman yang dimatikan hilang dari menu dan datanya tertutup di database. Hak membuat/menyetujui dokumen tetap mengikuti role."
+      actions={changed > 0 && <Button size="sm" v="ghost" icon={RotateCcw} onClick={() => setReset(true)}>Kembalikan bawaan</Button>}>
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Divisi">
+        {DIVISIONS.map((r) => (
+          <button key={r} type="button" role="tab" aria-selected={div === r} onClick={() => setDiv(r)}
+            className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition ${div === r ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-200 bg-white text-ink-700 hover:border-brand-300 hover:text-brand-700'}`}>
+            {ROLE_LABEL[r]}
+          </button>
+        ))}
+      </div>
+      {m.error ? <ErrorState error={m.error} retry={m.reload} /> : m.loading && !m.data ? <Skeleton rows={6} /> : (
+        <ul className="divide-y divide-ink-100 rounded-xl border border-ink-200">
+          {ACCESS_PAGES.map((p) => {
+            const c = get(p.key); const on = !!c?.enabled
+            return (
+              <li key={p.key} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-medium text-ink-900">{p.label} {c && !c.is_default && <Badge tone="brand">diubah</Badge>}</p>
+                  {p.note && <p className="text-xs text-ink-500">{p.note}</p>}
+                </div>
+                <span className={`w-8 text-right text-xs font-semibold ${on ? 'text-brand-600' : 'text-ink-400'}`}>{on ? 'ON' : 'OFF'}</span>
+                <Switch checked={on} disabled={!c || busyKey === p.key} label={`${p.label} untuk ${ROLE_LABEL[div]}`} onChange={(v) => void toggle(p.key, v)} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="mt-3"><Alert kind="info">Dashboard, Audit Trail, Pending Confirmation, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.</Alert></div>
+      <ConfirmDialog open={reset} title={`Kembalikan akses ${ROLE_LABEL[div]} ke bawaan?`} busy={act.busy} onClose={() => setReset(false)} onConfirm={() => void doReset()}>
+        <p>{changed} perubahan pada divisi ini akan dihapus dan akses kembali seperti pengaturan awal aplikasi.</p>
+      </ConfirmDialog>
+    </Card>
+  )
+}

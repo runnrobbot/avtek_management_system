@@ -21,7 +21,7 @@ grant execute on function auth.uid() to anon, authenticated;
 grant select, insert on storage.objects to authenticated;
 `
 
-export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager'
+export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager' | 'quality'
 
 export class TestDb {
   constructor(public db: PGlite) {}
