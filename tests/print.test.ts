@@ -8,12 +8,13 @@ import { paginateGrow, pageZoom } from '@/forms/GridForm'
 
 /* Mesin cetak dipertahankan dari prototype v5; test ini memastikan pengikatan data & pagination tetap benar
    setelah DTO dilepas dari model mock dan diisi dari baris database. */
-const po = (n: number): POPrint => ({ no: 'PO.001.01.2026', date: '2026-01-06', ref: '', vendorLines: ['Textron Aviation'], buyer: 'NR', shipVia: 'DHL', method: '', terms: '', fob: '', cur: 'USD', other: 0, vatRate: 11, internalRef: '0001/01/26/MT/BRK', commentLines: ['MT 0001/01/26/MT/BRK'],
+const po = (n: number): POPrint => ({ attn: 'Logistic Bizhub', signerName: 'Budi Direktur', signerTitle: 'Director', no: 'PO.001.01.2026', date: '2026-01-06', ref: '', vendorLines: ['Textron Aviation'], buyer: 'NR', shipVia: 'DHL', method: '', terms: '', fob: '', cur: 'USD', other: 0, vatRate: 11, internalRef: '0001/01/26/MT/BRK', commentLines: ['MT 0001/01/26/MT/BRK'],
   items: Array.from({ length: n }, (_, i) => ({ desc: `ITEM ${i + 1}${i % 5 === 4 ? ' dengan deskripsi panjang yang membungkus beberapa baris pada kolom deskripsi' : ''}`, pn: `PN-${i + 1}`, qty: 1, uom: 'EA', cond: 'NEW', lead: '', price: 10 })) })
 
 describe('cetak AT-069 (PO)', () => {
   it('mengikat nomor, vendor, dan total sesuai sel workbook', () => {
     const { bound } = bindPO(po(2))
+    expect(bound.cells.J18).toBe('Attn : Logistic Bizhub'); expect(bound.cells.D54).toBe('Budi Direktur')   // bukan isi sampel (Riky Setiawan / Harjady Halim)
     expect(bound.cells.K4).toBe('PO.001.01.2026')
     expect(bound.cells.D14).toBe('Textron Aviation')
     expect(bound.cells.K46).toBe('USD\u000122.20')                  // 20 + 11%
@@ -56,13 +57,15 @@ describe('cetak RQ, RN, DO', () => {
     if (n >= 30) expect(parts.length).toBeGreaterThan(1)
   })
   it('RN mencetak NIL bila tidak ada missing item dan tidak mencetak data internal', () => {
-    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', ourRefDate: '2026-01-06', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
+    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', receivedDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
     expect(bound.cells.J23).toBe('NIL'); expect(pages).toBe(2)
+    expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal diterima, (7) tanggal RN terbit
     expect(bound.items[2]).toMatchObject({ O: '', P: '√' })
     expect(JSON.stringify(bound)).not.toMatch(/expiry|shelf|Hold|Accepted/i)
   })
   it('DO menandai dokumen terkirim Yes/No', () => {
-    const { bound } = bindDO({ no: '001/01/26/DO', toLines: ['NAM AIR'], yourRef: 'WO', ourRef: '', date: '2026-01-08', items: [{ desc: 'BRAKE', pn: 'P', sn: 'S', qty: 1, uom: 'EA', remarks: 'SVC' }], docs: { 'FAA 8130-3': true } })
+    const { bound } = bindDO({ no: '001/01/26/DO', toLines: ['NAM AIR'], yourRef: 'WO', yourRefDate: '2026-01-02', ourRef: '1001-05A26', ourRefDate: '2026-01-03', date: '2026-01-08', shippedBy: 'Idris', receivedBy: 'Budi', items: [{ desc: 'BRAKE', pn: 'P', sn: 'S', qty: 1, uom: 'EA', remarks: 'SVC' }], docs: { 'FAA 8130-3': true } })
+    expect(bound.cells.F8).toBe(': 02 January 2026'); expect(bound.cells.F10).toBe(': 03 January 2026'); expect(bound.cells.B46.trim()).toBe('Idris'); expect(bound.cells.E46).toBe('Budi')
     expect(bound.cells.D33.startsWith('☑ Yes')).toBe(true); expect(bound.cells.D31.startsWith('☐ Yes')).toBe(true)
   })
 })

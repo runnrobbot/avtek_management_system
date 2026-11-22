@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
-import type { JobOrder, PartNumber, Pdr, PurchaseOrder, ReceivingNotice, RnItem } from '@/lib/types'
+import type { JobOrder, PartNumber, Pdr, PurchaseOrder, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -56,7 +56,7 @@ function PdrList() {
 /* ------------------------------------------------ form ------------------------------------------------ */
 type RnPick = RnItem & { receiving_notices: Pick<ReceivingNotice, 'no' | 'supplier' | 'po_id' | 'our_ref' | 'rn_date'> | null }
 const blank = {
-  pdr_date: today(), jo_id: '' as string, jo_no: '', wo_no: '', part_name: '', sn: '', part_req_no: '', supplier: '', buyer_code: '', po_no: '',
+  pdr_date: today(), us_component_id: '' as string, jo_id: '' as string, jo_no: '', wo_no: '', part_name: '', sn: '', part_req_no: '', supplier: '', buyer_code: '', po_no: '',
   total_received: '', total_rejected: '', inspection_stamp: '', area: '', description: '',
   rec_retest: false, rec_rts: false, rec_scrap: false, rec_cust_disp: false, rec_completed: false, routing_to: '',
   test_result: '', disposition: '', corrective_action: '',
@@ -68,8 +68,8 @@ function PdrForm() {
   const [f, setF] = useState<Form>(blank)
   const [rn, setRn] = useState<RnPick | null>(null)
   const [pn, setPn] = useState<{ id: string | null; pn: string; npn: boolean }>({ id: null, pn: '', npn: false })
-  const [jo, setJo] = useState<string | undefined>()
-  const [err, setErr] = useState<string | null>(null); const [ready, setReady] = useState(!id && !sp.get('rn_item'))
+  const [jo, setJo] = useState<string | undefined>(); const [us, setUs] = useState<string | undefined>()
+  const [err, setErr] = useState<string | null>(null); const [ready, setReady] = useState(!id && !sp.get('rn_item') && !sp.get('us') && !sp.get('jo'))
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }))
 
   const pickRn = useCallback(async (itemId: string, keep = false) => {
@@ -90,11 +90,14 @@ function PdrForm() {
         const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
         setF(Object.fromEntries(Object.keys(blank).map((k) => [k, typeof blank[k as keyof Form] === 'boolean' ? !!d[k as keyof Pdr] : s(d[k as keyof Pdr])])) as Form)
         setJo(d.jo_no || undefined)
+        if (d.us_component_id) { const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', d.us_component_id).single()); setUs(`${c.description} · SN ${c.sn || '-'}`) }
         if (d.rn_item_id) await pickRn(d.rn_item_id, true)
         else setPn({ id: d.part_number_id, pn: d.pn, npn: d.pn === 'NPN' && !d.part_number_id })
         setReady(true)
       })().catch((e: Error) => setErr(e.message))
     } else if (sp.get('rn_item')) void pickRn(sp.get('rn_item')!).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
+    else if (sp.get('us')) void pickUs(sp.get('us')!).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
+    else if (sp.get('jo')) void pickJo({ value: sp.get('jo')!, label: '' }).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -113,8 +116,22 @@ function PdrForm() {
     if (!o) { set({ jo_id: '', jo_no: '' }); setJo(undefined); return }
     const j = await must<JobOrder>(sb().from('job_orders').select('*').eq('id', o.value).single())
     setJo(j.jo_no)
-    set({ jo_id: j.id, jo_no: j.jo_no, wo_no: f.wo_no || j.wo || j.cust_ro, sn: f.sn || j.sn, part_name: f.part_name || j.part_description })
+    setF((x) => ({ ...x, jo_id: j.id, jo_no: j.jo_no, wo_no: x.wo_no || j.wo || j.cust_ro, sn: x.sn || j.sn, part_name: x.part_name || j.part_description }))
+    if (j.us_component_id && !f.us_component_id) await pickUs(j.us_component_id, true)
   }
+  /** US Component: part, PN (Master), SN dari item RN komponen; JO dari komponen bila sudah ada. */
+  const pickUs = async (cid: string, fromJo = false) => {
+    const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', cid).single())
+    setUs(`${c.description} · SN ${c.sn || '-'}`)
+    setF((x) => ({ ...x, us_component_id: c.id, part_name: x.part_name || c.description, sn: x.sn || c.sn, wo_no: x.wo_no || c.customer_wo, area: x.area || c.shop }))
+    if (!rn && c.rn_item_id) { const it = await must<RnPick>(sb().from('rn_items').select('*, receiving_notices(no, supplier, po_id, our_ref, rn_date)').eq('id', c.rn_item_id).single()); setPn({ id: it.part_number_id, pn: it.pn, npn: !it.part_number_id && it.pn === 'NPN' }) }
+    if (!fromJo && c.jo_id) await pickJo({ value: c.jo_id, label: '' })
+  }
+  const searchUs = useCallback(async (q: string): Promise<Option[]> => {
+    let r = sb().from('us_components').select('id, description, pn, sn, customer_name, status').neq('status', 'Delivered').order('received_date', { ascending: false }).limit(25)
+    const s = searchTerm(q); if (s) r = r.or(`pn.ilike.*${s}*,sn.ilike.*${s}*,description.ilike.*${s}*,customer_name.ilike.*${s}*`)
+    return (await must<UsComponent[]>(r)).map((c) => ({ value: c.id, label: `${c.description} · SN ${c.sn || '-'}`, sub: `${c.pn} · ${c.customer_name} · ${c.status}` }))
+  }, [])
 
   const save = () => act.run(async () => {
     setErr(null)
@@ -125,7 +142,7 @@ function PdrForm() {
     if ((rec !== null && (Number.isNaN(rec) || rec < 0)) || (rej !== null && (Number.isNaN(rej) || rej < 0))) return setErr('(10)/(11) Qty harus angka ≥ 0.')
     if (rec !== null && rej !== null && rej > rec) return setErr('(11) Total Rejected tidak boleh melebihi (10) Total Received.')
     try {
-      const pid = await rpc<string>('pdr_save', { p_id: id ?? null, p: { ...f, jo_id: f.jo_id || null, total_received: rec, total_rejected: rej,
+      const pid = await rpc<string>('pdr_save', { p_id: id ?? null, p: { ...f, us_component_id: f.us_component_id || null, jo_id: f.jo_id || null, total_received: rec, total_rejected: rej,
         rn_item_id: rn?.id ?? null, part_number_id: rn ? null : pn.id, npn: !rn && pn.npn } })
       toast('success', id ? 'PDR diperbarui.' : 'PDR dibuat.'); nav(`/pdr/${pid}`)
     } catch (e) { setErr((e as Error).message) }
@@ -157,6 +174,8 @@ function PdrForm() {
         </Card>
         <Card title="Blok (1)–(13)">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="US Component (opsional)" className="sm:col-span-2" hint="PDR akan tampil di halaman komponen & Job Order terkait.">{(fid) => <AsyncCombobox id={fid} value={f.us_component_id || null} label={us} search={searchUs}
+              onChange={(o) => o ? void pickUs(o.value).catch((e: Error) => setErr(e.message)) : (set({ us_component_id: '' }), setUs(undefined))} placeholder="Cari komponen customer…" />}</Field>
             <Field label="Tanggal PDR">{(fid) => <input id={fid} type="date" className="input" value={f.pdr_date} onChange={(e) => set({ pdr_date: e.target.value })} />}</Field>
             <Field label="(1) JO">{(fid) => <AsyncCombobox id={fid} value={f.jo_id || null} label={jo} search={searchJo} onChange={(o) => void pickJo(o).catch((e: Error) => setErr(e.message))} placeholder="Cari Job Order…" />}</Field>
             {!f.jo_id && txt('jo_no', '(1) JO (manual, bila tidak ada di sistem)', { mono: true })}

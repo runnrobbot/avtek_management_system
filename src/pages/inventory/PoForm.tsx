@@ -22,6 +22,7 @@ const commentsFor = (mts: MaterialTicket[], lines: MtLine[]) => mts.map((m) => [
 export default function PoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([]); const [free, setFree] = useState<FreeLine[]>([])
+  const [pf, setPf] = useState({ ship_attn: '', ...{ signer_name: 'Harjady Halim', signer_title: 'Director' } })
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, comments: '', internal_note: '' })
   const [commentsTouched, setCommentsTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
   const addMt = useCallback(async (mtId: string) => {
@@ -58,6 +59,7 @@ export default function PoForm() {
         p_items: [...ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time })),
           ...free.map((f) => ({ part_number_id: f.pn!.id, qty: f.qty, unit_price: f.unit_price, condition: f.condition, lead_time: f.lead_time }))],
       })
+      await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
       toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -114,6 +116,9 @@ export default function PoForm() {
             <Field label="Vat (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             <Field label="Other" hint="Ditampilkan, tidak dijumlahkan ke Total (rumus sampel).">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={h.other_amount} onChange={(e) => setH({ ...h, other_amount: Number(e.target.value) })} />}</Field>
             <Field label="Comments or Special Instruction (dicetak)" hint="Terisi otomatis dari MT; dapat disunting." className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={h.comments} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
+            <Field label="(3) Attn — Ship To" hint="Nama penerima di gudang tujuan; kosongkan bila tidak ada." className="sm:col-span-2">{(id) => <input id={id} className="input" value={pf.ship_attn} onChange={(e) => setPf({ ...pf, ship_attn: e.target.value })} />}</Field>
+            <Field label="(25) Penanda tangan (Authorized Signature)">{(id) => <input id={id} className="input" value={pf.signer_name} onChange={(e) => setPf({ ...pf, signer_name: e.target.value })} />}</Field>
+            <Field label="Jabatan penanda tangan">{(id) => <input id={id} className="input" value={pf.signer_title} onChange={(e) => setPf({ ...pf, signer_title: e.target.value })} />}</Field>
             <Field label="Catatan internal (tidak dicetak)" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={h.internal_note} onChange={(e) => setH({ ...h, internal_note: e.target.value })} />}</Field>
           </div>
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">

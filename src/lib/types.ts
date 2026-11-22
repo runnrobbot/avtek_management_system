@@ -51,7 +51,7 @@ export interface Pdr {
 export interface JobOrder {
   id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
-  civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_at: string
+  civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
 }
 export interface StageMh { plan?: number; actual?: number }
 export interface UsComponent {
@@ -66,7 +66,7 @@ export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PRODUCTION' | 'FLOATING'
 export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Closed' | 'Cancelled'
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'
-  ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_at: string | null
+  ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
 }
 export interface MtItem {
@@ -80,6 +80,7 @@ export interface PurchaseOrder {
   cancel_reason: string; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
+  ship_attn: string; signer_name: string; signer_title: string
 }
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
@@ -91,6 +92,7 @@ export interface RepairOrder {
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
+  signer_name: string; signer_title: string
 }
 export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number }
 
@@ -134,6 +136,7 @@ export interface PickListItem { id: string; pick_list_id: string; line_no: numbe
 export interface DeliveryOrder {
   id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>
   comment: string; received_by_name: string; shipped_by_name: string; us_component_id: string | null; created_at: string
+  your_ref_date: string | null; our_ref_date: string | null
 }
 export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 

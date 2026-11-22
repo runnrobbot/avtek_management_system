@@ -6,10 +6,10 @@ import type { Bound, Spec } from './GridForm'
    DTO dibangun dari transaksi database di src/print/build.ts. */
 
 // ---------- RN · AT-008R1
-export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string }
+export interface RNPrint { no: string; supplier: string; yourRef: string; receivedDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string }
 export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'] }
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.ourRefDate || p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
+  const c: Record<string, string> = { L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.receivedDate || p.date, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
   const yn = (a: string, b: string, v: boolean) => { c[a] = v ? '√' : ''; c[b] = v ? '' : '√' }
   yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag); yn('O30', 'P30', p.docs.other)
   // Missing Item: dua kolom (kiri No/Description/Part Number/Qty, kanan sama) × 3 baris
@@ -22,11 +22,11 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
 
 // ---------- DO · AT-031
 export const DO_DOCS = ['Certificate of Maintenance', 'DGCA FORM 21-18', 'FAA 8130-3', 'C of C', 'ATA 106', 'Strip report', '01(C) MAA01-01-2019', 'Other'] as const
-export interface DOPrint { no: string; toLines: string[]; yourRef: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
+export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
 export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B8', 'F7:F10', 'B13:H24', 'D31:D34', 'G31:G33', 'B39'], items: { first: 13, last: 24, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2', 'TextBox 5'] }
 const yesNo = (v: boolean) => `${v ? '☑' : '☐'} Yes      ${v ? '☐' : '☑'} No`
 export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', F7: ': ' + (p.yourRef || '-'), F8: ': -', F9: ': ' + (p.ourRef || '-'), F10: ': ' + fdate(p.date, 'dd mmmm yyyy'), B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
+  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
   c.D31 = yesNo(!!p.docs['Certificate of Maintenance']); c.D32 = yesNo(!!p.docs['DGCA FORM 21-18']); c.D33 = yesNo(!!p.docs['FAA 8130-3']); c.D34 = yesNo(!!p.docs['C of C'])
   c.G31 = yesNo(!!p.docs['ATA 106']); c.G32 = yesNo(!!p.docs['Strip report']); c.G33 = yesNo(!!p.docs['01(C) MAA01-01-2019'])
   const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: i.sn, F: String(i.qty), G: i.uom, H: i.remarks }))
@@ -34,12 +34,12 @@ export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- JO · AT-009
-export interface JOPrint { no: string; ecd: string; customer: string; custRo: string; amend: string; part: string; pn: string; sn: string; qty: string; main: string; add: string; date: string }
+export interface JOPrint { no: string; issuedBy: string; ecd: string; customer: string; custRo: string; amend: string; part: string; pn: string; sn: string; qty: string; main: string; add: string; date: string }
 export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'] }
-export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') } } })
+export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') } } })
 
 // ---------- PO · AT-069
-export interface POPrint { no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
+export interface POPrint { attn: string; signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
 /* Rumus mengikuti sel workbook AT-069 apa adanya: Sub Total = Σ(Qty×Unit Price); Vat = Sub Total × rate (K45 = K43×11%);
    Total = Sub Total + Vat (K46 = K43+K45). "Other" (K44) hanya ditampilkan — Pending Confirmation. */
 export const poTotals = (p: { items: { qty: number; price: number }[]; other: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const vat = round2(sub * p.vatRate / 100); return { sub, other: round2(p.other), vat, total: round2(sub + vat) } }
@@ -47,21 +47,21 @@ export const PO_SPEC: Spec = { key: 'PO', data: ['K4:K6', 'D14:D18', 'C21:K21', 
 export const PO_ATTACH = ['☐ Certificate of Conformance', '☐ DAC Form 21-18 Rev.1 (10/05)', '☐ FAA Form 8130 / JAR Form 1', '☐ Certificate of Origin', '☐ Packing Slip']
 export function bindPO(p: POPrint): { bound: Bound; pages: number } {
   const t = poTotals({ items: p.items, other: p.other, vatRate: p.vatRate }); const dec = 2
-  const c: Record<string, string> = { K4: p.no, K5: fdate(p.date, 'd-mmm-yy'), K6: p.ref, C21: p.buyer, D21: p.shipVia, E21: p.method, I21: p.terms, K21: p.fob, C44: ' Internal REF : ' + p.internalRef, C45: '', J45: `Vat (${p.vatRate}%)`, K43: acct(p.cur, t.sub, dec), K44: acct(p.cur, t.other, dec), K45: acct(p.cur, t.vat, dec), K46: acct(p.cur, t.total, dec) }
+  const c: Record<string, string> = { J18: p.attn ? 'Attn : ' + p.attn : '', D54: p.signerName, D55: p.signerTitle, K4: p.no, K5: fdate(p.date, 'd-mmm-yy'), K6: p.ref, C21: p.buyer, D21: p.shipVia, E21: p.method, I21: p.terms, K21: p.fob, C44: ' Internal REF : ' + p.internalRef, C45: '', J45: `Vat (${p.vatRate}%)`, K43: acct(p.cur, t.sub, dec), K44: acct(p.cur, t.other, dec), K45: acct(p.cur, t.vat, dec), K46: acct(p.cur, t.total, dec) }
   p.vendorLines.slice(0, 5).forEach((l, i) => { c['D' + (14 + i)] = l })
   const rows = p.items.map((i, k) => ({ C: String(k + 1), D: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: i.cond, I: i.lead, J: acct(p.cur, i.price, dec), K: acct(p.cur, round2(i.qty * i.price), dec) }))
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines, attach: PO_ATTACH } }, pages: 1 }
 }
 
 // ---------- RO · AT-TBA
-export interface ROPrint { no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
+export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
 /* Mengikuti sel workbook AT-TBA: PPN = Sub Total × rate (I39 = I37×11%); Grand Total = Sub Total + PPN (I40 = I37+I39).
    "Discount" (I38) hanya ditampilkan — Pending Confirmation. */
 export const roTotals = (p: { items: { qty: number; price: number }[]; discount: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const ppn = round2(sub * p.vatRate / 100); return { sub, discount: round2(p.discount), ppn, grand: round2(sub + ppn) } }
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11 } } }
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals({ items: p.items, discount: p.discount, vatRate: p.vatRate })
-  const c: Record<string, string> = { I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct('IDR', t.sub, 2), I38: acct('IDR', t.discount, 2), I39: acct('IDR', t.ppn, 2), I40: acct('IDR', t.grand, 2) }
+  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct('IDR', t.sub, 2), I38: acct('IDR', t.discount, 2), I39: acct('IDR', t.ppn, 2), I40: acct('IDR', t.grand, 2) }
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
   const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, C: i.pn, D: i.sn, E: String(i.qty), F: i.uom, G: i.remarks, H: acct('IDR', i.price, 2), I: acct('IDR', round2(i.qty * i.price), 2) }))
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
@@ -96,5 +96,5 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
-export interface MTPrint { date: string; no: string; priority: string; jo: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; supplier: string; remarks: string }[]; requestedBy: string; approvedBy?: string }
+export interface MTPrint { date: string; no: string; priority: string; jo: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; supplier: string; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string }
 export interface PLPrint { name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string }

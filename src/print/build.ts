@@ -14,35 +14,44 @@ const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i,
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
 const many = async <T,>(table: string, col: string, id: string) => must<T[]>(sb().from(table).select('*').eq(col, id).order('line_no'))
 
+/** Nama lengkap pengguna (penanda tangan) dari profil; kosong bila tidak ada / tidak terbaca. */
+async function personName(id: string | null | undefined): Promise<string> {
+  if (!id) return ''
+  const { data } = await sb().from('profiles').select('full_name, email').eq('id', id).maybeSingle()
+  const p = data as { full_name: string; email: string } | null
+  return p ? p.full_name || p.email : ''
+}
+
 export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
   switch (kind) {
     case 'rn': {
       const r = await one<ReceivingNotice>('receiving_notices', id); const it = await many<RnItem>('rn_items', 'rn_id', id)
-      const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, yourRefDate: r.your_ref_date ?? '', ourRef: r.our_ref, ourRefDate: r.our_ref_date ?? '', date: r.rn_date,
+      const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, receivedDate: r.your_ref_date ?? '', ourRef: r.our_ref, date: r.rn_date,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name })
       return { title: `Receiving Notice ${r.no}`, code: FORM_CODE.rn, fileName: file('AT-008R1', r.no), pages: gridPages(RN_SPEC, bound, pages), note: 'Data internal (shelf life, expiry, kondisi, status inspeksi) tidak dicetak karena tidak ada pada form AT-008R1.' }
     }
     case 'do': {
       const d = await one<DeliveryOrder>('delivery_orders', id); const it = await many<DoItem>('do_items', 'do_id', id)
-      const { bound, pages } = bindDO({ no: d.no, toLines: d.deliver_to.split(/\n/).filter(Boolean).slice(0, 2), yourRef: d.your_ref, ourRef: d.our_ref, date: d.do_date,
+      const { bound, pages } = bindDO({ no: d.no, toLines: d.deliver_to.split(/\n/).filter(Boolean).slice(0, 2), yourRef: d.your_ref, yourRefDate: d.your_ref_date ?? '', ourRef: d.our_ref, ourRefDate: d.our_ref_date ?? '', date: d.do_date, shippedBy: d.shipped_by_name, receivedBy: d.received_by_name,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks })), docs: Object.fromEntries(DO_DOCS.map((k) => [k, !!d.docs_shipped[k]])) })
       return { title: `Delivery Order ${d.no}`, code: FORM_CODE.do, fileName: file('AT-031', d.no), pages: gridPages(DO_SPEC, bound, pages) }
     }
     case 'jo': {
       const j = await one<JobOrder>('job_orders', id)
-      const { bound, pages } = bindJO({ no: j.jo_no, ecd: j.ecd, customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, main: j.main_work, add: j.additional_work, date: j.jo_date })
+      const issuedBy = await personName(j.created_by)
+      const { bound, pages } = bindJO({ issuedBy, no: j.jo_no, ecd: j.ecd, customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, main: j.main_work, add: j.additional_work, date: j.jo_date })
       return { title: `Job Order ${j.jo_no}`, code: FORM_CODE.jo, fileName: file('AT-009', j.jo_no), pages: gridPages(JO_SPEC, bound, pages) }
     }
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
-      const { bound, pages } = bindPO({ no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: o.currency,
+      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name ?? '', signerTitle: o.signer_title ?? '', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: o.currency,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: i.unit_price })), commentLines: lines(o.comments), internalRef: o.internal_ref, other: o.other_amount, vatRate: o.vat_rate })
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), pages: gridPages(PO_SPEC, bound, pages), draft: o.status === 'Cancelled',
         note: 'Total mengikuti rumus sel workbook AT-069 (Total = Sub Total + Vat; "Other" tidak dijumlahkan) — perlakuan Other menunggu konfirmasi.' }
     }
     case 'ro': {
       const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)
-      const { bound, pages } = bindRO({ no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob,
+      const { bound, pages } = bindRO({ signerName: r.signer_name ?? '', signerTitle: r.signer_title ?? '', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: i.unit_price })), commentLines: r.comments.filter(Boolean), discount: r.discount, vatRate: r.vat_rate })
       return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('RO', r.no), pages: gridPages(RO_SPEC, bound, pages), note: 'Nomor form AT-TBA belum final. Perlakuan Discount terhadap PPN/Grand Total menunggu konfirmasi.' }
     }
@@ -62,7 +71,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'mt': {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
       const jo = m.jo_id ? await one<JobOrder>('job_orders', m.jo_id) : null
-      const d: MTPrint = { date: m.mt_date, no: m.no, priority: m.priority, jo: jo?.jo_no ?? '', pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
+      const d: MTPrint = { date: m.mt_date, no: m.no, priority: m.priority, jo: jo?.jo_no ?? '', pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, supplier: i.supplier, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
       return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',

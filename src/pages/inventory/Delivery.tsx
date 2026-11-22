@@ -8,7 +8,8 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
-import type { DeliveryOrder, DoItem, PartNumber, UsComponent } from '@/lib/types'
+import type { DeliveryOrder, DoItem, JobOrder, PartNumber, UsComponent } from '@/lib/types'
+import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
@@ -50,10 +51,15 @@ function DoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [kind, setKind] = useState<'Material' | 'US Component'>(sp.get('us') ? 'US Component' : 'Material')
   const [comp, setComp] = useState<UsComponent | null>(null)
-  const [h, setH] = useState({ deliver_to: '', your_ref: '', our_ref: '', received_by_name: '', comment: '' })
+  const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const cache = useRef(new Map<string, UsComponent>()).current
-  const pick = (c: UsComponent | null) => { setComp(c); if (c) setH((x) => ({ ...x, deliver_to: x.deliver_to || c.customer_name, your_ref: x.your_ref || c.customer_wo })) }
+  const pick = (c: UsComponent | null) => {
+    setComp(c); if (!c) return
+    setH((x) => ({ ...x, deliver_to: x.deliver_to || c.customer_name, your_ref: x.your_ref || c.customer_wo }))
+    // (5)/(6) Our Ref & Date = nomor dan tanggal JO Avtek (Completion Guide AT-031)
+    if (c.jo_id) void must<JobOrder>(sb().from('job_orders').select('*').eq('id', c.jo_id).single()).then((j) => setH((x) => ({ ...x, our_ref: x.our_ref || j.jo_no, our_ref_date: x.our_ref_date || j.jo_date })), () => undefined)
+  }
   useEffect(() => { const id = sp.get('us'); if (id) void must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single()).then(pick, (e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const searchComp = useCallback(async (q: string): Promise<Option[]> => {
@@ -71,6 +77,7 @@ function DoForm() {
     try {
       const id = await rpc<string>('do_create', { p: { kind, ...h, us_component_id: comp?.id ?? null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: kind === 'US Component' ? [] : lines.map((l) => ({ part_number_id: l.pn?.id ?? null, pn: l.pn?.pn ?? l.pnText, description: l.pn?.description ?? l.description, sn: l.sn, qty: l.qty, uom: l.pn?.uom ?? l.uom, remarks: l.remarks })) })
+      await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -85,8 +92,12 @@ function DoForm() {
             {kind === 'US Component' && <Field label="Komponen siap kirim" required className="sm:col-span-2" hint="Hanya komponen SVC dengan dokumen release terverifikasi & release diotorisasi.">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pick(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen…" emptyHint="Tidak ada komponen yang memenuhi syarat release." />}</Field>}
             <Field label="2. Deliver To" required hint="Baris 1–2 dicetak.">{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
             <div className="grid gap-4">
-              <Field label="Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
-              <Field label="Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="3. Your Ref (PO/RO customer)">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
+                <Field label="4. Date (PO/RO customer)">{(id) => <input id={id} type="date" className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
+                <Field label="5. Our Ref (JO / Sales Order)">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+                <Field label="6. Date (JO / Sales Order)">{(id) => <input id={id} type="date" className="input" value={h.our_ref_date} onChange={(e) => setH({ ...h, our_ref_date: e.target.value })} />}</Field>
+              </div>
             </div>
             <Field label="Received by (nama penerima)">{(id) => <input id={id} className="input" value={h.received_by_name} onChange={(e) => setH({ ...h, received_by_name: e.target.value })} />}</Field>
             <Field label="Catatan internal (tidak dicetak)">{(id) => <input id={id} className="input" value={h.comment} onChange={(e) => setH({ ...h, comment: e.target.value })} />}</Field>
@@ -141,6 +152,9 @@ function DoDetail() {
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}{d.comment && <KV k="Catatan internal" v={d.comment} />}</KVGrid>
         </Card>
         <Card title="Item" pad={false}><DataTable columns={cols} rows={items} /></Card>
+        <PrintFieldsPanel subtitle="Tercetak pada AT-031: tanggal referensi dan nama penerima di bawah tanda tangan. Tanggal & nama pengirim mengikuti DO." canEdit={canDo(role, 'do.create')} onSaved={reload}
+          fields={[{ key: 'your_ref_date', label: '4. Date (PO/RO customer)', type: 'date' }, { key: 'our_ref_date', label: '6. Date (JO / Sales Order)', type: 'date' }, { key: 'received_by_name', label: '(16) Received by — nama penerima' }]}
+          values={d} save={(v) => ({ fn: 'do_set_print_fields', args: { p_id: d.id, p: v } })} />
         <AttachmentsPanel docType="do" docId={d.id} canUpload={canDo(role, 'do.create')} />
         <AuditTrail docType="do" docId={d.id} />
       </PageBody>

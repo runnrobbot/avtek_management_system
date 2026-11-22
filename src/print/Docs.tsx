@@ -45,7 +45,7 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
       </table>
       {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
         <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, verticalAlign: 'top' }}>Requested by,<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
-        <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<div style={{ height: 52 }} /><div>(Stock Keeper)</div></td>
+        <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<div style={{ height: 36 }} /><div style={{ height: 16, fontWeight: 700 }}>{d.storeKeeper}</div><div>(Stock Keeper)</div></td>
         <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
       </tr></tbody></table>}
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, paddingTop: 4 }}><span>Form AT-011R1</span><span>{pages > 1 ? `Page ${page + 1}/${pages} · ` : ''}Distribution: Original PPIC, Yellow copy Production, Blue Work Package</span></div>

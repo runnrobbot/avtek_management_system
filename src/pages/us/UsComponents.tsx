@@ -14,6 +14,7 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
@@ -125,6 +126,7 @@ function UsDetail() {
           <Card title="Delivery Order" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum dikirim.</p> : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>
         </div>
         {c.jo_id && <MaterialUsage joId={c.jo_id} />}
+        <RelatedPdr by="us" id={c.id} />
         <AttachmentsPanel docType="us" docId={c.id} canUpload={canDo(role, 'us.review') || canDo(role, 'us.progress') || canDo(role, 'rn.create')} />
         <AuditTrail docType="us" docId={c.id} />
       </PageBody>

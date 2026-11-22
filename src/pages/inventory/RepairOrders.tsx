@@ -7,6 +7,7 @@ import { sb } from '@/lib/supabase'
 import { listAll, must, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
+import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { roTotals, searchTerm } from '@/lib/rules'
@@ -84,6 +85,7 @@ const fromMaster = (p: PartNumber | null): Partial<Line> => p ? { part_number_id
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [comp, setComp] = useState<UsComponent | null>(null)
+  const [pf, setPf] = useState({ signer_name: 'Harjady Halim', signer_title: 'Director' })
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([blankLine()]); const [err, setErr] = useState<string | null>(null)
   const pickComp = (c: UsComponent | null) => {
@@ -112,6 +114,7 @@ function RoForm() {
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, harga ≥ 0 wajib.`)
     try {
       const id = await rpc<string>('ro_create', { p: { ...h, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments), us_component_id: comp?.id ?? null }, p_items: lines })
+      await rpc('po_ro_set_print_fields', { p_doc: 'ro', p_id: id, p: pf })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -152,6 +155,12 @@ function RoForm() {
             <div className="flex justify-between"><dt>PPN ({h.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.ppn)}</dd></div>
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand)}</dd></div>
           </dl>
+        </Card>
+        <Card title="Authorized Signature (dicetak)">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Penanda tangan">{(id) => <input id={id} className="input" value={pf.signer_name} onChange={(e) => setPf({ ...pf, signer_name: e.target.value })} />}</Field>
+            <Field label="Jabatan">{(id) => <input id={id} className="input" value={pf.signer_title} onChange={(e) => setPf({ ...pf, signer_title: e.target.value })} />}</Field>
+          </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan RO</Button></div>
@@ -198,6 +207,9 @@ function RoDetail() {
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn)}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand)}</dd></div>
           </dl>
         </Card>
+        <PrintFieldsPanel subtitle="Tercetak pada form Repair Order. Dapat dilengkapi setelah RO terbit." canEdit={canDo(role, 'ro.create')} onSaved={reload}
+          fields={[{ key: 'signer_name', label: 'Penanda tangan (Authorized Signature)' }, { key: 'signer_title', label: 'Jabatan' }]}
+          values={r} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'ro', p_id: r.id, p: v } })} />
         <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
         <AuditTrail docType="ro" docId={r.id} />

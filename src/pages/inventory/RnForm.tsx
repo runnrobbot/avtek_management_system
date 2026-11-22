@@ -24,7 +24,7 @@ export default function RnForm() {
   const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
   const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
-  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
+  const [h, setH] = useState({ your_ref: '', your_ref_date: today(), our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
 
@@ -63,6 +63,7 @@ export default function RnForm() {
     if (src === 'PO' && !po) return setErr('Pilih PO yang diterima.')
     if (src === 'RO' && !ro) return setErr('Pilih RO yang diterima kembali.')
     if (src === 'US' && !cust) return setErr('Pilih customer pemilik komponen.')
+    if (!h.your_ref_date) return setErr('(5) Tanggal barang diterima wajib diisi.')
     const used = lines.filter((l) => l.qty > 0)
     if (!used.length) return setErr('Isi qty diterima minimal satu item.')
     const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id) : -1
@@ -74,7 +75,7 @@ export default function RnForm() {
     if (over) return setErr(`Total qty ${over.pn} (${fmtQty(sum[over.ref])}) melebihi outstanding (${fmtQty(over.max)}).`)
     try {
       const id = await rpc<string>('rn_create', {
-        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: h.our_ref_date || null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
+        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
         p_items: used.map((l) => src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform }
             : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer, reason: l.reason }),
@@ -98,9 +99,9 @@ export default function RnForm() {
               <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>
               <Field label="Kode project">{(id) => <input id={id} className="input" value={h.project_code} onChange={(e) => setH({ ...h, project_code: e.target.value })} />}</Field></>}
             <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
-            <Field label="(5) Date (Your Ref)">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
+            <Field label="(5) Tanggal barang diterima" required hint="Tanggal barang diterima PT. Avtek Transutama.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
             <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
-            <Field label="(7) Date (Our Ref)" hint="Makna final pending confirmation.">{(id) => <input id={id} type="date" className="input" value={h.our_ref_date} onChange={(e) => setH({ ...h, our_ref_date: e.target.value })} />}</Field>
+            <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
         </Card>
         <Card title="(8) Item diterima" subtitle={src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.'}

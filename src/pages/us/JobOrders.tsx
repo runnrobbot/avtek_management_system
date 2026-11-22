@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { RelatedPdr } from '@/components/RelatedPdr'
 import { PrintButton } from '@/print/PrintPreview'
 
 /** Pemakaian material per JO: issued − return terverifikasi, dari Pick List yang merujuk JO. */
@@ -166,6 +167,7 @@ function JoDetail() {
           </KVGrid>
         </Card>
         <MaterialUsage joId={j.id} />
+        <RelatedPdr by="jo" id={j.id} />
         <AttachmentsPanel docType="jo" docId={j.id} canUpload={canDo(role, 'jo.create')} />
         <AuditTrail docType="jo" docId={j.id} />
       </PageBody>

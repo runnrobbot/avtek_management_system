@@ -15,6 +15,7 @@ const CONFIRMED = [
   'Pick List untuk pengeluaran ke Production; return berlebih wajib merujuk pengeluaran sebelumnya.',
   'RO terpisah dari PO dan memakai form RO sendiri.',
   'Divisi Quality mengisi register Quality System; Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).',
+  'Isian cetak mengikuti Completion Guide tiap form: RN (5) tanggal barang diterima & (7) tanggal RN terbit; DO (4)/(6) tanggal PO/RO customer & JO; nama penanda tangan dari pengguna yang mengisi.',
   'US Component dimonitor tersendiri dan tidak menambah stok; delivery setelah SVC dan persyaratan dokumen release terpenuhi.',
 ]
 const PENDING: [string, string][] = [
@@ -34,7 +35,6 @@ const PENDING: [string, string][] = [
   ['PO tanpa referensi MT', 'Diizinkan untuk PN Master; ditandai "tanpa MT".'],
   ['Pelepas Hold (siapa & dokumen apa)', 'Store memutuskan Hold → Accepted/Rejected satu kali.'],
   ['Toleransi over-delivery / short-ship', 'Over-delivery ditolak; short-ship dicatat sebagai Missing Item.'],
-  ['Makna (7) Date pada AT-008R1', 'Disimpan terpisah; default tanggal PO/RO.'],
   ['Perlakuan "Other" (PO) dan "Discount" (RO) terhadap total; tarif PPN/Vat', 'Mengikuti rumus sel workbook sampel: tidak dijumlahkan; tarif diisi per dokumen.'],
   ['Kebijakan stok saat Delivery Order material', 'DO material tidak mengurangi stok; material keluar melalui Pick List.'],
   ['Penerimaan RO untuk part milik AVTEK (bukan komponen customer)', 'RN dari RO tidak mengubah stok.'],
