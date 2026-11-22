@@ -2,12 +2,13 @@ import { createElement } from 'react'
 import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
 import { bindDO, bindJO, bindPO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, PO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type RQPrint } from '@/forms/dto'
-import type { DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
+import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild } from './Docs'
+import { PDRDoc } from './PdrDoc'
 
 /* Semua dokumen cetak dibangun dari transaksi database yang sebenarnya (bukan contoh). */
-export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl'
-export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011', pl: 'AT-074', rn: 'AT-008R1', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-TBA', rq: 'RQ', sq: 'SQ' }
+export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl' | 'pdr'
+export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011', pl: 'AT-074', rn: 'AT-008R1', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-TBA', rq: 'RQ', sq: 'SQ', pdr: 'AT-059R1' }
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
@@ -75,6 +76,11 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const n = Math.max(1, Math.ceil(it.length / PL_ROWS))
       return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: FORM_CODE.pl, fileName: file('AT-074', p.no),
         pages: Array.from({ length: n }, (_, k) => plainPage('PL', createElement(PLDoc, { d, page: k, pages: n }))), note: 'Form AT-074 tidak memiliki kolom nomor dokumen; nomor PL hanya referensi sistem.' }
+    }
+    case 'pdr': {
+      const d = await one<Pdr>('pdrs', id)
+      return { title: `Product Discrepancy Report ${d.no}`, code: FORM_CODE.pdr, fileName: file('AT-059R1', d.no), draft: d.status === 'Cancelled',
+        pages: [plainPage('PDR', createElement(PDRDoc, { d }))], note: 'Form AT-059R1 tidak memiliki kolom nomor; nomor PDR hanya referensi sistem dan tidak dicetak.' }
     }
   }
 }

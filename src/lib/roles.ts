@@ -15,7 +15,8 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
   quotation: ['sales', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'store', 'engineering'],
   po: ['purchasing', 'store', 'maintenance_manager'],
   ro: ['purchasing', 'store', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'engineering'],
-  rn: ['store', 'purchasing', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'engineering'],
+  rn: ['store', 'purchasing', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'engineering', 'quality'],
+  pdr: ['store', 'quality', 'engineering', 'purchasing', 'maintenance_manager'],
   pl: ['store', 'production', 'maintenance_manager'],   // Pick Slip AT-074: Store (distribusi) & Production (pengambilan); MM melihat
   do: ['store', 'ppic_hangar', 'ppic_workshop', 'sales', 'maintenance_manager'],
   ledger: ['store', 'purchasing', 'maintenance_manager', 'engineering'],
@@ -34,6 +35,7 @@ export const ACT = {
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
   'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'], 'us.release.docs': ['engineering'], 'us.release.auth': ['maintenance_manager'],
   'admin.users': ['maintenance_manager'], 'qs.manage': ['quality', 'maintenance_manager'],
+  'pdr.manage': ['store', 'quality'], 'pdr.sign.logistic': ['store'], 'pdr.sign.qa': ['quality'], 'pdr.cancel': ['quality', 'maintenance_manager'],
 } satisfies Record<string, Role[]>
 export type Action = keyof typeof ACT
 
@@ -54,6 +56,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'us', label: 'US Component Monitoring' },
   { key: 'jo', label: 'Job Order (AT-009)' },
   { key: 'qs', label: 'Quality System (6 register)' },
+  { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 /** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */

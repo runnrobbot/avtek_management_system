@@ -43,7 +43,10 @@ const PENDING: [string, string][] = [
   ['Approval saldo awal / stock opname', 'Diposting Store dengan referensi wajib; tercatat di ledger & audit.'],
   ['Pengelola pengguna & role; satu user banyak role', 'Maintenance Manager; satu role per pengguna.'],
   ['Variasi format RQ.432–440', 'Template RQ.431 dipakai.'],
-  ['Form AT-059R1 (PDR)', 'Belum diimplementasikan; keterkaitan dengan Receiving Reject menunggu keputusan.'],
+  ['PDR AT-059R1: penomoran blok form vs Completion Guide', 'Form memakai (21)–(27); Completion Guide bergeser sampai (29). Aplikasi mengikuti nomor yang tercetak di form.'],
+  ['PDR: siapa "Additional Approval" (26)–(27)', 'Mengikuti Completion Guide no. 28–29 (customer); dicatat oleh Store/Quality.'],
+  ['PDR: nomor dokumen', 'Form tidak memiliki kolom nomor; sistem memberi nomor referensi NNN/MM/YY/PDR (tidak dicetak).'],
+  ['PDR: tindak lanjut stok', 'PDR hanya laporan; keputusan stok tetap di inspeksi RN (Rejected/Hold).'],
 ]
 
 export default function Notes() {

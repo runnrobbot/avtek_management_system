@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 
@@ -34,6 +34,7 @@ export const NAV: NavSection[] = [
     { to: '/jo', label: 'Job Order (AT-009)', icon: Wrench, read: 'jo' },
   ] },
   { title: 'Quality System', items: [
+    { to: '/pdr', label: 'Product Discrepancy (AT-059R1)', icon: FileWarning, read: 'pdr' },
     { to: '/quality/authorization', label: 'Authorized Personnel (CS & Insp)', icon: BadgeCheck, read: 'qs' },
     { to: '/quality/mechanic', label: 'Mechanic Qualification', icon: HardHat, read: 'qs' },
     { to: '/quality/training', label: 'Training Record', icon: GraduationCap, read: 'qs' },

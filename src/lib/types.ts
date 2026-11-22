@@ -3,7 +3,7 @@ export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engine
 export type CivMil = 'Civil' | 'Military'
 export type ShopLine = 'Workshop' | 'Hangar'
 export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
-export type DocType = 'part_number' | 'customer' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so'
+export type DocType = 'part_number' | 'customer' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string }
 
@@ -33,6 +33,21 @@ export interface QuotationForward { id: string; quotation_id: string; target_rol
 
 export type UsStatus = 'At Store' | 'At Workshop' | 'WIP' | 'Awaiting Parts' | 'Awaiting Stage' | 'At Vendor' | 'Completed' | 'Delivered'
 export type SvcResult = 'Not Assessed' | 'SVC' | 'U/S' | 'RAI'
+/** Product Discrepancy Report · AT-059R1. Nomor blok form pada komentar. */
+export interface Pdr {
+  id: string; no: string; pdr_date: string; status: 'Open' | 'Closed' | 'Cancelled'
+  rn_id: string | null; rn_item_id: string | null; po_id: string | null; jo_id: string | null; us_component_id: string | null; part_number_id: string | null
+  jo_no: string; wo_no: string; part_name: string; pn: string; sn: string                                   // (1)–(5)
+  part_req_no: string; supplier: string; buyer_code: string; po_no: string; total_received: number | null; total_rejected: number | null  // (6)–(11)
+  inspection_stamp: string; area: string; description: string                                               // (12)–(14)
+  rec_retest: boolean; rec_rts: boolean; rec_scrap: boolean; rec_cust_disp: boolean; rec_completed: boolean; routing_to: string   // (17)–(22)
+  test_result: string; disposition: string; corrective_action: string                                       // (21)–(23)
+  qs_name: string; qs_signature: string | null; qs_at: string | null                                          // (15)
+  logistic_name: string; logistic_signature: string | null; logistic_at: string | null                        // (16)
+  qa_name: string; qa_signature: string | null; qa_date: string | null                                        // (24)–(25)
+  add_name: string; add_signature: string | null; add_date: string | null                                     // (26)–(27)
+  cancel_reason: string; created_at: string; updated_at: string
+}
 export interface JobOrder {
   id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string

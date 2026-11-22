@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FileWarning } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo } from '@/lib/roles'
+import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import type { InspectionStatus, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -22,18 +22,21 @@ const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
 }
 
 export default function RnDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, pages } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
     const r = await must<ReceivingNotice>(sb().from('receiving_notices').select('*').eq('id', id).single())
     const items = await must<RnItem[]>(sb().from('rn_items').select('*').eq('rn_id', id).order('line_no'))
     const comps = r.source === 'US' ? await must<UsComponent[]>(sb().from('us_components').select('*').eq('rn_id', id)) : []
-    return { r, items, comps }
-  }, [id])
+    // PDR aktif per item (hanya bila divisi memiliki akses halaman PDR)
+    const pdrs = canRead(role, 'pdr', pages) && items.length ? await must<{ id: string; no: string; rn_item_id: string; status: string }[]>(sb().from('pdrs').select('id, no, rn_item_id, status').eq('rn_id', id).neq('status', 'Cancelled')) : []
+    return { r, items, comps, pdrs }
+  }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
-  const { r, items, comps } = data
+  const { r, items, comps, pdrs } = data
+  const pdrOf = (i: RnItem) => pdrs.find((p) => p.rn_item_id === i.id)
   const can = canDo(role, 'rn.inspect') && r.source !== 'US'
   const open = (item: RnItem, d: 'Accepted' | 'Hold' | 'Rejected') => { setIns({ item, d }); setF({ note: '', store: '', rack: '' }) }
   const go = () => ins && act.run(async () => {
@@ -54,6 +57,12 @@ export default function RnDetail() {
     { key: 'int', header: 'Internal (tidak dicetak)', cell: (i) => <span className="text-xs text-ink-600">{[i.batch_lot && `Lot ${i.batch_lot}`, i.condition, i.shelf_life && `SL ${i.shelf_life}`, i.expiry_date && `Exp ${fmtDate(i.expiry_date)}`].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'ins', header: 'Inspeksi', cell: (i) => <><StatusBadge value={i.inspection_status} />{i.inspection_note && <span className="block text-xs text-ink-500">{i.inspection_note}</span>}{i.inspected_at && <span className="block text-[11px] text-ink-400">{fmtDateTime(i.inspected_at)}</span>}</> },
     ...(can ? [{ key: 'act', header: 'Aksi', cell: actions }] : []),
+    ...(canRead(role, 'pdr', pages) ? [{ key: 'pdr', header: 'PDR (AT-059R1)', cell: (i: RnItem) => {
+      const p = pdrOf(i)
+      if (p) return <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/pdr/${p.id}`}>{p.no}</Link>
+      return (i.inspection_status === 'Rejected' || i.inspection_status === 'Hold') && canDo(role, 'pdr.manage')
+        ? <Button size="sm" v="secondary" icon={FileWarning} onClick={() => nav(`/pdr/new?rn_item=${i.id}`)}>Buat PDR</Button> : <span className="text-ink-400">-</span>
+    } }] : []),
   ]
   return (
     <>

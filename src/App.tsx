@@ -40,6 +40,7 @@ const Numbering = lazy(() => import('@/pages/admin/Numbering'))
 const Notes = lazy(() => import('@/pages/admin/Notes'))
 const Profile = lazy(() => import('@/pages/admin/Profile'))
 const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
+const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
 
 /** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
 function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
@@ -87,6 +88,7 @@ function Gate() {
           <Route path="/ledger" element={g('ledger', <Ledger />)} />
           <Route path="/us/*" element={g('us', <UsComponents />)} />
           <Route path="/jo/*" element={g('jo', <JobOrders />)} />
+          <Route path="/pdr/*" element={g('pdr', <PdrPages />)} />
           <Route path="/quality/:reg" element={g('qs', <QualityRegister />)} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/admin/users" element={g('admin', <Users />)} />

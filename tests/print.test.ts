@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { PDRDoc } from '@/print/PdrDoc'
+import type { Pdr } from '@/lib/types'
 import { bindDO, bindPO, bindRN, PO_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
 import { paginateGrow, pageZoom } from '@/forms/GridForm'
 
@@ -60,5 +64,27 @@ describe('cetak RQ, RN, DO', () => {
   it('DO menandai dokumen terkirim Yes/No', () => {
     const { bound } = bindDO({ no: '001/01/26/DO', toLines: ['NAM AIR'], yourRef: 'WO', ourRef: '', date: '2026-01-08', items: [{ desc: 'BRAKE', pn: 'P', sn: 'S', qty: 1, uom: 'EA', remarks: 'SVC' }], docs: { 'FAA 8130-3': true } })
     expect(bound.cells.D33.startsWith('☑ Yes')).toBe(true); expect(bound.cells.D31.startsWith('☐ Yes')).toBe(true)
+  })
+})
+
+describe('PDR AT-059R1', () => {
+  const d = {
+    id: 'x', no: '001/11/26/PDR', pdr_date: '2026-11-21', status: 'Closed', rn_id: null, rn_item_id: null, po_id: null, jo_id: null, us_component_id: null, part_number_id: null,
+    jo_no: '1001-05A26', wo_no: 'WO/IN513', part_name: 'BRAKE ASSY', pn: '2606672-4', sn: 'BC1047', part_req_no: '0006/01/26/MT/BRK', supplier: 'BENDIX', buyer_code: 'FRM',
+    po_no: 'PO.002.01.2026', total_received: 2, total_rejected: 1, inspection_stamp: 'INS-07', area: 'Receiving', description: 'Pin out of limit',
+    rec_retest: false, rec_rts: true, rec_scrap: false, rec_cust_disp: false, rec_completed: false, routing_to: 'Engineering',
+    test_result: 'Measured 0.52 mm', disposition: 'Return to vendor', corrective_action: 'Vendor notified',
+    qs_name: 'Andi', qs_signature: null, qs_at: null, logistic_name: 'Idris', logistic_signature: null, logistic_at: null,
+    qa_name: 'QSM', qa_signature: null, qa_date: '2026-11-21', add_name: '', add_signature: null, add_date: null, cancel_reason: '', created_at: '', updated_at: '',
+  } as Pdr
+  it('semua blok form tercetak dengan nilai, label, dan nomor form; nomor PDR sistem tidak dicetak', () => {
+    const h = renderToStaticMarkup(createElement(PDRDoc, { d }))
+    for (const s of ['PRODUCT DISCREPANCY REPORT', 'PART REQUISITION NUMBER(6)', 'SUPLIER NAME (7)', 'TOTAL REJECTED (11)', 'AREA (13)', 'DESCRIPTION OF DISCREPANCY', 'RETEST', '(17)', 'ROUTING TO', '(22)',
+      'LOGISTIC IN CHARGE', 'TEST AND INSPECTION RESULT', 'DISPOSITION', 'CORRECTIVE ACTION', 'QUALITY AND SAFETY', '(24)', 'STAMP, NAME & SIGNATURE', 'APPROVAL (26)', '(27)', 'Form No. AT – 059R1 (Juny 05, 2024)',
+      '1001-05A26', 'BRAKE ASSY', '2606672-4', 'BC1047', '0006/01/26/MT/BRK', 'PO.002.01.2026', 'Pin out of limit', 'Engineering', 'Measured 0.52 mm', 'Return to vendor', 'Vendor notified', 'QSM', '21 November 2026'])
+      expect(h).toContain(s.replace('&', '&amp;'))
+    expect(h).not.toContain('001/11/26/PDR')
+    expect((h.match(/√/g) ?? []).length).toBe(2)                     // RTS + Routing To (terisi)
+    expect((h.match(/<col /g) ?? []).length).toBe(21)               // grid 21 kolom sesuai tabel Word
   })
 })
