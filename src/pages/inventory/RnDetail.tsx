@@ -60,7 +60,8 @@ export default function RnDetail() {
     ...(canRead(role, 'pdr', pages) ? [{ key: 'pdr', header: 'PDR (AT-059R1)', cell: (i: RnItem) => {
       const p = pdrOf(i)
       if (p) return <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/pdr/${p.id}`}>{p.no}</Link>
-      return (i.inspection_status === 'Rejected' || i.inspection_status === 'Hold') && canDo(role, 'pdr.manage')
+      // PDR menempel pada RN: dibuat bila ada temuan saat receiving (beda qty, PN/SN tidak sesuai, cacat). Selama Open, item tidak dapat di-Accept.
+      return i.inspection_status !== 'Accepted' && i.inspection_status !== 'N/A' && canDo(role, 'pdr.manage')
         ? <Button size="sm" v="secondary" icon={FileWarning} onClick={() => nav(`/pdr/new?rn_item=${i.id}`)}>Buat PDR</Button> : <span className="text-ink-400">-</span>
     } }] : []),
   ]
@@ -73,7 +74,7 @@ export default function RnDetail() {
         <Card title="Header (AT-008R1)">
           <KVGrid>
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
-            <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Tanggal barang diterima" v={fmtDate(r.your_ref_date ?? r.rn_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Tanggal RN diterbitkan" v={fmtDate(r.rn_date)} />
+            <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Tanggal RN diterbitkan" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
             <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={r.received_by_name} />
             <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}`).join('; ') : 'NIL'} />

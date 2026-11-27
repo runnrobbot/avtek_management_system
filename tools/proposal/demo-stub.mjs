@@ -51,7 +51,7 @@ const mt_items = [
 ].map((x, i) => ({ id: uid('g', i + 1), line_no: i + 1, part_number_id: part_numbers[x.p].id, pn: part_numbers[x.p].pn, description: part_numbers[x.p].description, alt_pn: '', sn: '', uom: part_numbers[x.p].uom, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, remarks: '', ...x, p: undefined }))
 
 const purchase_orders = [['PO.015', 'Textron Aviation', 'Issued', 'USD', 1], ['PO.014', 'Aviall Services', 'Partially Received', 'USD', 4], ['PO.013', 'PT. Dirgantara Supplies', 'Received', 'IDR', 8], ['PO.012', 'Satair Pte Ltd', 'Received', 'USD', 13]]
-  .map(([n, v, status, currency, ago], i) => ({ id: uid('h', i + 1), no: `${n}.${d(ago).slice(5, 7)}.2026`, po_date: d(ago), reference: '', vendor_name: v, vendor_lines: [v], buyer: 'Purchasing', ship_via: 'DHL', method: 'Air', terms: 'NET 30', fob: 'Origin', currency, comments: '', internal_ref: material_tickets[0].no, other_amount: 0, vat_rate: 11, internal_note: '', status, cancel_reason: '', created_at: ts(ago) }))
+  .map(([n, v, status, currency, ago], i) => ({ id: uid('h', i + 1), no: `${n}.${d(ago).slice(5, 7)}.2026`, po_date: d(ago), reference: '', vendor_name: v, vendor_lines: [v], buyer: 'Purchasing', ship_via: 'DHL', method: 'Air', terms: 'NET 30', fob: 'Origin', currency, comments: '', internal_ref: material_tickets[0].no, other_amount: 0, vat_rate: 11, internal_note: '', status, cancel_reason: '', created_at: ts(ago), ship_attn: 'Logistic Bizhub', signer_name: 'Harjady Halim', signer_title: 'Director', imp_shipper: i === 0 ? 'DHL Express' : '', imp_awb: i === 0 ? '2190978300' : '', imp_ship_date: i === 0 ? d(0) : null, exim_note: i === 0 ? 'PIB 000123 · clearance Soekarno-Hatta' : '' }))
 const repair_orders = [['RO.006', 'Precision Rewind', 'Issued', 2], ['RO.005', 'Safran Electrical & Power', 'Partially Received', 10], ['RO.004', 'Honeywell Singapore', 'Received', 25]]
   .map(([n, v, status, ago], i) => ({ id: uid('i', i + 1), no: `${n}.${d(ago).slice(5, 7)}.2026`, ro_date: d(ago), reference: '', vendor_name: v, vendor_lines: [v], bill_lines: [], ship_lines: [], buyer: 'Purchasing', ship_via: 'DHL', method: 'Air', terms: 'NET 30', fob: '', scope: 'Overhaul', comments: [], discount: 0, vat_rate: 11, us_component_id: null, jo_id: null, status, created_at: ts(ago) }))
 const receiving_notices = [['001', 'PO', 'Textron Aviation', 'Pending Inspection', 0], ['002', 'US', 'PT. NAM AIR', 'Recorded', 1], ['003', 'RO', 'Safran Electrical & Power', 'Hold', 3], ['004', 'PO', 'Aviall Services', 'Completed', 5]]
@@ -76,7 +76,27 @@ const audit_log = [
   ['Create', 'do', delivery_orders[0].no, null, 'Shipped', 'Store', 'store', 3],
 ].map(([action, doc_type, doc_no, from_status, to_status, user_name, user_role, ago], i) => ({ id: 500 - i, at: ts(ago, 14 - i), user_id: profile.id, user_name, user_role, action, doc_type, doc_id: null, doc_no, from_status, to_status, related: null, details: {} }))
 
-const T = { profiles: [profile], customers, part_numbers, v_stock_summary, quotations, quotation_items, material_tickets, mt_items, purchase_orders, repair_orders, receiving_notices, us_components, job_orders, pick_lists, delivery_orders, stock_ledger, audit_log }
+// ---- Quality System, PDR, dan akses per divisi (ilustrasi) ----
+const qs_authorizations = [
+  ['AVT-021', 'Andi Saputra', 'Inspector', 'Certifying Staff & Inspector', 'AMEL-1234', 'B1', -20, 'AVT/CS/021', 400, 'Wheel & Brake, Electrical'],
+  ['AVT-034', 'Budi Hartono', 'Certifying Staff', 'Certifying Staff', 'AMEL-5678', 'A1', 12, 'AVT/CS/034', 300, 'Starter Generator'],
+  ['AVT-040', 'Citra Lestari', 'Inspector', 'Inspector', '', '', null, 'AVT/IN/040', 700, 'Receiving Inspection'],
+  ['AVT-052', 'Dedi Kurnia', 'Inspector', 'Inspector', '', '', null, 'AVT/IN/052', -25, 'Avionics'],
+].map(([emp_no, name, position, auth_type, license_no, license_category, lic, auth_no, au, auth_scope], i) => {
+  const license_expiry = lic === null ? null : d(-lic); const auth_expiry = d(-au)
+  const next_due = [license_expiry, auth_expiry].filter(Boolean).sort()[0]
+  return { id: uid('q', i + 1), emp_no, name, position, auth_type, license_no, license_category, license_expiry, auth_no, auth_scope, auth_issued: d(300), auth_expiry, roster: 'Shift pagi · Workshop', status: 'Active', remarks: '', next_due, updated_at: ts(i) }
+})
+const pdrs = [{ id: uid('r', 1), no: `001/${d(0).slice(5, 7)}/26/PDR`, pdr_date: d(0), status: 'Open', rn_id: receiving_notices[0].id, rn_item_id: uid('r9', 1), po_id: purchase_orders[0].id, jo_id: job_orders[0].id, us_component_id: us_components[0].id, part_number_id: part_numbers[0].id,
+  jo_no: job_orders[0].jo_no, wo_no: 'WO/IN510', part_name: 'BRAKE ASSY', pn: '2606672-4', sn: 'BC1047', part_req_no: material_tickets[0].no, supplier: 'PT. NAM AIR', buyer_code: 'FRM', po_no: '', total_received: 1, total_rejected: 1, inspection_stamp: 'INS-07', area: 'Wheel & Brake',
+  description: 'Wear pin out of limit, heat stack shows cracking on rotor disc.', rec_retest: false, rec_rts: false, rec_scrap: false, rec_cust_disp: true, rec_completed: false, routing_to: 'Engineering',
+  test_result: 'Wear pin 0.12 in (limit 0.25 in). Crack 18 mm on rotor #3.', disposition: 'Customer disposition: replace heat stack.', corrective_action: 'Quotation tambahan untuk heat stack dikirim ke customer.',
+  qs_name: 'Andi Saputra', qs_signature: null, qs_at: ts(0, 10), logistic_name: 'Idris', logistic_signature: null, logistic_at: ts(0, 11), qa_name: '', qa_signature: null, qa_date: null, add_name: '', add_signature: null, add_date: null, cancel_reason: '', created_at: ts(0), updated_at: ts(0) }]
+const PAGES = ['part_number', 'customer', 'quotation', 'mt', 'po', 'ro', 'rn', 'pl', 'do', 'stock', 'ledger', 'so', 'us', 'jo', 'qs', 'pdr']
+const DIVS = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'quality']
+const prodOn = new Set(['mt', 'pl', 'us', 'jo', 'part_number', 'customer', 'stock'])
+const role_access_matrix = DIVS.flatMap((r) => PAGES.map((pg) => ({ role: r, page: pg, enabled: r === 'production' ? prodOn.has(pg) : true, is_default: true })))
+const T = { qs_authorizations, pdrs, profiles: [profile], customers, part_numbers, v_stock_summary, quotations, quotation_items, material_tickets, mt_items, purchase_orders, repair_orders, receiving_notices, us_components, job_orders, pick_lists, delivery_orders, stock_ledger, audit_log }
 const strip = (v) => decodeURIComponent(v).replace(/^"|"$/g, '')
 function filter(rows, params) {
   for (const [k, raw] of params) {
@@ -104,6 +124,7 @@ http.createServer((req, res) => {
   const send = (code, body, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...cors, ...extra }); res.end(body === undefined ? '' : JSON.stringify(body)) }
   if (url.pathname.startsWith('/auth/v1/user')) return send(200, { id: profile.id, email: profile.email, aud: 'authenticated', role: 'authenticated' })
   if (url.pathname.startsWith('/auth/v1')) return send(200, {})
+  if (url.pathname === '/rest/v1/rpc/role_access_matrix') return send(200, role_access_matrix)
   if (url.pathname.startsWith('/rest/v1/rpc/')) return send(200, url.pathname.endsWith('stock_available') ? 0 : null)
   if (url.pathname.startsWith('/rest/v1/')) {
     const t = url.pathname.slice(9); const single = (req.headers.accept || '').includes('vnd.pgrst.object')

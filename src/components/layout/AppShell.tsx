@@ -5,20 +5,18 @@ import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound, X
 import { useAuth } from '@/auth/AuthProvider'
 import { canRead, ROLE_LABEL } from '@/lib/roles'
 import { cx } from '@/lib/format'
-import logo from '@/assets/avtek-logo.png'
+import { AvimsLogo } from './AvimsLogo'
 import { NAV, type NavItem } from './nav'
 
 const COLLAPSE_KEY = 'avtek.sidebar.collapsed'   // preferensi tampilan saja, bukan data aplikasi
 
 function Brand({ compact }: { compact?: boolean }) {
   return (
-    <Link to="/" className="flex items-center gap-3 overflow-hidden px-4 py-4">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white p-1 shadow-inner"><img src={logo} alt="AVTEK" className="size-full object-contain" /></span>
+    <Link to="/" aria-label="AVIMS - AVTEK Integrated Management System" className={cx('flex flex-col justify-center overflow-hidden py-4 text-white', compact ? 'items-center px-2' : 'px-4')}>
+      <AvimsLogo className={compact ? 'h-auto w-full' : 'h-9 w-auto self-start'} />
       <AnimatePresence initial={false}>
-        {!compact && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} className="min-w-0">
-          <span className="block font-display text-[15px] font-extrabold tracking-[0.28em] text-white">AVTEK</span>
-          <span className="block truncate text-[10.5px] font-medium uppercase tracking-wider text-ink-400">Internal Management</span>
-        </motion.span>}
+        {!compact && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
+          className="mt-1.5 block truncate text-[10px] font-medium uppercase tracking-[0.18em] text-ink-400">AVTEK Integrated Management</motion.span>}
       </AnimatePresence>
     </Link>
   )
@@ -115,9 +113,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-40 border-b border-ink-200/80 bg-white/90 backdrop-blur pt-[env(safe-area-inset-top)]">
           <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
             <button className="grid size-10 place-items-center rounded-lg hover:bg-ink-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu"><Menu size={20} /></button>
-            <img src={logo} alt="" className="size-8 lg:hidden" />
+            <AvimsLogo className="h-6 w-auto text-ink-900 lg:hidden" />
             <div className="hidden min-w-0 items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-400 sm:flex">
-              <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Internal Management System
+              <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Integrated Management System
             </div>
             <div className="ml-auto"><ProfileMenu /></div>
           </div>

@@ -64,7 +64,7 @@ export default function QuotationForm() {
   })
   return (
     <>
-      <PageHeader title={id ? `Ubah ${existing.data?.q.no}` : `Buat ${type === 'RQ' ? 'Request Quotation' : 'Sales Quotation'}`} crumbs={[{ label: 'Sales' }, { label: type, to: `/sales/${type.toLowerCase()}` }, { label: id ? 'Ubah' : 'Baru' }]}
+      <PageHeader title={id ? `Ubah ${existing.data?.q.no}` : `Buat ${type === 'RQ' ? 'Repair Quotation' : 'Sales Quotation'}`} crumbs={[{ label: 'Sales' }, { label: type, to: `/sales/${type.toLowerCase()}` }, { label: id ? 'Ubah' : 'Baru' }]}
         actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         {!canDo(role, 'quotation.manage') && <Alert kind="warn">Quotation hanya dapat dibuat oleh Sales.</Alert>}

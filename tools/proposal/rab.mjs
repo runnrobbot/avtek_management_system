@@ -15,12 +15,13 @@ const KURS_REF = { rate: 18252, src: 'JISDOR Bank Indonesia, 18 November 2026' }
 const KURS = 18500            // kurs anggaran (dibulatkan ke atas sebagai cadangan selisih kurs & kurs kartu bank)
 const BULAN = 12
 const JASA = [
-  ['Analisis kebutuhan & penyesuaian alur kerja', 'Pemetaan alur kerja tiap divisi dan penyesuaian dengan prosedur serta form AT yang berlaku.', 2_500_000],
-  ['Perancangan database, hak akses & keamanan data', 'Struktur data terpusat, pembagian hak akses per jabatan, pencatatan riwayat perubahan (audit trail).', 3_500_000],
-  ['Modul Sales & Master Data', 'Request Quotation, Sales Quotation, approval customer, Master Part Number, dan Master Customer.', 3_500_000],
-  ['Modul Inventory & Pengadaan', 'Material Ticket, Purchase Order, Repair Order, Receiving Notice, Pick List & Return, Delivery Order, Stock Ledger.', 6_500_000],
-  ['Modul US Component & Job Order', 'Monitoring komponen customer dari penerimaan, pengerjaan, hingga pengiriman kembali.', 3_000_000],
-  ['Cetak dokumen sesuai format form AT', 'Dokumen dicetak / disimpan PDF langsung dari sistem dengan format yang sama seperti form resmi.', 2_500_000],
+  ['Analisis kebutuhan & penyesuaian alur kerja', 'Pemetaan alur kerja tiap divisi dan penyesuaian dengan prosedur, form AT, dan Completion Guide yang berlaku.', 2_000_000],
+  ['Perancangan database, hak akses & keamanan data', 'Struktur data terpusat, hak akses per divisi (termasuk pengaturan halaman on/off oleh Maintenance Manager), dan audit trail.', 3_000_000],
+  ['Modul Sales & Master Data', 'Request Quotation, Sales Quotation, approval customer, Master Part Number, dan Master Customer.', 3_000_000],
+  ['Modul Inventory & Pengadaan', 'Material Ticket, Purchase Order, Repair Order, Receiving Notice, Pick List & Return, Delivery Order, Stock Ledger, data Export/Import, dan rekap PO/RO.', 5_500_000],
+  ['Modul US Component & Job Order', 'Monitoring komponen customer dari penerimaan, pengerjaan, hingga pengiriman kembali.', 2_500_000],
+  ['Modul Quality System & PDR', 'Product Discrepancy Report (AT-059R1) serta enam register Quality: authorized personnel, mechanic qualification, training, experience, audit, dan AVL/ASL, lengkap dengan monitoring masa berlaku.', 3_000_000],
+  ['Cetak dokumen sesuai format form AT', 'Sepuluh form (RQ, SQ, MT, PO, RO, RN, Pick List, DO, JO, PDR) dicetak / disimpan PDF dengan format form resmi dan isian dari data sebenarnya.', 2_500_000],
   ['Pengujian, instalasi & pelatihan pengguna', 'Uji alur kerja menyeluruh, pemasangan di server, serta pelatihan bagi pengguna tiap divisi.', 2_000_000],
   ['Pendampingan awal penggunaan', 'Pendampingan dan perbaikan penyesuaian pada masa awal sistem digunakan.', 1_500_000],
 ]
@@ -138,7 +139,7 @@ const html = `<!doctype html>
   ${hdr('PENGANTAR & RINGKASAN')}
   <div class="sec">01 · Pengantar</div>
   <h2>Ringkasan Pengajuan</h2>
-  <p class="lead">Dokumen ini menyampaikan rencana anggaran untuk penerapan Sistem Manajemen Internal AVTEK, yaitu aplikasi yang menyatukan proses quotation, permintaan material, pengadaan, penerimaan barang, stok, US Component, hingga pengiriman dalam satu sistem yang dapat diakses melalui browser.</p>
+  <p class="lead">Dokumen ini menyampaikan rencana anggaran untuk penerapan Sistem Manajemen Internal AVTEK, yaitu aplikasi yang menyatukan proses quotation, permintaan material, pengadaan, penerimaan barang, stok, US Component, Quality System, hingga pengiriman dalam satu sistem yang dapat diakses melalui browser.</p>
   <p>Sesuai arahan Bapak Donny, anggaran disusun dalam dua bagian:</p>
   <ul>
     <li><b>Biaya jasa</b> pembuatan dan penerapan sistem, dibayarkan satu kali.</li>
@@ -151,7 +152,8 @@ const html = `<!doctype html>
   </div>
   <h3>Manfaat bagi perusahaan</h3>
   <ul>
-    <li>Seluruh dokumen (RQ, SQ, MT, PO, RO, RN, Pick List, DO, JO) tercatat di satu tempat dan dapat ditelusuri kembali kapan saja.</li>
+    <li>Seluruh dokumen (RQ, SQ, MT, PO, RO, RN, Pick List, DO, JO, PDR) tercatat di satu tempat dan dapat ditelusuri kembali kapan saja.</li>
+    <li>Kualifikasi personel, training, temuan audit, dan daftar vendor (AVL/ASL) dipantau masa berlakunya melalui Quality System.</li>
     <li>Dokumen dicetak dengan format yang sama seperti form AT yang berlaku, sehingga tidak ada perubahan kebiasaan kerja di lapangan.</li>
     <li>Stok material dan posisi komponen customer dapat dipantau secara langsung oleh manajemen.</li>
     <li>Setiap pengguna hanya dapat mengakses menu sesuai jabatannya, dan setiap perubahan data tercatat siapa dan kapan melakukannya.</li>

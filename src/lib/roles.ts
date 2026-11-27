@@ -1,4 +1,4 @@
-import type { DocType, Role } from './types'
+import type { DocType, MtSource, Role } from './types'
 
 export const ROLES: Role[] = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'quality', 'maintenance_manager']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -11,15 +11,21 @@ export const ROLE_LABEL: Record<Role, string> = {
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
 export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
-  part_number: ALL, customer: ALL, mt: ALL, jo: ALL, us: ALL, stock: ALL,
-  quotation: ['sales', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'store', 'engineering'],
-  po: ['purchasing', 'store', 'maintenance_manager'],
-  ro: ['purchasing', 'store', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'engineering'],
-  rn: ['store', 'purchasing', 'maintenance_manager', 'ppic_workshop', 'ppic_hangar', 'engineering', 'quality'],
-  pdr: ['store', 'quality', 'engineering', 'purchasing', 'maintenance_manager'],
-  pl: ['store', 'production', 'maintenance_manager'],   // Pick Slip AT-074: Store (distribusi) & Production (pengambilan); MM melihat
-  do: ['store', 'ppic_hangar', 'ppic_workshop', 'sales', 'maintenance_manager'],
-  ledger: ['store', 'purchasing', 'maintenance_manager', 'engineering'],
+  // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
+  // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
+  part_number: ALL, customer: ALL,
+  quotation: ['sales', 'maintenance_manager'],
+  mt: ['store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'maintenance_manager'],
+  jo: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
+  us: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
+  stock: ['store', 'purchasing', 'maintenance_manager'],
+  po: ['purchasing', 'maintenance_manager'],
+  ro: ['purchasing', 'maintenance_manager'],
+  rn: ['store', 'quality', 'maintenance_manager'],
+  pdr: ['store', 'quality', 'maintenance_manager'],
+  pl: ['store', 'production', 'maintenance_manager'],
+  do: ['store', 'maintenance_manager'],
+  ledger: ['store', 'purchasing', 'maintenance_manager'],
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
@@ -29,11 +35,11 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
 export const ACT = {
   'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'],
   'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
-  'mt.create': ['sales', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
+  'mt.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
   'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
-  'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'], 'us.release.docs': ['engineering'], 'us.release.auth': ['maintenance_manager'],
+  'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'],
   'admin.users': ['maintenance_manager'], 'qs.manage': ['quality', 'maintenance_manager'],
   'pdr.manage': ['store', 'quality'], 'pdr.sign.logistic': ['store'], 'pdr.sign.qa': ['quality'], 'pdr.cancel': ['quality', 'maintenance_manager'],
 } satisfies Record<string, Role[]>
@@ -43,10 +49,10 @@ export type Action = keyof typeof ACT
 export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: string }[] = [
   { key: 'part_number', label: 'Master Part Number & Pengajuan PN', note: 'Menu saja — data PN tetap dapat dipilih di form lain.' },
   { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
-  { key: 'quotation', label: 'Request & Sales Quotation (RQ/SQ)' },
-  { key: 'mt', label: 'Material Ticket (AT-011)' },
+  { key: 'quotation', label: 'Repair & Sales Quotation (RQ/SQ)' },
+  { key: 'mt', label: 'Material Ticket (AT-011R1)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },
-  { key: 'ro', label: 'Repair Order (AT-TBA)' },
+  { key: 'ro', label: 'Repair Order (AT-107)' },
   { key: 'rn', label: 'Receiving Notice (AT-008R1)' },
   { key: 'pl', label: 'Pick List & Return (AT-074)' },
   { key: 'do', label: 'Delivery Order (AT-031)' },
@@ -70,6 +76,6 @@ export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pag
 export const canDo = (role: Role | null | undefined, a: Action) => !!role && (ACT[a] as Role[]).includes(role)
 
 // Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).
-export const MT_SOURCE_BY_ROLE: Partial<Record<Role, ('SQ' | 'RQ' | 'PPIC_HANGAR' | 'PRODUCTION' | 'FLOATING')[]>> = {
-  sales: ['SQ', 'RQ'], ppic_hangar: ['PPIC_HANGAR'], production: ['PRODUCTION'], store: ['FLOATING'],
+export const MT_SOURCE_BY_ROLE: Partial<Record<Role, MtSource[]>> = {
+  ppic_workshop: ['PPIC_WORKSHOP', 'RQ', 'SQ'], ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION'], store: ['FLOATING'],
 }

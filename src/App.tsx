@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { ShieldAlert } from 'lucide-react'
@@ -8,7 +8,7 @@ import { ToastProvider } from '@/components/ui/overlay'
 import { EmptyState, Spinner } from '@/components/ui/primitives'
 import { AppShell, PageBody } from '@/components/layout/AppShell'
 import { canRead, type READ } from '@/lib/roles'
-import { ConfigMissing, LoginScreen, PendingActivation, PlaneLoader } from '@/pages/auth/AuthScreens'
+import { AppLoader, ConfigMissing, LoginScreen, PendingActivation } from '@/pages/auth/AuthScreens'
 
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const PartNumbers = lazy(() => import('@/pages/master/PartNumbers'))
@@ -24,6 +24,7 @@ const PoList = lazy(() => import('@/pages/inventory/PoList'))
 const PoForm = lazy(() => import('@/pages/inventory/PoForm'))
 const PoDetail = lazy(() => import('@/pages/inventory/PoDetail'))
 const RoPages = lazy(() => import('@/pages/inventory/RepairOrders'))
+const EximDashboard = lazy(() => import('@/pages/inventory/EximDashboard'))
 const RnList = lazy(() => import('@/pages/inventory/RnList'))
 const RnForm = lazy(() => import('@/pages/inventory/RnForm'))
 const RnDetail = lazy(() => import('@/pages/inventory/RnDetail'))
@@ -34,6 +35,7 @@ const Ledger = lazy(() => import('@/pages/inventory/Ledger'))
 const StockOpening = lazy(() => import('@/pages/inventory/StockOpening'))
 const UsComponents = lazy(() => import('@/pages/us/UsComponents'))
 const JobOrders = lazy(() => import('@/pages/us/JobOrders'))
+const ProductionMonitor = lazy(() => import('@/pages/us/ProductionMonitor'))
 const Audit = lazy(() => import('@/pages/admin/Audit'))
 const Users = lazy(() => import('@/pages/admin/Users'))
 const Numbering = lazy(() => import('@/pages/admin/Numbering'))
@@ -50,12 +52,9 @@ function Guard({ read, children }: { read: keyof typeof READ; children: ReactNod
 }
 
 function Gate() {
-  const { ready, session, role, launching } = useAuth()
-  // Layar loading pesawat 3D tampil minimal sebentar agar tidak sekadar berkedip saat sesi cepat terbaca.
-  const [minShown, setMinShown] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setMinShown(true), 1200); return () => clearTimeout(t) }, [])
-  if (!ready || !minShown) return <PlaneLoader label="Memeriksa sesi…" />
-  if (!session || launching) return <LoginScreen />
+  const { ready, session, role } = useAuth()
+  if (!ready) return <AppLoader label="Memeriksa sesi…" />
+  if (!session) return <LoginScreen />
   if (!role) return <PendingActivation />
   const g = (read: keyof typeof READ, el: ReactNode) => <Guard read={read}>{el}</Guard>
   return (
@@ -77,6 +76,7 @@ function Gate() {
           <Route path="/purchasing/po/new" element={g('po', <PoForm />)} />
           <Route path="/purchasing/po/:id" element={g('po', <PoDetail />)} />
           <Route path="/purchasing/ro/*" element={g('ro', <RoPages />)} />
+          <Route path="/purchasing/exim" element={g('po', <EximDashboard />)} />
           <Route path="/receiving" element={g('rn', <RnList />)} />
           <Route path="/receiving/new" element={g('rn', <RnForm />)} />
           <Route path="/receiving/:id" element={g('rn', <RnDetail />)} />
@@ -88,6 +88,7 @@ function Gate() {
           <Route path="/ledger" element={g('ledger', <Ledger />)} />
           <Route path="/us/*" element={g('us', <UsComponents />)} />
           <Route path="/jo/*" element={g('jo', <JobOrders />)} />
+          <Route path="/production" element={g('jo', <ProductionMonitor />)} />
           <Route path="/pdr/*" element={g('pdr', <PdrPages />)} />
           <Route path="/quality/:reg" element={g('qs', <QualityRegister />)} />
           <Route path="/audit" element={<Audit />} />

@@ -9,9 +9,6 @@ interface AuthCtx {
   session: Session | null; profile: Profile | null; role: Role | null; ready: boolean; profileError: string | null
   /** Akses halaman efektif divisi pengguna (diatur Maintenance Manager). */
   pages: PageAccess
-  /** true sejak login berhasil sampai animasi takeoff di halaman login selesai (lihat finishLaunch). */
-  launching: boolean
-  finishLaunch: () => void
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string, fullName: string) => Promise<'confirm' | 'done'>
   resetPassword: (email: string) => Promise<void>
@@ -26,7 +23,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [ready, setReady] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
-  const [launching, setLaunching] = useState(false)
   const [pages, setPages] = useState<PageAccess>(null)
 
   const loadProfile = useCallback(async (s: Session | null) => {
@@ -46,13 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile])
 
   const value = useMemo<AuthCtx>(() => ({
-    session, profile, ready, profileError, launching, pages,
-    finishLaunch: () => setLaunching(false),
+    session, profile, ready, profileError, pages,
     role: profile?.active ? profile.role : null,
     signIn: async (email, password) => {
-      setLaunching(true)   // tahan perpindahan ke aplikasi sampai animasi takeoff selesai
       const { error } = await sb().auth.signInWithPassword({ email: email.trim(), password })
-      if (error) setLaunching(false)
       if (error) throw new Error(/invalid login/i.test(error.message) ? 'Email atau password salah.' : /not confirmed/i.test(error.message) ? 'Email belum dikonfirmasi. Periksa kotak masuk Anda.' : error.message)
     },
     signUp: async (email, password, fullName) => {
@@ -66,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => { await sb().auth.signOut() },
     refreshProfile: () => loadProfile(session),
-  }), [session, profile, ready, profileError, launching, pages, loadProfile])
+  }), [session, profile, ready, profileError, pages, loadProfile])
 
   return <C.Provider value={value}>{children}</C.Provider>
 }

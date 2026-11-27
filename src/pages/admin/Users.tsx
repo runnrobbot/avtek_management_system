@@ -33,7 +33,7 @@ export default function Users() {
     <>
       <PageHeader title="Pengguna & Role" crumbs={[{ label: 'Administrasi' }, { label: 'Pengguna' }]} subtitle="Pengguna mendaftar sendiri melalui Supabase Auth, lalu Maintenance Manager mengaktifkan dan memberi satu role sesuai tugas. Perubahan dicatat di audit trail." />
       <PageBody>
-        <Alert kind="info" title="Pengelola akses">Kewenangan mengelola pengguna diberikan kepada Maintenance Manager — pending confirmation. Satu pengguna memiliki satu role.</Alert>
+        <Alert kind="info" title="Pengelola akses">Maintenance Manager mengaktifkan pengguna, memberi role (divisi), dan mengatur halaman yang dapat dibuka tiap divisi. Satu pengguna memiliki satu role.</Alert>
         <Card pad={false}>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Nama, email, jabatan" /><FilterSelect label="Status" value={active} onChange={setActive} options={[{ value: 'false', label: 'Menunggu aktivasi' }, { value: 'true', label: 'Aktif' }]} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={open} empty={<EmptyState icon={UserCog} title="Belum ada pengguna" />} />

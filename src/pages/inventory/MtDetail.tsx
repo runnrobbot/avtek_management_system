@@ -95,7 +95,7 @@ export default function MtDetail() {
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
         {m.stage === 'Approved' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
-        <Card title="Header (AT-011)">
+        <Card title="Header (AT-011R1)">
           <KVGrid>
             <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No" v={m.no} mono /><KV k="3. Priority" v={<Badge>{m.priority}</Badge>} /><KV k="4. JO" v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
             <KV k="5. P/N" v={m.header_pn} mono /><KV k="6. S/N" v={m.header_sn} mono /><KV k="7. ECD" v={fmtDate(m.ecd)} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />

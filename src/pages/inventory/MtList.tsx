@@ -10,7 +10,7 @@ import { Badge, Button, Card, EmptyState, Tabs } from '@/components/ui/primitive
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { DocNo } from '@/components/shared'
 
-export const MT_SOURCE_LABEL = { SQ: 'Sales (SQ)', RQ: 'Sales (RQ)', PPIC_HANGAR: 'PPIC Hangar', PRODUCTION: 'Production', FLOATING: 'Store (floating stock)' } as const
+export const MT_SOURCE_LABEL = { SQ: 'Proyek dari SQ', RQ: 'Proyek dari RQ', PPIC_HANGAR: 'PPIC Hangar', PPIC_WORKSHOP: 'PPIC Bizhub', PRODUCTION: 'Production', FLOATING: 'Store (floating stock)' } as const
 const STAGES: (MtStage | '')[] = ['', 'Submitted', 'Pending Approval', 'Approved', 'Closed', 'Rejected', 'Cancelled']
 
 export default function MtList() {
@@ -28,7 +28,7 @@ export default function MtList() {
   ]
   return (
     <>
-      <PageHeader title="Material Ticket (AT-011)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
+      <PageHeader title="Material Ticket (AT-011R1)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
         subtitle="Mengontrol permintaan, pengeluaran, dan saldo kebutuhan material: Qty Request, Qty Issued, Qty Balance. Alur: permintaan → stock check Store → approval Maintenance Manager → Pick List / Purchasing."
         actions={canDo(role, 'mt.create') && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />
       <PageBody>

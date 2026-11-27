@@ -32,7 +32,7 @@ function DoList() {
   ]
   return (
     <>
-      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="Pengiriman material atau US Component. Komponen hanya dapat dikirim setelah SVC, verifikasi dokumen release, dan otorisasi release."
+      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="Pengiriman material atau US Component (setelah SVC). DO tidak mengubah stok; material keluar melalui Pick List."
         actions={canDo(role, 'do.create') && <Button icon={Plus} onClick={() => nav('/delivery/new')}>Buat DO</Button>} />
       <PageBody>
         <Card pad={false}>
@@ -63,7 +63,7 @@ function DoForm() {
   useEffect(() => { const id = sp.get('us'); if (id) void must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single()).then(pick, (e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const searchComp = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('us_components').select('*').eq('status', 'Completed').eq('svc', 'SVC').not('release_auth_at', 'is', null).order('updated_at', { ascending: false }).limit(25)
+    let r = sb().from('us_components').select('*').eq('status', 'Completed').eq('svc', 'SVC').order('updated_at', { ascending: false }).limit(25)
     const s = searchTerm(q); if (s) r = r.or(`pn.ilike.*${s}*,sn.ilike.*${s}*,customer_name.ilike.*${s}*`)
     const rows = await must<UsComponent[]>(r); rows.forEach((c) => cache.set(c.id, c))
     return rows.map((c) => ({ value: c.id, label: `${c.description} · SN ${c.sn || '-'}`, sub: `${c.pn} · ${c.customer_name}` }))
@@ -89,7 +89,7 @@ function DoForm() {
           <Tabs value={kind} onChange={(k) => { setKind(k); setComp(null) }} tabs={[{ value: 'Material', label: 'Material' }, { value: 'US Component', label: 'US Component' }]} />
           {kind === 'Material' && <div className="mt-3"><Alert kind="info">DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List; keterkaitan DO dengan stok menunggu konfirmasi.</Alert></div>}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {kind === 'US Component' && <Field label="Komponen siap kirim" required className="sm:col-span-2" hint="Hanya komponen SVC dengan dokumen release terverifikasi & release diotorisasi.">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pick(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen…" emptyHint="Tidak ada komponen yang memenuhi syarat release." />}</Field>}
+            {kind === 'US Component' && <Field label="Komponen siap kirim" required className="sm:col-span-2" hint="Hanya komponen yang sudah selesai dan SVC.">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pick(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen…" emptyHint="Tidak ada komponen SVC yang siap dikirim." />}</Field>}
             <Field label="2. Deliver To" required hint="Baris 1–2 dicetak.">{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
             <div className="grid gap-4">
               <div className="grid grid-cols-2 gap-3">

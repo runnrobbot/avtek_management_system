@@ -29,15 +29,15 @@ export function mtItemState(i: MtItem): MtItemState {
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /* Rumus total mengikuti sel workbook sampel (bukan ketentuan resmi; lihat Pending Confirmation):
    AT-069: Total = Sub Total + Vat; "Other" ditampilkan tetapi tidak masuk Total.
-   AT-TBA: Grand Total = Sub Total + PPN; "Discount" ditampilkan tetapi tidak mengubah total.
+   AT-069: Total = (Sub Total − Other) + Vat. AT-107: Grand Total = (Sub Total − Discount) + PPN. Other/Discount = potongan (dikonfirmasi MM).
    RQ: Grand Total = Sub Total + Vat. */
 export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: number, other: number) => {
-  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const vat = round2((sub * vatRate) / 100)
-  return { sub, other: round2(other), vat, total: round2(sub + vat) }
+  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (other || 0)); const vat = round2((net * vatRate) / 100)
+  return { sub, other: round2(other), vat, total: round2(net + vat) }
 }
 export const roTotals = (items: { qty: number; unit_price: number }[], vatRate: number, discount: number) => {
-  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const ppn = round2((sub * vatRate) / 100)
-  return { sub, discount: round2(discount), ppn, grand: round2(sub + ppn) }
+  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (discount || 0)); const ppn = round2((net * vatRate) / 100)
+  return { sub, discount: round2(discount), ppn, grand: round2(net + ppn) }
 }
 export const quoteTotals = (items: { qty: number; unit_price: number }[], taxRate: number) => {
   const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const tax = round2((sub * taxRate) / 100)

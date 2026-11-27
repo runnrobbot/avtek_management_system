@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 
@@ -12,17 +12,19 @@ export const NAV: NavSection[] = [
   { title: 'Master Data', items: [
     { to: '/master/part-numbers', label: 'Master Part Number', icon: Layers, read: 'part_number' },
     { to: '/master/customers', label: 'Master Customer', icon: Users, read: 'customer' },
-  ] },
-  { title: 'Sales', items: [
-    { to: '/sales/rq', label: 'Request Quotation (RQ)', icon: FileText, read: 'quotation' },
-    { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
     { to: '/sales/pn-requests', label: 'Pengajuan PN Baru', icon: FilePlus2, read: 'part_number' },
   ] },
+  { title: 'Sales', items: [
+    { to: '/sales/rq', label: 'Repair Quotation (RQ)', icon: FileText, read: 'quotation' },
+    { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
+  ] },
   { title: 'Inventory & Material', items: [
-    { to: '/mt', label: 'Material Ticket (AT-011)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
+    { to: '/mt', label: 'Material Ticket (AT-011R1)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
-    { to: '/purchasing/ro', label: 'Repair Order (AT-TBA)', icon: Wrench, read: 'ro' },
+    { to: '/purchasing/ro', label: 'Repair Order (AT-107)', icon: Wrench, read: 'ro' },
+    { to: '/purchasing/exim', label: 'Dashboard Exim', icon: Plane, read: 'po' },
     { to: '/receiving', label: 'Receiving Notice (AT-008R1)', icon: PackageCheck, read: 'rn' },
+    { to: '/pdr', label: 'PDR (AT-059R1)', icon: FileWarning, read: 'pdr' },
     { to: '/picklists', label: 'Pick List & Return (AT-074)', icon: ClipboardList, read: 'pl' },
     { to: '/delivery', label: 'Delivery Order (AT-031)', icon: Truck, read: 'do' },
     { to: '/stock', label: 'Inventory Stock', icon: Boxes, read: 'stock', short: 'Stok' },
@@ -32,9 +34,9 @@ export const NAV: NavSection[] = [
   { title: 'US Component', items: [
     { to: '/us', label: 'US Component Monitoring', icon: Plane, read: 'us', short: 'US' },
     { to: '/jo', label: 'Job Order (AT-009)', icon: Wrench, read: 'jo' },
+    { to: '/production', label: 'Monitoring Produksi', icon: Factory, read: 'jo' },
   ] },
   { title: 'Quality System', items: [
-    { to: '/pdr', label: 'Product Discrepancy (AT-059R1)', icon: FileWarning, read: 'pdr' },
     { to: '/quality/authorization', label: 'Authorized Personnel (CS & Insp)', icon: BadgeCheck, read: 'qs' },
     { to: '/quality/mechanic', label: 'Mechanic Qualification', icon: HardHat, read: 'qs' },
     { to: '/quality/training', label: 'Training Record', icon: GraduationCap, read: 'qs' },

@@ -3,14 +3,14 @@
 alter table public.delivery_orders
   add column if not exists your_ref_date date,
   add column if not exists our_ref_date date;
--- PO AT-069 & RO: (3) Attn pada Ship To dan (25) penanda tangan berwenang diisi per dokumen.
+-- PO AT-069 & RO: (3) Attn pada Ship To diisi per dokumen. (25) Penanda tangan = Director sesuai template form (dikonfirmasi).
 alter table public.purchase_orders
   add column if not exists ship_attn text not null default '',
-  add column if not exists signer_name text not null default '',
-  add column if not exists signer_title text not null default '';
+  add column if not exists signer_name text not null default 'Harjady Halim',
+  add column if not exists signer_title text not null default 'Director';
 alter table public.repair_orders
-  add column if not exists signer_name text not null default '',
-  add column if not exists signer_title text not null default '';
+  add column if not exists signer_name text not null default 'Harjady Halim',
+  add column if not exists signer_title text not null default 'Director';
 
 -- Dokumen yang sudah ada tetap tercetak seperti sebelumnya (penanda tangan pada template form). Dokumen baru diisi per dokumen.
 update public.purchase_orders set signer_name = 'Harjady Halim', signer_title = 'Director' where signer_name = '';
@@ -38,10 +38,10 @@ declare me public.profiles := public._require('purchasing'); v_no text;
 begin
   if p_doc = 'po' then
     update public.purchase_orders set ship_attn = btrim(coalesce(p ->> 'ship_attn', '')),
-      signer_name = btrim(coalesce(p ->> 'signer_name', '')), signer_title = btrim(coalesce(p ->> 'signer_title', ''))
+      signer_name = coalesce(nullif(btrim(p ->> 'signer_name'), ''), signer_name), signer_title = coalesce(nullif(btrim(p ->> 'signer_title'), ''), signer_title)
     where id = p_id returning no into v_no;
   elsif p_doc = 'ro' then
-    update public.repair_orders set signer_name = btrim(coalesce(p ->> 'signer_name', '')), signer_title = btrim(coalesce(p ->> 'signer_title', ''))
+    update public.repair_orders set signer_name = coalesce(nullif(btrim(p ->> 'signer_name'), ''), signer_name), signer_title = coalesce(nullif(btrim(p ->> 'signer_title'), ''), signer_title)
     where id = p_id returning no into v_no;
   else perform public._fail('Jenis dokumen harus PO atau RO.');
   end if;

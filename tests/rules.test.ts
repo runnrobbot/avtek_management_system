@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm } from '@/lib/rules'
-import { canDo, canRead, READ, ROLES } from '@/lib/roles'
+import { canDo, canRead, READ } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
 const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', ...p })
@@ -32,10 +32,10 @@ describe('outstanding PO & return', () => {
 
 describe('total dokumen mengikuti rumus sel workbook', () => {
   it('AT-069: Total = Sub Total + Vat; Other tidak dijumlahkan', () => {
-    expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 31.9, total: 321.9 })
+    expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 26.4, total: 266.4 })   // (290 − 50) + 11%
   })
   it('AT-TBA: Grand Total = Sub Total + PPN; Discount tidak dikurangkan', () => {
-    expect(roTotals([{ qty: 1, unit_price: 1000 }], 11, 100)).toEqual({ sub: 1000, discount: 100, ppn: 110, grand: 1110 })
+    expect(roTotals([{ qty: 1, unit_price: 1000 }], 11, 100)).toEqual({ sub: 1000, discount: 100, ppn: 99, grand: 999 })        // (1000 − 100) + 11%
   })
   it('RQ: Grand Total = Sub Total + Vat, pembulatan 2 desimal', () => {
     expect(quoteTotals([{ qty: 3, unit_price: 33.335 }], 11)).toEqual({ sub: 100.01, tax: 11, grand: 111.01 })
@@ -55,9 +55,11 @@ describe('matriks role (cermin RLS)', () => {
     expect(canDo('engineering', 'pn.manage')).toBe(true); expect(canDo('sales', 'pn.manage')).toBe(false)
     expect(canDo('maintenance_manager', 'customer.manage')).toBe(true); expect(canDo('store', 'mt.approve')).toBe(false)
   })
-  it('Production tidak dapat membaca PO; semua role membaca stok', () => {
+  it('akses bawaan per divisi sesuai pembagian tugas MM', () => {
     expect(canRead('production', 'po')).toBe(false)
-    expect(READ.stock.length).toBe(ROLES.length)
+    expect(READ.stock).toEqual(['store', 'purchasing', 'maintenance_manager'])
+    expect(canRead('production', 'mt')).toBe(true); expect(canRead('production', 'pl')).toBe(true); expect(canRead('production', 'us')).toBe(false)
+    expect(canRead('store', 'po')).toBe(false); expect(canRead('store', 'quotation')).toBe(false)   // Store tidak melihat harga Sales & Purchasing
     expect(canRead(null, 'mt')).toBe(false)
     // peta akses dari server (saklar MM) mengalahkan matriks bawaan; admin & halaman umum tidak terpengaruh
     expect(canRead('production', 'po', { po: true })).toBe(true)

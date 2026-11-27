@@ -24,19 +24,19 @@ export default function RnForm() {
   const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
   const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
-  const [h, setH] = useState({ your_ref: '', your_ref_date: today(), our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
+  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
 
   const loadPo = useCallback(async (id: string) => {
-    const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('*').eq('id', id).single())
+    const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('id, no, po_date, vendor_name, status').eq('id', id).single())   // tanpa harga (Store)
     const out = await must<Outstanding[]>(sb().from('v_po_outstanding').select('po_item_id, pn, description, qty, qty_outstanding').eq('po_id', id))
     setPo(o); setH((x) => ({ ...x, our_ref: o.no, our_ref_date: o.po_date }))
     setLines(out.filter((i) => i.qty_outstanding > 0).map((i) => ({ ...blankUs(), ref: i.po_item_id, pn: i.pn, description: i.description, max: i.qty_outstanding, qty: i.qty_outstanding })))
   }, [])
   const loadRo = useCallback(async (id: string) => {
-    const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
-    const items = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', id).order('line_no'))
+    const r = await must<RepairOrder>(sb().from('repair_orders').select('id, no, ro_date, vendor_name, status').eq('id', id).single())
+    const items = await must<RoItem[]>(sb().from('ro_items').select('id, line_no, pn, description, sn, qty, qty_received').eq('ro_id', id).order('line_no'))
     setRo(r); setH((x) => ({ ...x, our_ref: r.no, our_ref_date: r.ro_date }))
     setLines(items.filter((i) => i.qty_received < i.qty).map((i) => ({ ...blankUs(), ref: i.id, pn: i.pn, description: i.description, sn: i.sn, max: i.qty - i.qty_received, qty: i.qty - i.qty_received })))
   }, [])
@@ -63,7 +63,6 @@ export default function RnForm() {
     if (src === 'PO' && !po) return setErr('Pilih PO yang diterima.')
     if (src === 'RO' && !ro) return setErr('Pilih RO yang diterima kembali.')
     if (src === 'US' && !cust) return setErr('Pilih customer pemilik komponen.')
-    if (!h.your_ref_date) return setErr('(5) Tanggal barang diterima wajib diisi.')
     const used = lines.filter((l) => l.qty > 0)
     if (!used.length) return setErr('Isi qty diterima minimal satu item.')
     const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id) : -1
@@ -99,7 +98,7 @@ export default function RnForm() {
               <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>
               <Field label="Kode project">{(id) => <input id={id} className="input" value={h.project_code} onChange={(e) => setH({ ...h, project_code: e.target.value })} />}</Field></>}
             <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
-            <Field label="(5) Tanggal barang diterima" required hint="Tanggal barang diterima PT. Avtek Transutama.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
+            <Field label="(5) Date — dokumen Your Ref" hint="Tanggal dokumen referensi (4) / (3), mis. tanggal Delivery Note atau WO customer.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
             <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>

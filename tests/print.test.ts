@@ -57,9 +57,10 @@ describe('cetak RQ, RN, DO', () => {
     if (n >= 30) expect(parts.length).toBeGreaterThan(1)
   })
   it('RN mencetak NIL bila tidak ada missing item dan tidak mencetak data internal', () => {
-    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', receivedDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
+    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
     expect(bound.cells.J23).toBe('NIL'); expect(pages).toBe(2)
-    expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal diterima, (7) tanggal RN terbit
+    expect(bound.overlays?.sigdate).toContain('Date : 7-Jan-26')                          // tanggal pengisian di blok tanda tangan
+    expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal dokumen Your Ref, (7) tanggal RN terbit
     expect(bound.items[2]).toMatchObject({ O: '', P: '√' })
     expect(JSON.stringify(bound)).not.toMatch(/expiry|shelf|Hold|Accepted/i)
   })

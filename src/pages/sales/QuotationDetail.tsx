@@ -17,6 +17,7 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
+import { ProductionProgress } from '@/components/ProductionProgress'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -90,7 +91,7 @@ export default function QuotationDetail() {
         {fwd.some((f) => f.status === 'Returned') && !activeFwd && <Alert kind="error" title="Dikembalikan PPIC untuk input ulang">{fwd.find((f) => f.status === 'Returned')?.response_note}</Alert>}
         <Card title="Informasi quotation">
           <KVGrid>
-            <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />{q.civ_mil && <KV k="Civil/Military" v={<Badge>{q.civ_mil}</Badge>} />}
+            <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />
             {q.type === 'RQ' && <KV k="Jalur" v={q.shop} />}<KV k="Reference" v={q.reference} /><KV k="Valid until" v={fmtDate(q.valid_until)} /><KV k="Attention" v={q.attention} />
             <KV k="Perusahaan (PT)" v={q.issuer?.name} />
             <KV k="Payment terms" v={q.payment_terms} /><KV k="Prepared by" v={`${q.prepared_by_name}${q.prepared_by_title ? ' · ' + q.prepared_by_title : ''}`} /><KV k="Approval customer" v={q.customer_approval_date ? `${fmtDate(q.customer_approval_date)}${q.customer_approval_ref ? ' · ' + q.customer_approval_ref : ''}` : '-'} />
@@ -118,6 +119,7 @@ export default function QuotationDetail() {
             {reqs.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada.</p> : <ul className="space-y-2 text-[13px]">{reqs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><DocNo>{r.pn}</DocNo><span>{r.description}</span><Badge>{r.status}</Badge>{r.response_note && <span className="text-ink-500">· {r.response_note}</span>}</li>)}</ul>}
           </Card>
         </div>
+        <ProductionProgress kind="quotation" id={q.id} />
         <Card title="Tanda tangan">
           <div className="grid gap-4 sm:grid-cols-2 text-[13px]">
             <div><p className="mb-1 text-xs font-semibold text-ink-700">Authorized Signature</p>{q.prepared_signature ? <img src={q.prepared_signature} alt="Tanda tangan Sales" className="h-20 max-w-60 object-contain" /> : <p className="text-ink-500">Belum ada tanda tangan digital.</p>}<p className="mt-1">{q.prepared_by_name}{q.prepared_by_title && <span className="text-ink-500"> · {q.prepared_by_title}</span>}</p></div>

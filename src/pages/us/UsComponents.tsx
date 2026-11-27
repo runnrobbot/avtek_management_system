@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, BadgeCheck, ClipboardEdit, FileCheck2, Gauge, Plane, Plus, ShieldCheck, Truck, Wrench } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, ClipboardEdit, Gauge, Plane, Plus, Truck, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
-import { fmtDate, fmtDateTime, today } from '@/lib/format'
+import { fmtDate, today } from '@/lib/format'
 import type { DeliveryOrder, JobOrder, RepairOrder, StageMh, SvcResult, UsComponent, UsStatus } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -24,12 +24,12 @@ const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c
 
 function UsList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
-  const [status, setStatus] = useState(sp.get('status') ?? ''); const [cm, setCm] = useState(''); const [svc, setSvc] = useState('')
-  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, civ_mil: cm, svc }, defaultSort: { col: 'received_date', asc: false } })
+  const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState('')
+  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
   const cols: Column<UsComponent & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'desc', header: 'Komponen', mobile: 'title', cell: (c) => <><b>{c.description}</b><span className="block font-mono text-[11.5px] text-ink-500">{c.pn} · SN {c.sn || '-'}</span></> },
     { key: 'date', header: 'Masuk', sortKey: 'received_date', cell: (c) => fmtDate(c.received_date) },
-    { key: 'cust', header: 'Customer', cell: (c) => <>{c.customer_name}{c.civ_mil && <span className="ml-1"><Badge>{c.civ_mil}</Badge></span>}</> },
+    { key: 'cust', header: 'Customer', cell: (c) => <>{c.customer_name}</> },
     { key: 'jo', header: 'Job No.', cell: (c) => c.job_orders?.jo_no ?? <Badge tone="amber">Belum ada JO</Badge> },
     { key: 'cap', header: 'Cap', cell: (c) => <Badge>{c.capability}</Badge> },
     { key: 'tgt', header: 'Target SVC', cell: (c) => <span className={late(c) ? 'font-semibold text-signal-500' : ''}>{fmtDate(c.target_svc)}</span> },
@@ -46,7 +46,6 @@ function UsList() {
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Komponen, PN, SN, customer, WO" />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUSES} />
             <FilterSelect label="SVC" value={svc} onChange={setSvc} options={['Not Assessed', 'SVC', 'U/S', 'RAI']} />
-            <FilterSelect label="Civil/Military" value={cm} onChange={setCm} options={['Civil', 'Military']} />
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(c) => nav(`/us/${c.id}`)} empty={<EmptyState icon={Plane} title="Belum ada US Component" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
@@ -82,9 +81,7 @@ function UsDetail() {
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
     { label: 'Pengerjaan', state: ['WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'At Workshop'].includes(c.status) ? 'now' : c.status === 'Completed' || c.status === 'Delivered' ? 'done' : 'todo', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
-    { label: 'Verifikasi dokumen release', state: c.release_docs_at ? 'done' : c.svc === 'SVC' ? 'now' : 'todo' },
-    { label: 'Otorisasi release', state: c.release_auth_at ? 'done' : c.release_docs_at ? 'now' : 'todo' },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.release_auth_at ? 'now' : 'todo', sub: dos[0]?.no },
+    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: dos[0]?.no },
   ]
   const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', project_code: c.project_code, customer_wo: c.customer_wo }); setReview(true) }
   const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: '', stages: { ...c.production_stages } }); setProg(true) }
@@ -98,23 +95,19 @@ function UsDetail() {
           {active && canDo(role, 'us.progress') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
           {active && c.jo_id && canDo(role, 'ro.create') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" onClick={() => nav(`/purchasing/ro/new?us=${c.id}`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
-          {c.svc === 'SVC' && c.status === 'Completed' && !c.release_docs_at && canDo(role, 'us.release.docs') && <Button icon={FileCheck2} onClick={() => setRel('docs')}>Verifikasi dokumen release</Button>}
-          {c.svc === 'SVC' && c.release_docs_at && !c.release_auth_at && canDo(role, 'us.release.auth') && <Button icon={ShieldCheck} onClick={() => setRel('auth')}>Otorisasi release</Button>}
-          {c.release_auth_at && c.status === 'Completed' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
+          {c.svc === 'SVC' && c.status === 'Completed' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {late(c) && <Alert kind="warn" title="Target SVC terlampaui">Target {fmtDate(c.target_svc)}. Periksa kekurangan material atau tahapan.</Alert>}
-        {c.svc === 'SVC' && !c.release_auth_at && <Alert kind="info" title="SVC belum berarti boleh dikirim">Delivery hanya setelah dokumen release diverifikasi Engineering dan release diotorisasi Maintenance Manager. Pejabat & dokumen release final menunggu konfirmasi.</Alert>}
         {(c.svc === 'U/S' || c.svc === 'RAI') && <Alert kind="warn" title={`Hasil ${c.svc}`}>{c.svc_note} — alur tindak lanjut U/S/RAI (mis. pengembalian ke customer) menunggu konfirmasi.</Alert>}
         <Card title="Data komponen">
           <KVGrid>
-            <KV k="RN" v={rnNo ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${c.rn_id}`}>{rnNo}</Link> : '-'} /><KV k="Customer" v={c.customer_name} /><KV k="Civil/Military" v={c.civ_mil ? <Badge>{c.civ_mil}</Badge> : '-'} />
+            <KV k="RN" v={rnNo ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${c.rn_id}`}>{rnNo}</Link> : '-'} /><KV k="Customer" v={c.customer_name} />
             <KV k="Part Number" v={c.pn} mono /><KV k="Serial Number" v={c.sn} mono /><KV k="Manufacture" v={c.manufacturer} /><KV k="Reason customer" v={c.reason} />
             <KV k="Doc. attached" v={c.docs_attached.join(', ')} /><KV k="Manual book" v={c.manual_ref} /><KV k="Cap / No Cap" v={<Badge>{c.capability}</Badge>} /><KV k="Shop" v={`${c.shop || '-'} (${c.shop_line})`} />
             <KV k="Scope" v={c.scope} /><KV k="Job No." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO customer" v={c.customer_wo} /><KV k="Kode project" v={c.project_code} />
             <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Stage" v={c.stage_note} />
-            <KV k="Release docs" v={c.release_docs_at ? fmtDateTime(c.release_docs_at) : '-'} /><KV k="Release authorized" v={c.release_auth_at ? fmtDateTime(c.release_auth_at) : '-'} />
           </KVGrid>
         </Card>
         {Object.keys(c.production_stages).length > 0 && <Card title="Production man-hours per tahap" pad={false}>

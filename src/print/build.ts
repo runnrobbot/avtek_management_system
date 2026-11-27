@@ -8,7 +8,7 @@ import { PDRDoc } from './PdrDoc'
 
 /* Semua dokumen cetak dibangun dari transaksi database yang sebenarnya (bukan contoh). */
 export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl' | 'pdr'
-export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011', pl: 'AT-074', rn: 'AT-008R1', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-TBA', rq: 'RQ', sq: 'SQ', pdr: 'AT-059R1' }
+export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011R1', pl: 'AT-074', rn: 'AT-008R1', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-107', rq: 'RQ', sq: 'SQ', pdr: 'AT-059R1' }
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
@@ -26,7 +26,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
   switch (kind) {
     case 'rn': {
       const r = await one<ReceivingNotice>('receiving_notices', id); const it = await many<RnItem>('rn_items', 'rn_id', id)
-      const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, receivedDate: r.your_ref_date ?? '', ourRef: r.our_ref, date: r.rn_date,
+      const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, yourRefDate: r.your_ref_date ?? '', ourRef: r.our_ref, date: r.rn_date,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name })
       return { title: `Receiving Notice ${r.no}`, code: FORM_CODE.rn, fileName: file('AT-008R1', r.no), pages: gridPages(RN_SPEC, bound, pages), note: 'Data internal (shelf life, expiry, kondisi, status inspeksi) tidak dicetak karena tidak ada pada form AT-008R1.' }
     }
@@ -44,16 +44,16 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     }
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
-      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name ?? '', signerTitle: o.signer_title ?? '', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: o.currency,
+      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: o.currency,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: i.unit_price })), commentLines: lines(o.comments), internalRef: o.internal_ref, other: o.other_amount, vatRate: o.vat_rate })
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), pages: gridPages(PO_SPEC, bound, pages), draft: o.status === 'Cancelled',
-        note: 'Total mengikuti rumus sel workbook AT-069 (Total = Sub Total + Vat; "Other" tidak dijumlahkan) — perlakuan Other menunggu konfirmasi.' }
+        note: 'Other mengurangi total sebelum Vat.' }
     }
     case 'ro': {
       const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)
-      const { bound, pages } = bindRO({ signerName: r.signer_name ?? '', signerTitle: r.signer_title ?? '', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob,
+      const { bound, pages } = bindRO({ signerName: r.signer_name || 'Harjady Halim', signerTitle: r.signer_title || 'Director', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: i.unit_price })), commentLines: r.comments.filter(Boolean), discount: r.discount, vatRate: r.vat_rate })
-      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('RO', r.no), pages: gridPages(RO_SPEC, bound, pages), note: 'Nomor form AT-TBA belum final. Perlakuan Discount terhadap PPN/Grand Total menunggu konfirmasi.' }
+      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: gridPages(RO_SPEC, bound, pages), note: 'Discount mengurangi total sebelum PPN.' }
     }
     case 'rq': case 'sq': {
       const q = await one<Quotation>('quotations', id); const it = await many<QuotationItem>('quotation_items', 'quotation_id', id)
@@ -66,7 +66,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
         return { title: `Sales Quotation ${q.no}`, code: FORM_CODE.sq, fileName: file('SQ', q.no), draft, pages: gridPages(SQ_SPEC, s.bound, s.pages), note }
       }
       const { bound, pages } = bindRQ(p)
-      return { title: `Request Quotation ${q.no}`, code: FORM_CODE.rq, fileName: file('RQ', q.no), draft, pages: gridPages(RQ_SPEC, bound, pages), note }
+      return { title: `Repair Quotation ${q.no}`, code: FORM_CODE.rq, fileName: file('RQ', q.no), draft, pages: gridPages(RQ_SPEC, bound, pages), note }
     }
     case 'mt': {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
@@ -74,8 +74,8 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const d: MTPrint = { date: m.mt_date, no: m.no, priority: m.priority, jo: jo?.jo_no ?? '', pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, supplier: i.supplier, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
-      return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
-        pages: Array.from({ length: n }, (_, k) => plainPage('MT', createElement(MTDoc, { d, page: k, pages: n }))), note: 'Footer form sumber tertulis "Form AT-011R1"; nomor revisi final menunggu konfirmasi.' }
+      return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011R1', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
+        pages: Array.from({ length: n }, (_, k) => plainPage('MT', createElement(MTDoc, { d, page: k, pages: n }))), }
     }
     case 'pl': {
       const p = await one<PickList>('pick_lists', id); const it = await many<PickListItem>('pick_list_items', 'pick_list_id', id)

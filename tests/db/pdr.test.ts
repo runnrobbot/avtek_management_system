@@ -11,12 +11,18 @@ beforeAll(async () => {
   for (const r of ['store', 'quality', 'purchasing', 'engineering', 'production', 'maintenance_manager'] as Role[]) u[r] = await t.user(r)
   const [pn] = await t.as<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, category, uom) values ('101-4083-1', 'KIT- ATTACH BOLT', 'CONSUMABLE', 'KIT') returning id`)
   id.pn = pn.id
-  id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', buyer: 'FRM' }, [{ part_number_id: id.pn, qty: 2 }]])
+  const mt = await t.rpc<string>(u.store, 'mt_create', [{ source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id.pn, qty: 2 }]])
+  await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+  const [mi] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [mt])
+  id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', buyer: 'FRM' }, [{ mt_item_id: mi.id, qty: 2 }]])
   const [pi] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])
-  id.rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: pi.id, qty: 2, sn: '' }]])
+  id.rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: pi.id, qty: 1, sn: '' }]])
   const [ri] = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [id.rn])
   id.ri = ri.id
-  await t.rpc(u.store, 'rn_inspect', [id.ri, 'Rejected', 'Bolt thread damaged', '', ''])
+  const [pi2] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])
+  const rn2 = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: pi2.id, qty: 0.5 }]])
+  id.ri2 = (await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn2]))[0].id
+  await t.rpc(u.store, 'rn_inspect', [id.ri, 'Hold', 'Bolt thread damaged', '', ''])
 })
 
 describe('PDR · AT-059R1', () => {
@@ -56,10 +62,18 @@ describe('PDR · AT-059R1', () => {
     await fails(t.rpc(u.quality, 'pdr_sign', [x, 'qa', 'QSM', null, null]), /minimal satu rekomendasi/)
     await fails(t.rpc(u.store, 'pdr_cancel', [x, 'salah input']), /Akses ditolak|tidak berwenang/)
     await t.rpc(u.quality, 'pdr_cancel', [x, 'salah input'])
-    expect((await t.sql<{ n: number }>('select count(*)::int n from public.stock_ledger'))[0].n).toBe(0)
+    expect((await t.sql<{ n: number }>(`select count(*)::int n from public.stock_ledger where doc_type = 'pdr' or movement = 'RECEIPT'`))[0].n).toBe(0)   // PDR tidak menggerakkan stok
+  })
+  it('PDR menempel pada RN: selama PDR Open, item RN tidak dapat di-Accept ke stok', async () => {
+    const x = await t.rpc<string>(u.store, 'pdr_save', [null, { rn_item_id: id.ri2, description: 'Qty kurang 1' }])
+    await fails(t.rpc(u.store, 'rn_inspect', [id.ri2, 'Accepted', '', '', '']), /PDR yang masih Open/)
+    await t.rpc(u.store, 'pdr_save', [x, { rn_item_id: id.ri2, description: 'Qty kurang 1', rec_completed: true }])
+    await t.rpc(u.quality, 'pdr_sign', [x, 'qa', 'QSM', null, null])
+    await t.rpc(u.store, 'rn_inspect', [id.ri2, 'Accepted', 'Dikonfirmasi pengirim', '', ''])
   })
   it('hak baca mengikuti akses halaman; Production tidak melihat PDR secara default', async () => {
     expect(await t.as(u.production, 'select * from public.pdrs')).toHaveLength(0)
-    expect((await t.as(u.engineering, 'select * from public.pdrs')).length).toBeGreaterThan(0)
+    expect((await t.as(u.store, 'select * from public.pdrs')).length).toBeGreaterThan(0)
+    expect(await t.as(u.engineering, 'select * from public.pdrs')).toHaveLength(0)   // bawaan: PDR = Store & Quality
   })
 })

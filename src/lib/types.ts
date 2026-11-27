@@ -26,8 +26,9 @@ export interface Quotation {
 export interface Issuer { name: string; address: string; phone: string; email: string }
 export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string }
 export interface PnRequest {
-  id: string; quotation_id: string; quotation_item_id: string; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
+  id: string; quotation_id: string | null; quotation_item_id: string | null; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
+  source: 'quotation' | 'mt'; category: MatCategory | null; manufacturer: string; requested_by_name: string
 }
 export interface QuotationForward { id: string; quotation_id: string; target_role: Role; status: 'Pending' | 'Accepted' | 'Returned'; note: string; response_note: string; forwarded_at: string; responded_at: string | null }
 
@@ -49,7 +50,7 @@ export interface Pdr {
   cancel_reason: string; created_at: string; updated_at: string
 }
 export interface JobOrder {
-  id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string; forward_id: string | null; us_component_id: string | null; customer_id: string | null
+  id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
 }
@@ -62,7 +63,7 @@ export interface UsComponent {
   customer_wo: string; quotation_id: string | null; jo_id: string | null; stage_note: string; created_at: string; updated_at: string
 }
 
-export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PRODUCTION' | 'FLOATING'
+export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PPIC_WORKSHOP' | 'PRODUCTION' | 'FLOATING'
 export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Closed' | 'Cancelled'
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'

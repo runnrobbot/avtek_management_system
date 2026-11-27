@@ -24,9 +24,16 @@ const pages = [['dashboard', '/'], ['sq-list', '/sales/sq'], ['rq-list', '/sales
   ['receiving', '/receiving'], ['ledger', '/ledger'], ['audit', '/audit'], ['part-numbers', '/master/part-numbers'], ['jo', '/jo'], ['ro-new', '/purchasing/ro/new']]
 for (const [n, p] of pages) { await go(p); await shot(n) }
 await go('/sales/q/b0000000-0000-0000-0000-000000000001'); console.log('print btn', await click('Preview & Cetak')); await sleep(2500); await shot('sq-print')
+// halaman tambahan: Quality System, PDR, Exim PO, akses per divisi
+const scrollTo = (text) => ev(`(() => { const el = [...document.querySelectorAll('h2,h3,p,span,div')].find((x) => x.children.length === 0 && x.innerText?.trim().toUpperCase() === ${JSON.stringify(text.toUpperCase())}); if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -90) } return !!el })()`)
+await go('/quality/authorization'); await shot('quality-auth')
+await go('/pdr/r0000000-0000-0000-0000-000000000001'); await shot('pdr-detail')
+console.log('pdr print', await click('Preview & Cetak')); await sleep(2500); await shot('pdr-print')
+await go('/purchasing/po/h0000000-0000-0000-0000-000000000001'); console.log('exim', await scrollTo('Export / Import (Exim)')); await sleep(500); await shot('po-exim')
+await go('/admin/users', 2500); await ev(`[...document.querySelectorAll('[role=tab]')].find((x) => x.innerText.trim() === 'Production')?.click()`); console.log('akses', await scrollTo('Akses halaman per divisi')); await sleep(600); await shot('access')
 await view(390, 844, true)
 for (const [n, p] of [['phone-dashboard', '/'], ['phone-mt', '/mt'], ['phone-us', '/us']]) { await go(p); await shot(n) }
 await view(1440, 900)
 await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inject.result.identifier })
-await ev('localStorage.clear()'); await go('/', 2000); await shot('login')
+await ev('localStorage.clear()'); await go('/', 4500); await shot('login')
 ws.close(); process.exit(0)

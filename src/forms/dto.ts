@@ -6,10 +6,11 @@ import type { Bound, Spec } from './GridForm'
    DTO dibangun dari transaksi database di src/print/build.ts. */
 
 // ---------- RN · AT-008R1
-export interface RNPrint { no: string; supplier: string; yourRef: string; receivedDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string }
-export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'] }
+export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string }
+export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
+  overlays: { sigdate: { from: 'D38', to: 'H39', font: 14, pad: 14 } } }   // tanggal pengisian RN di blok tanda tangan (Received by)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.receivedDate || p.date, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
+  const c: Record<string, string> = { L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
   const yn = (a: string, b: string, v: boolean) => { c[a] = v ? '√' : ''; c[b] = v ? '' : '√' }
   yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag); yn('O30', 'P30', p.docs.other)
   // Missing Item: dua kolom (kiri No/Description/Part Number/Qty, kanan sama) × 3 baris
@@ -17,7 +18,8 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   if (!p.missing.length) c.J23 = 'NIL'
   ms.slice(0, 6).forEach((m, i) => { const row = 23 + (i % 3); const left = i < 3; const col = left ? { n: 'A', d: 'B', p: 'D', q: 'F' } : { n: 'I', d: 'J', p: 'M', q: 'P' }; if (p.missing.length) c[col.n + row] = String(i + 1); c[col.d + row] = m.desc; c[col.p + row] = m.pn; c[col.q + row] = m.qty })
   const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, G: i.pn, K: i.sn, O: i.conform ? '√' : '', P: i.conform ? '' : '√' }))
-  return { bound: { cells: c, items: rows }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
+  // Tanggal pengisian RN pada blok tanda tangan "Received by" (tanggal revisi form di footer tetap)
+  return { bound: { cells: c, items: rows, overlays: { sigdate: ['', 'Date : ' + fdate(p.date, 'd-mmm-yy')] } }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
 }
 
 // ---------- DO · AT-031
@@ -42,7 +44,7 @@ export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages:
 export interface POPrint { attn: string; signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
 /* Rumus mengikuti sel workbook AT-069 apa adanya: Sub Total = Σ(Qty×Unit Price); Vat = Sub Total × rate (K45 = K43×11%);
    Total = Sub Total + Vat (K46 = K43+K45). "Other" (K44) hanya ditampilkan — Pending Confirmation. */
-export const poTotals = (p: { items: { qty: number; price: number }[]; other: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const vat = round2(sub * p.vatRate / 100); return { sub, other: round2(p.other), vat, total: round2(sub + vat) } }
+export const poTotals = (p: { items: { qty: number; price: number }[]; other: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const net = round2(sub - (p.other || 0)); const vat = round2(net * p.vatRate / 100); return { sub, other: round2(p.other), vat, total: round2(net + vat) } }
 export const PO_SPEC: Spec = { key: 'PO', data: ['K4:K6', 'D14:D18', 'C21:K21', 'C26:K41', 'K43:K46', 'C44:C45'], items: { first: 26, last: 41, mode: 'grow', styleRow: 26 }, head: [23, 24], logo: 'Picture 2', overlays: { comments: { from: 'C45', to: 'E47', font: 10 }, attach: { from: 'F49', to: 'I55', font: 10 } } }
 export const PO_ATTACH = ['☐ Certificate of Conformance', '☐ DAC Form 21-18 Rev.1 (10/05)', '☐ FAA Form 8130 / JAR Form 1', '☐ Certificate of Origin', '☐ Packing Slip']
 export function bindPO(p: POPrint): { bound: Bound; pages: number } {
@@ -57,7 +59,7 @@ export function bindPO(p: POPrint): { bound: Bound; pages: number } {
 export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
 /* Mengikuti sel workbook AT-TBA: PPN = Sub Total × rate (I39 = I37×11%); Grand Total = Sub Total + PPN (I40 = I37+I39).
    "Discount" (I38) hanya ditampilkan — Pending Confirmation. */
-export const roTotals = (p: { items: { qty: number; price: number }[]; discount: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const ppn = round2(sub * p.vatRate / 100); return { sub, discount: round2(p.discount), ppn, grand: round2(sub + ppn) } }
+export const roTotals = (p: { items: { qty: number; price: number }[]; discount: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const net = round2(sub - (p.discount || 0)); const ppn = round2(net * p.vatRate / 100); return { sub, discount: round2(p.discount), ppn, grand: round2(net + ppn) } }
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11 } } }
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals({ items: p.items, discount: p.discount, vatRate: p.vatRate })

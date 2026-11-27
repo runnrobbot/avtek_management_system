@@ -1,24 +1,26 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Plus, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, FilePlus2, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useAction } from '@/hooks/useAsync'
+import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { MT_SOURCE_BY_ROLE } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
-import type { JobOrder, MtSource, PartNumber, Quotation, QuotationItem } from '@/lib/types'
+import type { JobOrder, MatCategory, MtSource, PartNumber, Quotation, QuotationItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
-import { useToast } from '@/components/ui/overlay'
-import { JoPicker, PnPicker, QuotationPicker, Pending } from '@/components/shared'
+import { Modal, useToast } from '@/components/ui/overlay'
+import { JoPicker, PnPicker, QuotationPicker } from '@/components/shared'
 import { MT_SOURCE_LABEL } from './MtList'
 
 interface Line { pn: PartNumber | null; qty: number; sn: string; supplier: string; remarks: string; avail?: number }
 const blank = (): Line => ({ pn: null, qty: 1, sn: '', supplier: '', remarks: '' })
-// Kode unit pada nomor MT (contoh sumber: MT/BRK, MT/PRP). Default per sumber hanya saran; daftar resmi pending confirmation.
-const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: 'STR', PPIC_HANGAR: 'HGR', PRODUCTION: 'PRD', SQ: '', RQ: '' }
+// Kode unit pada nomor MT (contoh MT BRK, MT PRP). Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
+// selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
+const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: 'STR', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: 'PRD', SQ: '', RQ: '' }
+const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 
 export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
@@ -27,7 +29,16 @@ export default function MtForm() {
   const [unit, setUnit] = useState(''); const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'AOG'>('Normal'); const [ecd, setEcd] = useState(''); const [note, setNote] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
-  useEffect(() => { if (source) setUnit((u) => u || UNIT_DEFAULT[source]) }, [source])
+  const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).order('code')).catch(() => []), [])
+  const hasSeries = (series.data?.length ?? 0) > 0
+  const [pnReq, setPnReq] = useState<null | { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }>(null)
+  const [pnErr, setPnErr] = useState<string | null>(null)
+  const submitPn = () => pnReq && act.run(async () => {
+    setPnErr(null)
+    try { await rpc('pn_request_create', { p: pnReq }); toast('success', `PN ${pnReq.pn} diajukan ke Engineering. Setelah didaftarkan, PN dapat dipilih dari Master.`); setPnReq(null) }
+    catch (e) { setPnErr((e as Error).message) }
+  })
+  useEffect(() => { if (source && !hasSeries) setUnit((u) => u || UNIT_DEFAULT[source]) }, [source, hasSeries])
   // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (hanya PN yang sudah tertaut Master)
   useEffect(() => {
     const qid = sp.get('quotation'); if (!qid) return
@@ -51,7 +62,7 @@ export default function MtForm() {
   const submit = () => act.run(async () => {
     setErr(null)
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
-    if (!/^[A-Z]{2,5}$/.test(unit)) return setErr('Kode unit wajib 2–5 huruf kapital.')
+    if (!/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
     if ((source === 'SQ' || source === 'RQ') && !quote) return setErr(`Pilih ${source} yang sudah disetujui customer.`)
     const bad = lines.findIndex((l) => !l.pn || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN dan Qty > 0 wajib diisi.`)
@@ -69,7 +80,9 @@ export default function MtForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Kode unit (nomor MT)" required hint={<Pending>daftar kode unit</Pending>}>{(id) => <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="STR / PRD / BRK" />}</Field>
+            <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Daftar seri belum diatur MM; ketik kode 2–5 huruf.'}>{(id) => hasSeries
+              ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
+              : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="STR / PRD / BRK" />}</Field>
             <Field label="Priority">{(id) => <select id={id} className="input" value={priority} onChange={(e) => setPriority(e.target.value as 'Normal')}><option>Normal</option><option>Urgent</option><option>AOG</option></select>}</Field>
             <Field label="ECD">{(id) => <input id={id} type="date" className="input" value={ecd} onChange={(e) => setEcd(e.target.value)} />}</Field>
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint="Hanya quotation yang disetujui customer." className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} value={quote?.id ?? null} label={quote?.no} onChange={(q) => { setQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
@@ -77,8 +90,9 @@ export default function MtForm() {
             <Field label="Catatan" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
           </div>
         </Card>
-        <Card title="Item material" subtitle="PN wajib dari Master Part Number. Ketersediaan stok ditampilkan sebagai informasi; pemeriksaan resmi dilakukan Store."
-          actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>}>
+        <Card title="Item material" subtitle="PN wajib dari Master Part Number. PN yang belum terdaftar diajukan ke Engineering untuk direview. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
+          actions={<><Button size="sm" v="ghost" icon={FilePlus2} onClick={() => { setPnErr(null); setPnReq({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' }) }}>Ajukan PN baru</Button>
+            <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>
               {lines.map((l, i) => (
@@ -98,8 +112,21 @@ export default function MtForm() {
           </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} disabled={!sources.length} onClick={() => void submit()}>Terbitkan MT</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} disabled={!sources.length || (hasSeries && !unit)} onClick={() => void submit()}>Terbitkan MT</Button></div>
       </PageBody>
+      <Modal open={!!pnReq} onClose={() => setPnReq(null)} title="Ajukan PN baru ke Engineering"
+        footer={<><Button v="secondary" onClick={() => setPnReq(null)}>Batal</Button><Button icon={FilePlus2} busy={act.busy} onClick={() => void submitPn()}>Ajukan</Button></>}>
+        {pnReq && <div className="grid gap-3 sm:grid-cols-2">
+          <p className="text-[13px] text-ink-500 sm:col-span-2">Engineering mereview pengajuan lalu mendaftarkan PN ke Master Part Number (termasuk menetapkan kategori/type). Setelah terdaftar, PN dapat dipilih pada MT.</p>
+          <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={pnReq.pn} onChange={(e) => setPnReq({ ...pnReq, pn: e.target.value })} />}</Field>
+          <Field label="UOM">{(id) => <input id={id} className="input uppercase" value={pnReq.uom} onChange={(e) => setPnReq({ ...pnReq, uom: e.target.value.toUpperCase() })} />}</Field>
+          <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={pnReq.description} onChange={(e) => setPnReq({ ...pnReq, description: e.target.value })} />}</Field>
+          <Field label="Kategori (usulan)">{(id) => <select id={id} className="input" value={pnReq.category} onChange={(e) => setPnReq({ ...pnReq, category: e.target.value as MatCategory })}><option value="">— ditentukan Engineering —</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+          <Field label="Manufacturer">{(id) => <input id={id} className="input" value={pnReq.manufacturer} onChange={(e) => setPnReq({ ...pnReq, manufacturer: e.target.value })} />}</Field>
+          <Field label="Catatan untuk Engineering" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={pnReq.note} onChange={(e) => setPnReq({ ...pnReq, note: e.target.value })} />}</Field>
+          {pnErr && <div className="sm:col-span-2"><Alert kind="error">{pnErr}</Alert></div>}
+        </div>}
+      </Modal>
     </>
   )
 }

@@ -78,7 +78,7 @@ export default function PoDetail() {
           </dl>
         </Card>
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Dapat dilengkapi setelah PO terbit." canEdit={canDo(role, 'po.create')} onSaved={reload}
-          fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }, { key: 'signer_name', label: '(25) Penanda tangan' }, { key: 'signer_title', label: 'Jabatan' }]}
+          fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
         <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
         <Card title="Receiving Notice" pad={false}>

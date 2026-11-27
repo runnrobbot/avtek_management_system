@@ -20,7 +20,7 @@ type Row = PnRequest & { quotations: { no: string; type: string } | null }
 function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
   const [mode, setMode] = useState<'new' | 'existing' | 'reject'>('new')
-  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: r.uom, category: 'CONSUMABLE' as MatCategory })
+  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '' })
   const [pick, setPick] = useState<PartNumber | null>(null); const [note, setNote] = useState(''); const [err, setErr] = useState<string | null>(null)
   const go = () => act.run(async () => {
     setErr(null)
@@ -67,14 +67,15 @@ export default function PnRequests() {
   const cols: Column<Row>[] = [
     { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
-    { key: 'q', header: 'Quotation', cell: (r) => r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : '-' },
+    { key: 'q', header: 'Sumber', cell: (r) => r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
+    { key: 'note', header: 'Catatan pemohon', cell: (r) => <span className="text-xs">{[r.category && `Usulan: ${r.category}`, r.manufacturer, r.request_note].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
     { key: 'resp', header: 'Respon', cell: (r) => r.response_note || '-' },
   ]
   return (
     <>
-      <PageHeader title="Pengajuan PN Baru" crumbs={[{ label: 'Sales' }, { label: 'Pengajuan PN' }]} subtitle="PN pada quotation yang disetujui customer tetapi belum ada di Master. Sales tidak membuat Master PN; Engineering menindaklanjuti di sini." />
+      <PageHeader title="Pengajuan PN Baru" crumbs={[{ label: 'Master Data' }, { label: 'Pengajuan PN' }]} subtitle="PN baru yang diajukan requester Material Ticket atau berasal dari quotation. Engineering mereview, menetapkan kategori/type, lalu mendaftarkannya di Master Part Number." />
       <PageBody>
         <Card pad={false}>
           <Toolbar><Tabs value={status} onChange={setStatus} tabs={[{ value: 'Open', label: 'Open' }, { value: 'Registered', label: 'Registered' }, { value: 'Rejected', label: 'Rejected' }]} /><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / description" /></Toolbar>
