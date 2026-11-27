@@ -8,11 +8,11 @@ Stack: React 19, TypeScript (strict), Vite, Tailwind CSS v4, React Router, Lucid
 
 ```bash
 npm install
-cp .env.example .env.local      # isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY
+cp .env.example .env            # isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY
 npm run dev
 ```
 
-Tanpa `.env.local`, aplikasi hanya menampilkan layar konfigurasi. Tidak ada data lokal yang dipakai sebagai pengganti.
+Tanpa `.env`, aplikasi hanya menampilkan layar konfigurasi. Tidak ada data lokal yang dipakai sebagai pengganti.
 
 | Perintah | Fungsi |
 |---|---|

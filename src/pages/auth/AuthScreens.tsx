@@ -132,7 +132,7 @@ export function ConfigMissing({ problem }: { problem: string }) {
         <summary className="cursor-pointer font-medium text-ink-700">Detail untuk admin IT</summary>
         <p className="mt-2">{problem}</p>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-          <li>Salin <code className="rounded bg-ink-100 px-1">.env.example</code> menjadi <code className="rounded bg-ink-100 px-1">.env.local</code>.</li>
+          <li>Salin <code className="rounded bg-ink-100 px-1">.env.example</code> menjadi <code className="rounded bg-ink-100 px-1">.env</code>.</li>
           <li>Isi <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_URL</code> dan <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_PUBLISHABLE_KEY</code> (sb_publishable_…) dari Supabase Dashboard → Project Settings → API Keys. Jangan memakai secret key.</li>
           <li>Jalankan migration di <code className="rounded bg-ink-100 px-1">supabase/migrations</code>, lalu restart <code className="rounded bg-ink-100 px-1">npm run dev</code>.</li>
         </ol>
