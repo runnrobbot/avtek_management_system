@@ -15,6 +15,7 @@ import { SignaturePad } from '@/components/ui/SignaturePad'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string }
@@ -116,7 +117,7 @@ export default function QuotationForm() {
                     <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(fid) => <input id={fid} className="input" disabled={!!l.part_number_id} value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
                     <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" disabled={!!l.part_number_id} value={l.uom} onChange={(e) => setL(i, { uom: e.target.value })} />}</Field>
                     <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
-                    <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.unit_price} onChange={(e) => setL(i, { unit_price: Number(e.target.value) })} />}</Field>
+                    <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
                     <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></div>

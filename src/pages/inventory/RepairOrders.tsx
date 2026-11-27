@@ -16,6 +16,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 
@@ -130,7 +131,7 @@ function RoForm() {
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}{txt('scope', 'Scope', 'sm:col-span-2')}
             <Field label="PPN (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={h.discount} onChange={(e) => setH({ ...h, discount: Number(e.target.value) })} />}</Field>
+            <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <MoneyInput id={id} value={h.discount} onChange={(n) => setH({ ...h, discount: n })} />}</Field>
             <div className="sm:col-span-2 lg:col-span-3">{area('comments', 'Comments (satu per baris, dicetak)')}</div>
           </div>
         </Card>
@@ -142,7 +143,7 @@ function RoForm() {
               <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
               <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
               <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.uom} disabled readOnly />}</Field>
-              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.unit_price} onChange={(e) => setL(i, { unit_price: Number(e.target.value) })} />}</Field>
+              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
               <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
               <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
             </div>))}</div>

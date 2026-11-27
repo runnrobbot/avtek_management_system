@@ -11,6 +11,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 
 interface MtLine { mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean }
 const commentsFor = (mts: MaterialTicket[], lines: MtLine[]) => mts.map((m) => [
@@ -76,7 +77,7 @@ export default function PoForm() {
                       <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setML(i, { use: e.target.checked })} />
                         <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · kebutuhan {fmtQty(purchaseNeed(l.item))} {l.item.uom}</span></span></label>
                       <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} max={purchaseNeed(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
-                      <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.unit_price} disabled={!l.use} onChange={(e) => setML(i, { unit_price: Number(e.target.value) })} />}</Field>
+                      <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
                     </div>))}
@@ -97,7 +98,7 @@ export default function PoForm() {
             <Field label="FOB">{(id) => <input id={id} className="input" value={h.fob} onChange={(e) => setH({ ...h, fob: e.target.value })} />}</Field>
             <Field label="Currency">{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value })}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <Field label="Vat (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            <Field label="Other (potongan)" hint="Mengurangi total sebelum Vat.">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={h.other_amount} onChange={(e) => setH({ ...h, other_amount: Number(e.target.value) })} />}</Field>
+            <Field label="Other (potongan)" hint="Mengurangi total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>
             <Field label="Comments or Special Instruction (dicetak)" hint="Terisi otomatis dari MT; dapat disunting." className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={h.comments} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
             <Field label="(3) Attn — Ship To" hint="Nama penerima di gudang tujuan; kosongkan bila tidak ada." className="sm:col-span-2">{(id) => <input id={id} className="input" value={pf.ship_attn} onChange={(e) => setPf({ ...pf, ship_attn: e.target.value })} />}</Field>
             <Field label="Catatan internal (tidak dicetak)" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={h.internal_note} onChange={(e) => setH({ ...h, internal_note: e.target.value })} />}</Field>

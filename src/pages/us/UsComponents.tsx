@@ -25,7 +25,7 @@ const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c
 function UsList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
   const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState('')
-  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
+  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
   const cols: Column<UsComponent & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'desc', header: 'Komponen', mobile: 'title', cell: (c) => <><b>{c.description}</b><span className="block font-mono text-[11.5px] text-ink-500">{c.pn} · SN {c.sn || '-'}</span></> },
     { key: 'date', header: 'Masuk', sortKey: 'received_date', cell: (c) => fmtDate(c.received_date) },
