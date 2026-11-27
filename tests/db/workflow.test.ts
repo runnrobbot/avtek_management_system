@@ -403,6 +403,32 @@ describe('Progres produksi dari RQ/SQ dan JO', () => {
   })
 })
 
+describe('Mata uang cetak & kurs per dokumen', () => {
+  it('RQ/SQ: Sales mengatur saat Draft; kurs wajib bila berbeda; terkunci setelah Draft', async () => {
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Kurs' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 16250000 }]])
+    await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD' }]), /Kurs/)
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16250 }]), /tidak berwenang|Akses ditolak/)
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16250 }])
+    expect(await t.one<{ print_currency: string; fx_rate: string }>(u.sales, 'select print_currency, fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: '16250.00' })
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'IDR' }])   // sama dengan mata uang harga = tanpa konversi
+    expect((await t.one<{ p: string | null }>(u.sales, 'select print_currency p from public.quotations where id = $1', [q])).p).toBeNull()
+    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16000 }]), /hanya dapat diubah saat Draft/)
+  })
+  it('PO/RO: Purchasing; mata uang harga RO terkunci setelah ada penerimaan; tercatat di audit', async () => {
+    await t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'IDR', fx_rate: 16000 }])   // PO dalam USD dicetak IDR
+    expect((await t.one<{ p: string }>(u.purchasing, 'select print_currency p from public.purchase_orders where id = $1', [id.po])).p).toBe('IDR')
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'EUR', fx_rate: 1 }]), /IDR atau USD/)
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { currency: 'USD' }]), /sudah ada penerimaan/)
+    await t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { print_currency: 'USD', fx_rate: 15800.5 }])
+    const r = await t.one<{ currency: string; print_currency: string; fx_rate: string }>(u.purchasing, 'select currency, print_currency, fx_rate::text from public.repair_orders where id = $1', [id.ro])
+    expect(r).toEqual({ currency: 'IDR', print_currency: 'USD', fx_rate: '15800.50' })
+    const a = await t.one<{ action: string }>(u.maintenance_manager, `select action from public.audit_log where doc_type = 'ro' and doc_id = $1 order by id desc limit 1`, [id.ro])
+    expect(a.action).toBe('Update Currency')
+    await fails(t.rpc(u.store, 'doc_set_currency', ['ro', id.ro, { print_currency: 'IDR' }]), /tidak berwenang|Akses ditolak/)
+  })
+})
+
 describe('Lampiran & Storage', () => {
   it('unggah lampiran hanya oleh role yang berwenang dan path harus sesuai dokumen', async () => {
     const path = `rn/${id.rn1}/a-invoice.pdf`

@@ -56,16 +56,16 @@ export function bindPO(p: POPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- RO · AT-TBA
-export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
+export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
 /* Mengikuti sel workbook AT-TBA: PPN = Sub Total × rate (I39 = I37×11%); Grand Total = Sub Total + PPN (I40 = I37+I39).
    "Discount" (I38) hanya ditampilkan — Pending Confirmation. */
 export const roTotals = (p: { items: { qty: number; price: number }[]; discount: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const net = round2(sub - (p.discount || 0)); const ppn = round2(net * p.vatRate / 100); return { sub, discount: round2(p.discount), ppn, grand: round2(net + ppn) } }
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11 } } }
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
-  const t = roTotals({ items: p.items, discount: p.discount, vatRate: p.vatRate })
-  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct('IDR', t.sub, 2), I38: acct('IDR', t.discount, 2), I39: acct('IDR', t.ppn, 2), I40: acct('IDR', t.grand, 2) }
+  const t = roTotals({ items: p.items, discount: p.discount, vatRate: p.vatRate }); const cur = p.cur || 'IDR'
+  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, t.ppn, 2), I40: acct(cur, t.grand, 2) }
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
-  const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, C: i.pn, D: i.sn, E: String(i.qty), F: i.uom, G: i.remarks, H: acct('IDR', i.price, 2), I: acct('IDR', round2(i.qty * i.price), 2) }))
+  const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, C: i.pn, D: i.sn, E: String(i.qty), F: i.uom, G: i.remarks, H: acct(cur, i.price, 2), I: acct(cur, round2(i.qty * i.price), 2) }))
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 
@@ -75,10 +75,10 @@ export interface RQPrint { no: string; date: string; issuer: PrintIssuer; custom
 export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.unitPrice, 0)); const tax = round2(sub * p.taxRate / 100); return { sub, tax, grand: round2(sub + tax) } }
 export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { conditions: { from: 'B56', to: 'G60', font: 11 } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } } }
 export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
-  const t = rqTotals({ items: p.items, taxRate: p.taxRate })
-  const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, C62: fdate(p.date, 'd-mmm-yy'), H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub), I56: acct(p.cur, t.tax), I57: acct(p.cur, t.grand), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
+  const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
+  const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, C62: fdate(p.date, 'd-mmm-yy'), H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
-  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice), I: acct(p.cur, round2(i.qty * i.unitPrice)), J: i.tat }))
+  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.tat }))
   return { bound: { cells: c, items: rows, overlays: { conditions: p.conditions.map((x) => '- ' + x) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
@@ -90,10 +90,10 @@ const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B
 export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string }[] }
 export const SQ_SPEC: Spec = { key: 'SQ', data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { conditions: { from: 'B29', to: 'G32', font: 10 } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
-  const t = rqTotals({ items: p.items, taxRate: p.taxRate })
-  const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub), I29: acct(p.cur, t.tax), I30: acct(p.cur, t.grand), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
+  const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
+  const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
-  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice), I: acct(p.cur, round2(i.qty * i.unitPrice)), J: i.lead }))
+  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.lead }))
   return { bound: { cells: c, items: rows, overlays: { conditions: p.conditions.map((x) => '- ' + x) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 

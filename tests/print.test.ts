@@ -5,6 +5,26 @@ import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
 import { bindDO, bindPO, bindRN, PO_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
 import { paginateGrow, pageZoom } from '@/forms/GridForm'
+import { bindRO } from '@/forms/dto'
+import { convert, printCurrency, rateLine } from '@/lib/currency'
+
+describe('Konversi mata uang cetak', () => {
+  it('IDR → USD dan USD → IDR memakai kurs dokumen; tanpa kurs atau EUR tidak dikonversi', () => {
+    const a = printCurrency('IDR', 'USD', 16250)
+    expect(a).toMatchObject({ cur: 'USD', converted: true }); expect(convert(26182500, a)).toBe(1611.23)
+    const b = printCurrency('USD', 'IDR', 16000); expect(b.cur).toBe('IDR'); expect(convert(10.5, b)).toBe(168000)
+    expect(printCurrency('IDR', 'USD', null)).toMatchObject({ cur: 'IDR', converted: false })
+    expect(printCurrency('EUR', 'USD', 17000)).toMatchObject({ cur: 'EUR', converted: false })
+    expect(printCurrency('IDR', null, 16000).converted).toBe(false)
+    expect(rateLine(a)).toBe('Exchange rate: 1 USD = IDR 16.250')
+  })
+  it('cetak RO memakai mata uang dokumen (bukan selalu IDR); SQ USD tampil 2 desimal', () => {
+    const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'USD', items: [{ desc: 'A', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 1611.23 }], commentLines: [], discount: 0, vatRate: 0 })
+    expect(r.bound.cells.I40.startsWith('USD')).toBe(true)
+    const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
+    expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)
+  })
+})
 
 /* Mesin cetak dipertahankan dari prototype v5; test ini memastikan pengikatan data & pagination tetap benar
    setelah DTO dilepas dari model mock dan diisi dari baris database. */

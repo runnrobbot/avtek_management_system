@@ -17,6 +17,7 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 
@@ -87,6 +88,7 @@ function RoForm() {
   const [comp, setComp] = useState<UsComponent | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([blankLine()]); const [err, setErr] = useState<string | null>(null)
+  const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const pickComp = (c: UsComponent | null) => {
     setComp(c); if (!c) return
     setLines([{ ...blankLine(), sn: c.sn, remarks: c.scope }])
@@ -111,8 +113,10 @@ function RoForm() {
     if (!h.vendor_name.trim()) return setErr('Vendor wajib diisi.')
     const bad = lines.findIndex((l) => !l.part_number_id || !(l.qty > 0) || l.unit_price < 0)
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, harga ≥ 0 wajib.`)
+    if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     try {
       const id = await rpc<string>('ro_create', { p: { ...h, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments), us_component_id: comp?.id ?? null }, p_items: lines })
+      const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -130,6 +134,8 @@ function RoForm() {
             {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference', 'sm:col-span-2')}
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}{txt('scope', 'Scope', 'sm:col-span-2')}
+            <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <PrintCurrencyFields table="repair_orders" currency={cur} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
             <Field label="PPN (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <MoneyInput id={id} value={h.discount} onChange={(n) => setH({ ...h, discount: n })} />}</Field>
             <div className="sm:col-span-2 lg:col-span-3">{area('comments', 'Comments (satu per baris, dicetak)')}</div>
@@ -148,10 +154,10 @@ function RoForm() {
               <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub)}</dd></div>
-            <div className="flex justify-between text-ink-500"><dt>Discount</dt><dd className="tabular">{fmtMoney(tot.discount)}</dd></div>
-            <div className="flex justify-between"><dt>PPN ({h.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.ppn)}</dd></div>
-            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand)}</dd></div>
+            <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
+            <div className="flex justify-between text-ink-500"><dt>Discount</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
+            <div className="flex justify-between"><dt>PPN ({h.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.ppn, cur)}</dd></div>
+            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand, cur)}</dd></div>
           </dl>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
@@ -178,7 +184,7 @@ function RoDetail() {
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty/UOM', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remaks', cell: (i) => i.remarks || '-' },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price) },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, r.currency || 'IDR') },
     { key: 'rcv', header: 'Diterima', align: 'right', cell: (i) => fmtQty(i.qty_received) },
   ]
   return (
@@ -195,10 +201,11 @@ function RoDetail() {
         <Card title="Item" pad={false}>
           <DataTable columns={cols} rows={items} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub)}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount</dt><dd>{fmtMoney(tot.discount)}</dd></div>
-            <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn)}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand)}</dd></div>
+            <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
+            <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
         </Card>
+        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
         <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
         <AuditTrail docType="ro" docId={r.id} />

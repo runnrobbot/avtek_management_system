@@ -18,7 +18,7 @@ export interface CustomerSnapshot { name: string; code: string; category: CivMil
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
-  tax_rate: number; currency: 'IDR' | 'USD'; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
+  tax_rate: number; currency: 'IDR' | 'USD'; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
   created_by: string; created_at: string; updated_at: string
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
 }
@@ -77,7 +77,7 @@ export interface MtItem {
 
 export interface PurchaseOrder {
   id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
-  currency: string; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
+  currency: string; print_currency: string | null; fx_rate: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
   cancel_reason: string; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
@@ -90,6 +90,7 @@ export interface PoItem {
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
   method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
+  currency: string; print_currency: string | null; fx_rate: number | null
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string

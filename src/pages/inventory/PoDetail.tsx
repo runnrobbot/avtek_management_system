@@ -16,6 +16,7 @@ import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { EximPanel } from '@/components/EximPanel'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
+import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { PrintButton } from '@/print/PrintPreview'
 
 type PoLine = PoItem & { material_tickets: { no: string } | null }
@@ -77,6 +78,7 @@ export default function PoDetail() {
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
           </dl>
         </Card>
+        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} total={tot.total} canEdit={canDo(role, 'po.create') && o.status !== 'Cancelled'} onSaved={reload} />
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Dapat dilengkapi setelah PO terbit." canEdit={canDo(role, 'po.create')} onSaved={reload}
           fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />

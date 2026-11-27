@@ -18,6 +18,7 @@ import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shar
 import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { ProductionProgress } from '@/components/ProductionProgress'
+import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -106,6 +107,7 @@ export default function QuotationDetail() {
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand, q.currency)}</dd></div>
           </dl>
         </Card>
+        <CurrencyPanel doc="quotation" id={q.id} currency={q.currency} printCur={q.print_currency} rate={q.fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Penerusan & dokumen lanjutan">
             <div className="space-y-3 text-[13px]">

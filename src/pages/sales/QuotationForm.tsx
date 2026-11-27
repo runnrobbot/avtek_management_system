@@ -17,6 +17,7 @@ import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CustomerPicker, PnPicker } from '@/components/shared'
+import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string }
 const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '' })
@@ -29,13 +30,14 @@ export default function QuotationForm() {
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', shop: 'Workshop' as ShopLine, reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
   const [sig, setSig] = useState<string | null>(null)
+  const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [lines, setLines] = useState<Line[]>([blank()])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, shop: d.q.shop ?? 'Workshop', reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null)
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 })
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note })))
   }, [existing.data])
   if (existing.loading && id) return <Spinner />
@@ -52,6 +54,7 @@ export default function QuotationForm() {
     if (!h.subject.trim()) return setErr('Perihal wajib diisi.')
     if (!issuer.name.trim()) return setErr('Nama perusahaan (PT) penerbit wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
+    if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     const bad = lines.findIndex((l) => (!l.part_number_id && (!l.pn.trim() || !l.description.trim())) || !(l.qty > 0) || l.unit_price < 0)
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, dan harga ≥ 0 wajib diisi.`)
     try {
@@ -60,6 +63,8 @@ export default function QuotationForm() {
         p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: h.subject, shop: type === 'RQ' ? h.shop : null, reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trim()).filter(Boolean) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note })),
       })
+      const cp = currencyPayload(cv, h.currency)
+      if (cp.print_currency || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
       toast('success', id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -90,6 +95,7 @@ export default function QuotationForm() {
             <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
             <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value as 'IDR' })}><option>IDR</option><option>USD</option></select>}</Field>
             <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
+            <PrintCurrencyFields table="quotations" currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
           </div>
         </Card>
         <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu kondisi per baris.">

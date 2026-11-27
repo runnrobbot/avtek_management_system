@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
 import { bindDO, bindJO, bindPO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, PO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type RQPrint } from '@/forms/dto'
+import { convert, printCurrency, rateLine } from '@/lib/currency'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild } from './Docs'
 import { PDRDoc } from './PdrDoc'
@@ -44,25 +45,28 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     }
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
-      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: o.currency,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: i.unit_price })), commentLines: lines(o.comments), internalRef: o.internal_ref, other: o.other_amount, vatRate: o.vat_rate })
+      const pc = printCurrency(o.currency, o.print_currency, o.fx_rate)
+      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: pc.cur,
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: convert(i.unit_price, pc) })), commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], internalRef: o.internal_ref, other: convert(o.other_amount, pc), vatRate: o.vat_rate })
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), pages: gridPages(PO_SPEC, bound, pages), draft: o.status === 'Cancelled',
-        note: 'Other mengurangi total sebelum Vat.' }
+        note: pc.converted ? `Other mengurangi total sebelum Vat. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Other mengurangi total sebelum Vat.' }
     }
     case 'ro': {
       const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)
-      const { bound, pages } = bindRO({ signerName: r.signer_name || 'Harjady Halim', signerTitle: r.signer_title || 'Director', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: i.unit_price })), commentLines: r.comments.filter(Boolean), discount: r.discount, vatRate: r.vat_rate })
-      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: gridPages(RO_SPEC, bound, pages), note: 'Discount mengurangi total sebelum PPN.' }
+      const pc = printCurrency(r.currency || 'IDR', r.print_currency, r.fx_rate)
+      const { bound, pages } = bindRO({ signerName: r.signer_name || 'Harjady Halim', signerTitle: r.signer_title || 'Director', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, cur: pc.cur,
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: convert(i.unit_price, pc) })), commentLines: [...r.comments.filter(Boolean), ...(pc.converted ? [rateLine(pc)] : [])], discount: convert(r.discount, pc), vatRate: r.vat_rate })
+      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: gridPages(RO_SPEC, bound, pages), note: pc.converted ? `Discount mengurangi total sebelum PPN. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Discount mengurangi total sebelum PPN.' }
     }
     case 'rq': case 'sq': {
       const q = await one<Quotation>('quotations', id); const it = await many<QuotationItem>('quotation_items', 'quotation_id', id)
+      const pc = printCurrency(q.currency, q.print_currency, q.fx_rate)
       const p: RQPrint = { no: q.no, date: q.quote_date, issuer: q.issuer ?? { name: '', address: '', phone: '', email: '' }, preparedTitle: q.prepared_by_title ?? '', preparedSig: q.prepared_signature, customerName: q.customer_signer_name || undefined, customerSig: q.customer_signature, customerLines: [q.customer_snapshot.name, ...q.customer_snapshot.address.split('\n').filter(Boolean), ...(q.customer_snapshot.country ? [q.customer_snapshot.country] : [])], attention: q.attention, reference: q.reference, validUntil: q.valid_until ?? '',
-        paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: q.currency, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: i.unit_price, tat: i.tat })), conditions: q.conditions, taxRate: q.tax_rate }
+        paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: pc.cur, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: convert(i.unit_price, pc), tat: i.tat })), conditions: [...q.conditions, ...(pc.converted ? [rateLine(pc)] : [])], taxRate: q.tax_rate }
       const draft = q.status === 'Draft' || q.status === 'Cancelled'
-      const note = draft ? 'Quotation masih Draft/Batal — cetakan diberi tanda DRAFT.' : undefined
+      const note = [draft ? 'Quotation masih Draft/Batal — cetakan diberi tanda DRAFT.' : '', pc.converted ? `Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''].filter(Boolean).join(' ') || undefined
       if (q.type === 'SQ') {
-        const s = bindSQ({ ...p, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.cond ?? '', unitPrice: i.unit_price, lead: i.tat })) })
+        const s = bindSQ({ ...p, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.cond ?? '', unitPrice: convert(i.unit_price, pc), lead: i.tat })) })
         return { title: `Sales Quotation ${q.no}`, code: FORM_CODE.sq, fileName: file('SQ', q.no), draft, pages: gridPages(SQ_SPEC, s.bound, s.pages), note }
       }
       const { bound, pages } = bindRQ(p)

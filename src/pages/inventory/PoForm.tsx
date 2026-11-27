@@ -12,6 +12,7 @@ import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
 interface MtLine { mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean }
 const commentsFor = (mts: MaterialTicket[], lines: MtLine[]) => mts.map((m) => [
@@ -22,6 +23,7 @@ export default function PoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([])
   const [pf, setPf] = useState({ ship_attn: '' })
+  const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, comments: '', internal_note: '' })
   const [commentsTouched, setCommentsTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
   const addMt = useCallback(async (mtId: string) => {
@@ -49,6 +51,7 @@ export default function PoForm() {
     const ml = mtLines.filter((l) => l.use)
     if (!ml.length) return setErr('PO minimal berisi satu item dari Material Ticket yang disetujui.')
     const badMt = ml.find((l) => !(l.qty > 0) || l.qty > purchaseNeed(l.item) || l.unit_price < 0)
+    if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
     try {
       const id = await rpc<string>('po_create', {
@@ -56,6 +59,7 @@ export default function PoForm() {
         p_items: [...ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time }))],
       })
       await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
+      const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
       toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -96,7 +100,8 @@ export default function PoForm() {
             <Field label="Method">{(id) => <input id={id} className="input" value={h.method} onChange={(e) => setH({ ...h, method: e.target.value })} />}</Field>
             <Field label="Terms">{(id) => <input id={id} className="input" value={h.terms} onChange={(e) => setH({ ...h, terms: e.target.value })} />}</Field>
             <Field label="FOB">{(id) => <input id={id} className="input" value={h.fob} onChange={(e) => setH({ ...h, fob: e.target.value })} />}</Field>
-            <Field label="Currency">{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value })}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Currency">{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label="Vat (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             <Field label="Other (potongan)" hint="Mengurangi total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>
             <Field label="Comments or Special Instruction (dicetak)" hint="Terisi otomatis dari MT; dapat disunting." className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={h.comments} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
