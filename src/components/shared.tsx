@@ -29,7 +29,7 @@ export function AttachmentsPanel({ docType, docId, canUpload }: { docType: DocTy
   }
   const open = async (path: string) => { try { window.open(await attachmentUrl(path), '_blank', 'noopener') } catch (e) { toast('error', (e as Error).message) } }
   return (
-    <Card title="Dokumen pendukung" subtitle="Disimpan di Supabase Storage (privat). Maks. 10 MB per file." pad={false}
+    <Card title="Dokumen pendukung" subtitle="Hanya dapat dibuka pengguna yang berwenang. Maks. 10 MB per file." pad={false}
       actions={canUpload && <><input ref={input} type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => void upload(e.target.files)} />
         <Button size="sm" v="secondary" icon={FileUp} busy={busy} onClick={() => input.current?.click()}>Unggah</Button></>}>
       {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : !data?.length ? <EmptyState icon={Paperclip} title="Belum ada lampiran" /> : (
@@ -150,4 +150,4 @@ export function QuotationPicker({ type, value, label, onChange, id, approvedOnly
 }
 
 export const DocNo = ({ children }: { children: string }) => <span className="font-mono text-[12.5px] font-medium text-ink-900">{children}</span>
-export const Pending = ({ children }: { children: string }) => <Badge tone="gold">Pending confirmation: {children}</Badge>
+export const Pending = ({ children }: { children: string }) => <Badge tone="gold">Menunggu konfirmasi: {children}</Badge>

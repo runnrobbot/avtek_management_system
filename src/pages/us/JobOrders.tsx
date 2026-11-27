@@ -127,7 +127,7 @@ function JoForm() {
         </Card>
         <Card title="Data JO">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="1. JO No." required hint={`Format penomoran pending confirmation. Terakhir: ${last.data?.[0]?.jo_no ?? '-'}`}>{(id) => <input id={id} className="input font-mono" value={f.jo_no} onChange={(e) => setF({ ...f, jo_no: e.target.value })} placeholder="1001-05A26" />}</Field>
+            <Field label="1. JO No." required hint={`Diisi manual sampai penomoran otomatis JO aktif. Nomor terakhir: ${last.data?.[0]?.jo_no ?? '-'}`}>{(id) => <input id={id} className="input font-mono" value={f.jo_no} onChange={(e) => setF({ ...f, jo_no: e.target.value })} placeholder="mis. 1001-05A26" />}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" required>{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder={comp ? '1 EA' : 'otomatis dari RQ'} />}</Field>

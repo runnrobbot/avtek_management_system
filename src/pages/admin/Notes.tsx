@@ -1,7 +1,15 @@
 import { CheckCircle2, HelpCircle } from 'lucide-react'
 import { AUDIT } from '@/forms/audit'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Badge, Card, Collapsible } from '@/components/ui/primitives'
+import { Badge, Card, Collapsible, type Tone } from '@/components/ui/primitives'
+import type { AuditStatus } from '@/forms/audit'
+
+const STATUS: Record<AuditStatus, { label: string; tone: Tone }> = {
+  Matched: { label: 'Sesuai', tone: 'green' },
+  'Partially Matched': { label: 'Sebagian besar sesuai', tone: 'amber' },
+  'Pending Validation': { label: 'Menunggu pengecekan', tone: 'amber' },
+  'Reference Missing': { label: 'Contoh form belum ada', tone: 'red' },
+}
 
 /* Aturan terkonfirmasi dipisahkan dari keputusan yang masih menunggu konfirmasi AVTEK.
    Implementasi untuk butir pending bersifat sementara dan mudah diubah (lihat kolom "Perilaku saat ini"). */
@@ -37,7 +45,7 @@ const PENDING: [string, string][] = [
   ['Data register Quality System', 'Menunggu file Excel dari Quality untuk dimigrasikan; field mengikuti usulan awal.'],
   ['Nama PDR: Production Defect Report vs Product Discrepancy Report', 'Menu memakai "PDR (AT-059R1)"; judul cetak mengikuti form asli.'],
   ['Role tersendiri untuk personel Exim', 'Memakai role Purchasing.'],
-  ['Harga PO/RO untuk Store', 'Tidak ditampilkan di layar Store; pembatasan di level database belum diterapkan.'],
+  ['Harga PO/RO untuk Store', 'Tidak ditampilkan di layar Store, tetapi aksesnya belum dikunci penuh di sistem.'],
   ['Sumber nama Store Keeper pada cetak MT', 'Diambil dari pengguna Store yang melakukan cek stok.'],
   ['PDR AT-059R1: penomoran blok form vs Completion Guide', 'Form memakai (21)–(27); Completion Guide bergeser sampai (29). Aplikasi mengikuti nomor yang tercetak di form.'],
   ['PDR: siapa "Additional Approval" (26)–(27)', 'Mengikuti Completion Guide no. 28–29 (customer); dicatat oleh Store/Quality.'],
@@ -46,18 +54,18 @@ const PENDING: [string, string][] = [
 export default function Notes() {
   return (
     <>
-      <PageHeader title="Pending Confirmation" crumbs={[{ label: 'Administrasi' }, { label: 'Pending Confirmation' }]} subtitle="Aturan yang sudah terkonfirmasi dipisahkan dari keputusan yang masih menunggu konfirmasi AVTEK. Tidak ada aturan pending yang dikunci permanen." />
+      <PageHeader title="Menunggu Konfirmasi" crumbs={[{ label: 'Administrasi' }, { label: 'Menunggu Konfirmasi' }]} subtitle="Aturan yang sudah disetujui dipisahkan dari keputusan yang masih menunggu konfirmasi manajemen. Aturan yang masih menunggu dapat diubah kapan saja." />
       <PageBody>
         <Collapsible title={<span className="inline-flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-600" />Aturan terkonfirmasi</span>}>
           <ul className="list-disc space-y-1.5 pl-5 text-[13px] text-ink-700">{CONFIRMED.map((c) => <li key={c}>{c}</li>)}</ul>
         </Collapsible>
         <Card title={<span className="inline-flex items-center gap-2"><HelpCircle size={15} className="text-gold-600" />Menunggu konfirmasi ({PENDING.length})</span>} pad={false}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-[13px]"><thead className="bg-ink-50 text-left text-[11px] uppercase tracking-wide text-ink-500"><tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Topik</th><th className="px-4 py-2">Perilaku saat ini (sementara)</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-[13px]"><thead className="bg-ink-50 text-left text-[11px] uppercase tracking-wide text-ink-500"><tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Topik</th><th className="px-4 py-2">Yang berlaku sementara</th></tr></thead>
             <tbody className="divide-y divide-ink-100">{PENDING.map(([k, v], i) => <tr key={k}><td className="px-4 py-2 text-ink-400">{i + 1}</td><td className="px-4 py-2 font-medium">{k}</td><td className="px-4 py-2 text-ink-600">{v}</td></tr>)}</tbody></table></div>
         </Card>
-        <Card title="Status kesesuaian form cetak" subtitle="Hasil audit layout dari prototype v5. Form XLSX belum dibandingkan langsung dengan cetakan Excel asli, sehingga tidak diklaim identik 100%." pad={false}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13px]"><thead className="bg-ink-50 text-left text-[11px] uppercase tracking-wide text-ink-500"><tr><th className="px-4 py-2">Form</th><th className="px-4 py-2">Sumber</th><th className="px-4 py-2">Catatan</th><th className="px-4 py-2">Status</th></tr></thead>
-            <tbody className="divide-y divide-ink-100">{AUDIT.map((a) => <tr key={a.code} className="align-top"><td className="px-4 py-2"><b>{a.code}</b><span className="block text-xs text-ink-500">{a.name}</span></td><td className="px-4 py-2 text-xs text-ink-600">{a.reference}</td><td className="px-4 py-2 text-xs text-ink-600">{a.missing}</td><td className="px-4 py-2"><Badge tone={a.status === 'Matched' ? 'green' : a.status === 'Reference Missing' ? 'red' : 'amber'}>{a.status}</Badge></td></tr>)}</tbody></table></div>
+        <Card title="Kesesuaian form cetak" subtitle="Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung dengan cetakan Excel asli, jadi bisa ada selisih kecil pada ukuran kolom atau huruf." pad={false}>
+          <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[13px]"><thead className="bg-ink-50 text-left text-[11px] uppercase tracking-wide text-ink-500"><tr><th className="px-4 py-2">Form</th><th className="px-4 py-2">Nama</th><th className="px-4 py-2">Status</th></tr></thead>
+            <tbody className="divide-y divide-ink-100">{AUDIT.map((a) => <tr key={a.code}><td className="px-4 py-2 font-semibold">{a.code}</td><td className="px-4 py-2 text-ink-700">{a.name}</td><td className="px-4 py-2"><Badge tone={STATUS[a.status].tone}>{STATUS[a.status].label}</Badge></td></tr>)}</tbody></table></div>
         </Card>
       </PageBody>
     </>

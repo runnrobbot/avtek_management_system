@@ -106,7 +106,7 @@ export default function Dashboard() {
   const recent = useAsync(() => must<AuditRow[]>(sb().from('audit_log').select('*').order('id', { ascending: false }).limit(12)), [])
   return (
     <>
-      <PageHeader title={`Selamat datang, ${profile?.full_name || profile?.email}`} subtitle={<>Ringkasan sesuai akses <b>{role ? ROLE_LABEL[role] : ''}</b>. Seluruh angka dihitung langsung dari database.</>} />
+      <PageHeader title={`Selamat datang, ${profile?.full_name || profile?.email}`} subtitle={<>Ringkasan sesuai akses <b>{role ? ROLE_LABEL[role] : ''}</b>. Angka diperbarui setiap halaman dibuka.</>} />
       <PageBody>
         {groups.error ? <Card><ErrorState error={groups.error} retry={groups.reload} /></Card> : !groups.data ? <Card><Skeleton rows={3} /></Card> : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

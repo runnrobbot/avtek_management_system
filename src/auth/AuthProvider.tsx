@@ -16,6 +16,20 @@ interface AuthCtx {
   refreshProfile: () => Promise<void>
 }
 const C = createContext<AuthCtx | null>(null)
+/** Pesan dari layanan login berbahasa Inggris; diterjemahkan agar mudah dipahami pengguna. */
+function authError(msg: string): Error {
+  const m = (re: RegExp) => re.test(msg)
+  return new Error(
+    m(/invalid login/i) ? 'Email atau password salah.'
+    : m(/not confirmed/i) ? 'Email belum dikonfirmasi. Periksa kotak masuk Anda.'
+    : m(/already registered|already exists/i) ? 'Email ini sudah terdaftar. Silakan masuk, atau pakai "Lupa password".'
+    : m(/password should|weak password|at least/i) ? 'Password terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf dan angka.'
+    : m(/rate limit|too many|security purposes/i) ? 'Terlalu banyak percobaan. Silakan coba lagi beberapa menit lagi.'
+    : m(/invalid.*email|email.*invalid/i) ? 'Format email tidak valid.'
+    : m(/signups? not allowed|signup.*disabled/i) ? 'Pendaftaran akun baru sedang ditutup. Hubungi Maintenance Manager.'
+    : m(/failed to fetch|network/i) ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
+    : 'Terjadi kendala saat memproses akun. Silakan coba lagi atau hubungi admin.')
+}
 export const useAuth = () => { const c = useContext(C); if (!c) throw new Error('useAuth di luar AuthProvider'); return c }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -46,16 +60,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     role: profile?.active ? profile.role : null,
     signIn: async (email, password) => {
       const { error } = await sb().auth.signInWithPassword({ email: email.trim(), password })
-      if (error) throw new Error(/invalid login/i.test(error.message) ? 'Email atau password salah.' : /not confirmed/i.test(error.message) ? 'Email belum dikonfirmasi. Periksa kotak masuk Anda.' : error.message)
+      if (error) throw authError(error.message)
     },
     signUp: async (email, password, fullName) => {
       const { data, error } = await sb().auth.signUp({ email: email.trim(), password, options: { data: { full_name: fullName.trim() } } })
-      if (error) throw new Error(error.message)
+      if (error) throw authError(error.message)
       return data.session ? 'done' : 'confirm'
     },
     resetPassword: async (email) => {
       const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
-      if (error) throw new Error(error.message)
+      if (error) throw authError(error.message)
     },
     signOut: async () => { await sb().auth.signOut() },
     refreshProfile: () => loadProfile(session),

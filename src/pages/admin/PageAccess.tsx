@@ -39,7 +39,7 @@ export function PageAccessPanel() {
 
   return (
     <Card title={<span className="inline-flex items-center gap-2"><LayoutGrid size={15} />Akses halaman per divisi</span>}
-      subtitle="Nyalakan atau matikan halaman yang dapat dibuka tiap divisi. Halaman yang dimatikan hilang dari menu dan datanya tertutup di database. Hak membuat/menyetujui dokumen tetap mengikuti role."
+      subtitle="Nyalakan atau matikan halaman yang dapat dibuka tiap divisi. Halaman yang dimatikan hilang dari menu dan datanya tidak dapat dibuka divisi tersebut. Hak membuat/menyetujui dokumen tetap mengikuti role."
       actions={changed > 0 && <Button size="sm" v="ghost" icon={RotateCcw} onClick={() => setReset(true)}>Kembalikan bawaan</Button>}>
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Divisi">
         {DIVISIONS.map((r) => (
@@ -66,7 +66,7 @@ export function PageAccessPanel() {
           })}
         </ul>
       )}
-      <div className="mt-3"><Alert kind="info">Dashboard, Audit Trail, Pending Confirmation, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.</Alert></div>
+      <div className="mt-3"><Alert kind="info">Dashboard, Audit Trail, Menunggu Konfirmasi, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.</Alert></div>
       <ConfirmDialog open={reset} title={`Kembalikan akses ${ROLE_LABEL[div]} ke bawaan?`} busy={act.busy} onClose={() => setReset(false)} onConfirm={() => void doReset()}>
         <p>{changed} perubahan pada divisi ini akan dihapus dan akses kembali seperti pengaturan awal aplikasi.</p>
       </ConfirmDialog>

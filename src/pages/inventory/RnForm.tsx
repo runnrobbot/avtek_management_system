@@ -157,7 +157,7 @@ export default function RnForm() {
             <Field label="(12) Suggestion">{(id) => <textarea id={id} className="input min-h-20" value={h.suggestion} onChange={(e) => setH({ ...h, suggestion: e.target.value })} />}</Field>
           </div>
         </Card>
-        <Card title="Dokumen pendukung" subtitle="Diunggah ke Supabase Storage setelah RN tersimpan (PDF/gambar/Excel/Word, maks. 10 MB).">
+        <Card title="Dokumen pendukung" subtitle="Diunggah setelah RN tersimpan (PDF, gambar, Excel, atau Word, maks. 10 MB).">
           <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
           {files.length > 0 && <ul className="mt-2 text-xs text-ink-600">{files.map((f) => <li key={f.name}>{f.name} · {bytes(f.size)}</li>)}</ul>}
         </Card>

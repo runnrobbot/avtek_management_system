@@ -23,7 +23,7 @@ export default function Audit() {
   ]
   return (
     <>
-      <PageHeader title="Audit Trail" crumbs={[{ label: 'Administrasi' }, { label: 'Audit Trail' }]} subtitle="Dicatat otomatis oleh database untuk setiap transaksi, perubahan status, dan perubahan master data. Tidak dapat diubah atau dihapus. Anda hanya melihat dokumen yang boleh diakses role Anda." />
+      <PageHeader title="Audit Trail" crumbs={[{ label: 'Administrasi' }, { label: 'Audit Trail' }]} subtitle="Dicatat otomatis oleh sistem untuk setiap transaksi, perubahan status, dan perubahan master data. Tidak dapat diubah atau dihapus. Anda hanya melihat dokumen yang boleh diakses divisi Anda." />
       <PageBody>
         <Card pad={false}>
           <Toolbar>

@@ -15,9 +15,9 @@ export function toDbError(e: PostgrestError | Error | { message?: string; code?:
   if (code === 'P0001') return new DbError(msg, code)                                   // aturan bisnis dari RPC
   if (code === '42501') return new DbError(msg.includes('Akses ditolak') || msg.includes('belum aktif') ? msg : 'Akses ditolak: Anda tidak berwenang untuk aksi ini.', code)
   if (code === '23505') return new DbError('Data sudah ada (duplikat). Periksa kode/nama yang dimasukkan.', code)
-  if (code === '23514') return new DbError('Data tidak memenuhi aturan validasi database.', code)
+  if (code === '23514') return new DbError('Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.', code)
   if (code === 'PGRST301' || /JWT/i.test(msg)) return new DbError('Sesi berakhir. Silakan login kembali.', code)
-  if (/Failed to fetch|NetworkError/i.test(msg)) return new DbError('Tidak dapat terhubung ke server Supabase. Periksa koneksi.', code)
+  if (/Failed to fetch|NetworkError/i.test(msg)) return new DbError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', code)
   return new DbError(msg, code)
 }
 /** Membuka respons Supabase; baris dikembalikan sebagai tipe T yang dideklarasikan di lib/types (batas akses data). */

@@ -31,7 +31,7 @@ export default function Users() {
   ]
   return (
     <>
-      <PageHeader title="Pengguna & Role" crumbs={[{ label: 'Administrasi' }, { label: 'Pengguna' }]} subtitle="Pengguna mendaftar sendiri melalui Supabase Auth, lalu Maintenance Manager mengaktifkan dan memberi satu role sesuai tugas. Perubahan dicatat di audit trail." />
+      <PageHeader title="Pengguna & Role" crumbs={[{ label: 'Administrasi' }, { label: 'Pengguna' }]} subtitle="Pengguna mendaftar sendiri di halaman login, lalu Maintenance Manager mengaktifkan dan memberi satu role sesuai tugas. Perubahan dicatat di audit trail." />
       <PageBody>
         <Alert kind="info" title="Pengelola akses">Maintenance Manager mengaktifkan pengguna, memberi role (divisi), dan mengatur halaman yang dapat dibuka tiap divisi. Satu pengguna memiliki satu role.</Alert>
         <Card pad={false}>

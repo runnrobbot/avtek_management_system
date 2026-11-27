@@ -45,7 +45,7 @@ export default function Numbering() {
   const rows = series.data?.filter((s) => s.doc_type === sDoc) ?? []
   return (
     <>
-      <PageHeader title="Penomoran Dokumen" crumbs={[{ label: 'Administrasi' }, { label: 'Penomoran' }]} subtitle="Nomor diberikan otomatis oleh database saat dokumen dibuat (tanpa duplikasi) dan mulai dari 1 lagi setiap tahun." />
+      <PageHeader title="Penomoran Dokumen" crumbs={[{ label: 'Administrasi' }, { label: 'Penomoran' }]} subtitle="Nomor diberikan otomatis oleh sistem saat dokumen dibuat (tanpa duplikasi) dan mulai dari 1 lagi setiap tahun." />
       <PageBody>
         <Alert kind="warn" title="Melanjutkan nomor dari pencatatan manual">Saat go-live, isi nomor terakhir yang sudah dipakai di Excel agar nomor sistem melanjutkannya. Nomor tidak dapat dimundurkan. Format akhir tiap dokumen masih akan diatur Maintenance Manager; nomor JO masih diisi manual sampai 4 jenis JO disepakati dengan PPC.</Alert>
         <div className="grid gap-4 lg:grid-cols-2">

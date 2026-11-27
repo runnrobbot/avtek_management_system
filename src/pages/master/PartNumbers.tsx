@@ -44,7 +44,7 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
         <Field label="Alt. Part Number">{(id) => <input id={id} className="input font-mono" value={f.alt_pn} onChange={(e) => set('alt_pn', e.target.value)} />}</Field>
         <Field label="Description" required error={err.description} className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => set('description', e.target.value)} aria-invalid={!!err.description} />}</Field>
         <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => set('category', e.target.value as MatCategory)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
-        <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan (pending confirmation)</span>}</div>}</Field>
+        <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan</span>}</div>}</Field>
         <Field label="UOM" required error={err.uom}>{(id) => <input id={id} className="input uppercase" value={f.uom} onChange={(e) => set('uom', e.target.value)} />}</Field>
         <Field label="Manufacturer">{(id) => <input id={id} className="input" value={f.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />}</Field>
         <Field label="Effectivity">{(id) => <input id={id} className="input" value={f.effectivity} onChange={(e) => set('effectivity', e.target.value)} />}</Field>

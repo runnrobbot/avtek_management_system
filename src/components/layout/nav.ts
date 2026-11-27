@@ -48,6 +48,6 @@ export const NAV: NavSection[] = [
     { to: '/audit', label: 'Audit Trail', icon: History, read: 'any' },
     { to: '/admin/users', label: 'Pengguna & Role', icon: ShieldCheck, read: 'admin' },
     { to: '/admin/numbering', label: 'Penomoran Dokumen', icon: Hash, read: 'admin' },
-    { to: '/notes', label: 'Pending Confirmation', icon: HelpCircle, read: 'any' },
+    { to: '/notes', label: 'Menunggu Konfirmasi', icon: HelpCircle, read: 'any' },
   ] },
 ]

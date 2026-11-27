@@ -88,7 +88,7 @@ export default function QuotationForm() {
             <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
             <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
             <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value as 'IDR' })}><option>IDR</option><option>USD</option></select>}</Field>
-            <Field label="Vat (%)" hint="Tarif diisi Sales; ketentuan resmi pending confirmation.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
+            <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
           </div>
         </Card>
         <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu kondisi per baris.">

@@ -126,13 +126,17 @@ export function ConfigMissing({ problem }: { problem: string }) {
     <Frame>
       <div className={CARD}>
         <div className="mb-3 grid size-11 place-items-center rounded-xl bg-amber-50 text-amber-700"><Settings2 size={22} /></div>
-        <h1 className="font-display text-lg font-bold">Konfigurasi Supabase belum tersedia</h1>
-        <p className="mt-1 text-[13px] text-ink-600">{problem} Aplikasi tidak menampilkan data apa pun tanpa koneksi database.</p>
-        <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-[13px] text-ink-700">
+        <h1 className="font-display text-lg font-bold">Aplikasi belum terhubung ke server</h1>
+        <p className="mt-1 text-[13px] text-ink-600">AVIMS belum dapat dibuka karena pengaturan koneksi server belum lengkap. Silakan hubungi admin IT.</p>
+        <details className="mt-4 rounded-lg border border-ink-200 px-3 py-2 text-[12.5px] text-ink-600">
+        <summary className="cursor-pointer font-medium text-ink-700">Detail untuk admin IT</summary>
+        <p className="mt-2">{problem}</p>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5">
           <li>Salin <code className="rounded bg-ink-100 px-1">.env.example</code> menjadi <code className="rounded bg-ink-100 px-1">.env.local</code>.</li>
           <li>Isi <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_URL</code> dan <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_PUBLISHABLE_KEY</code> (sb_publishable_…) dari Supabase Dashboard → Project Settings → API Keys. Jangan memakai secret key.</li>
           <li>Jalankan migration di <code className="rounded bg-ink-100 px-1">supabase/migrations</code>, lalu restart <code className="rounded bg-ink-100 px-1">npm run dev</code>.</li>
         </ol>
+        </details>
       </div>
     </Frame>
   )
@@ -151,19 +155,19 @@ export function LoginScreen() {
     setBusy(true)
     try {
       if (mode === 'in') await signIn(email, password)
-      else if (mode === 'up') { const r = await signUp(email, password, name); setOk(r === 'confirm' ? 'Pendaftaran berhasil. Konfirmasi email Anda, lalu tunggu aktivasi role oleh Maintenance Manager.' : 'Pendaftaran berhasil. Akun menunggu aktivasi role oleh Maintenance Manager.') }
-      else { await resetPassword(email); setOk('Jika email terdaftar, tautan reset password telah dikirim.') }
+      else if (mode === 'up') { const r = await signUp(email, password, name); setOk(r === 'confirm' ? 'Pendaftaran berhasil. Buka email Anda untuk konfirmasi, lalu tunggu Maintenance Manager mengaktifkan akses Anda.' : 'Pendaftaran berhasil. Akun Anda menunggu aktivasi akses oleh Maintenance Manager.') }
+      else { await resetPassword(email); setOk('Jika email tersebut terdaftar, tautan untuk membuat password baru sudah dikirim. Periksa juga folder spam.') }
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
     <Frame>
       <form onSubmit={submit} className={CARD} noValidate>
         <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar akun' : 'Reset password'}</h1>
-        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'Akun baru belum memiliki akses sampai role diaktifkan Maintenance Manager.' : 'Gunakan akun Supabase Auth perusahaan Anda.'}</p>
+        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'Akun baru dapat dipakai setelah Maintenance Manager mengaktifkan akses sesuai divisi Anda.' : mode === 'reset' ? 'Masukkan email akun Anda. Kami akan mengirim tautan untuk membuat password baru.' : 'Masuk dengan email dan password akun AVIMS Anda.'}</p>
         <div className="mt-5 space-y-3">
-          {mode === 'up' && <Field label="Nama lengkap" required>{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />}</Field>}
-          <Field label="Email" required>{(id) => <input id={id} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" />}</Field>
-          {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />}</Field>}
+          {mode === 'up' && <Field label="Nama lengkap" required>{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Nama lengkap Anda" />}</Field>}
+          <Field label="Email" required>{(id) => <input id={id} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="nama@avtektransutama.com" />}</Field>
+          {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Masukkan password' : 'Minimal 8 karakter'} />}</Field>}
           {err && <Alert kind="error">{err}</Alert>}
           {ok && <Alert kind="success">{ok}</Alert>}
           <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar' : 'Kirim tautan reset'}</Button>
@@ -186,7 +190,7 @@ export function PendingActivation() {
       <div className={CARD}>
         <div className="mb-3 grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-600"><Clock3 size={22} /></div>
         <h1 className="font-display text-lg font-bold">Akun menunggu aktivasi</h1>
-        <p className="mt-1 text-[13px] text-ink-600">Akun <b>{profile?.email}</b> sudah terdaftar tetapi belum memiliki role aktif. Hubungi Maintenance Manager untuk mengaktifkan akses sesuai tugas Anda.</p>
+        <p className="mt-1 text-[13px] text-ink-600">Akun <b>{profile?.email}</b> sudah terdaftar tetapi belum diberi akses. Hubungi Maintenance Manager untuk mengaktifkan akses sesuai divisi Anda.</p>
         {profileError && <div className="mt-3"><Alert kind="error">{profileError}</Alert></div>}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button v="secondary" icon={RefreshCw} busy={busy} onClick={async () => { setBusy(true); await refreshProfile(); setBusy(false) }}>Periksa ulang</Button>

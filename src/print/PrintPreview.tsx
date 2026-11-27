@@ -35,7 +35,7 @@ export function PrintPreview({ kind, id, onClose }: { kind: DocKind; id: string;
           <Button v="secondary" icon={Download} onClick={() => setPrinting(doc)}>Unduh PDF</Button>
           <Button icon={Printer} onClick={() => setPrinting(doc)}>Cetak</Button>
         </>}>
-        {loading && !doc ? <Spinner label="Menyusun dokumen dari database…" /> : error ? <ErrorState error={error} retry={reload} /> : doc && (
+        {loading && !doc ? <Spinner label="Menyiapkan dokumen…" /> : error ? <ErrorState error={error} retry={reload} /> : doc && (
           <div className="space-y-3">
             {doc.draft && <Alert kind="warn" title="Dokumen bertanda DRAFT">Dokumen ini bukan dokumen resmi final (status draft/batal atau format resmi belum tersedia).</Alert>}
             <p className="text-[12px] text-ink-500">{doc.pages.length} halaman A4. Untuk PDF pilih tujuan <b>Save as PDF</b> pada dialog cetak; nama file sudah terisi <code>{doc.fileName}.pdf</code>.</p>
