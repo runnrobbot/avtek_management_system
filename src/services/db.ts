@@ -59,11 +59,6 @@ export async function listAll<T>(q: Omit<PageQuery, 'page' | 'pageSize'>, max = 
     if (rows.length < 1000 || out.length >= max) return out
   }
 }
-export async function getOne<T>(table: string, id: string, select = '*', col = 'id'): Promise<T | null> {
-  const { data, error } = await sb().from(table).select(select).eq(col, id).maybeSingle()
-  if (error) throw toDbError(error)
-  return (data as T | null) ?? null
-}
 export async function count(table: string, filter?: Record<string, string | string[]>): Promise<number> {
   let r = sb().from(table).select('id', { count: 'exact', head: true })
   Object.entries(filter ?? {}).forEach(([k, v]) => { r = Array.isArray(v) ? r.in(k, v) : r.eq(k, v) })

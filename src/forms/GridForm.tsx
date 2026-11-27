@@ -41,7 +41,6 @@ const renderText = (v: string): ReactNode => {
   return v
 }
 
-export const getLayout = (key: Spec['key']) => LAYOUTS[key]
 /** zoom agar area cetak muat di halaman A4 (margin dari pageMargins); fitToPage ⇒ selalu muat lebar; fixed ⇒ muat satu halaman. */
 export function pageZoom(key: Spec['key'], fixed: boolean) {
   const L = LAYOUTS[key]; const m = L.margins; const pw = (8.27 - (m.left || 0) - (m.right || 0)) * 96, ph = (11.69 - (m.top || 0) - (m.bottom || 0)) * 96
