@@ -18,3 +18,4 @@ tools/ui-check/out/
 tools/proposal/dist/
 tools/proposal/preview/
 tools/proposal/proposal.full.html
+tools/i18n/strings.json

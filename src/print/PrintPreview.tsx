@@ -39,13 +39,13 @@ export function PrintPreview({ kind, id, onClose }: { kind: DocKind; id: string;
           <div className="space-y-3">
             {doc.draft && <Alert kind="warn" title="Dokumen bertanda DRAFT">Dokumen ini bukan dokumen resmi final (status draft/batal atau format resmi belum tersedia).</Alert>}
             <p className="text-[12px] text-ink-500">{doc.pages.length} halaman A4. Untuk PDF pilih tujuan <b>Save as PDF</b> pada dialog cetak; nama file sudah terisi <code>{doc.fileName}.pdf</code>.</p>
-            <div className="-mx-5 overflow-auto bg-ink-200/70 p-4" style={{ maxHeight: '65dvh' }}>
+            <div translate="no" className="-mx-5 overflow-auto bg-ink-200/70 p-4" style={{ maxHeight: '65dvh' }}>
               <div style={{ width: '210mm', margin: '0 auto' }}><Pages doc={doc} preview /></div>
             </div>
           </div>
         )}
       </Modal>
-      {printing && createPortal(<div className="print-root"><Pages doc={printing} /></div>, document.body)}
+      {printing && createPortal(<div className="print-root" translate="no"><Pages doc={printing} /></div>, document.body)}
     </>
   )
 }

@@ -170,7 +170,7 @@ export function LoginScreen() {
           {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Masukkan password' : 'Minimal 8 karakter'} />}</Field>}
           {err && <Alert kind="error">{err}</Alert>}
           {ok && <Alert kind="success">{ok}</Alert>}
-          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar' : 'Kirim tautan reset'}</Button>
+          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar akun' : 'Kirim tautan reset'}</Button>
         </div>
         <div className="mt-4 flex flex-wrap justify-between gap-2 text-[13px]">
           {mode !== 'in' ? <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('in')}>Kembali ke login</button>

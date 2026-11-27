@@ -97,7 +97,7 @@ function JoCard({ b, showJo }: { b: JoBlock; showJo: boolean }) {
 
 /** Panel "Progres Produksi": dari JO (apa yang dikerjakan) atau dari RQ/SQ (apa saja yang berjalan di produksi). Tanpa harga. */
 export function ProductionProgress({ kind, id }: { kind: 'jo' | 'quotation'; id: string }) {
-  const { data, error, loading, reload } = useAsync(() => rpc<Progress>('production_progress', { p_kind: kind, p_id: id }), [kind, id])
+  const { data, error, loading, reload } = useAsync(async () => (await rpc<Progress | null>('production_progress', { p_kind: kind, p_id: id })) ?? { jobs: [], direct: null }, [kind, id])
   const direct = data?.direct && (data.direct.mts.length || data.direct.pos.length || data.direct.pick_lists.length) ? data.direct : null
   return (
     <Card title={<span className="inline-flex items-center gap-2"><Factory size={15} />Progres Produksi</span>}

@@ -21,7 +21,7 @@ export function RelatedPdr({ by, id }: { by: 'us' | 'jo'; id: string }) {
   return (
     <Card title={<span className="inline-flex items-center gap-2"><FileWarning size={15} />Product Discrepancy Report (AT-059R1)</span>}
       actions={canDo(role, 'pdr.manage') && <Button size="sm" v="secondary" icon={Plus} onClick={() => nav(`/pdr/new?${by}=${id}`)}>Buat PDR</Button>}>
-      {open.length > 0 && <div className="mb-3"><Alert kind="warn">{open.length} PDR masih Open untuk {by === 'us' ? 'komponen' : 'Job Order'} ini.</Alert></div>}
+      {open.length > 0 && <div className="mb-3"><Alert kind="warn">{by === 'us' ? `${open.length} PDR masih Open untuk komponen ini.` : `${open.length} PDR masih Open untuk Job Order ini.`}</Alert></div>}
       {!data?.length ? <p className="text-[13px] text-ink-500">Belum ada PDR.</p> : (
         <ul className="divide-y divide-ink-100 rounded-xl border border-ink-200">{data.map((p) => (
           <li key={p.id}><Link to={`/pdr/${p.id}`} className="flex flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-ink-50">

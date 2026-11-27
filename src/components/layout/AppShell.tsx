@@ -1,3 +1,4 @@
+import { setLang, useLang } from '@/i18n/lang'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Link, useLocation } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
@@ -76,6 +77,21 @@ function ProfileMenu() {
 
 const MOBILE_TABS = (): NavItem[] => NAV.flatMap((s) => s.items).filter((i) => i.short)
 
+/** Pilihan bahasa tampilan ID / EN di header. Seluruh teks halaman ikut berganti otomatis. */
+function LangSwitch() {
+  const lang = useLang()
+  return (
+    <div role="group" aria-label="Bahasa" translate="no" className="ml-1 inline-flex shrink-0 rounded-lg border border-ink-200 bg-white p-0.5 text-[11px] font-bold">
+      {(['id', 'en'] as const).map((l) => (
+        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l} title={l === 'id' ? 'Bahasa Indonesia' : 'English'}
+          className={cx('min-w-9 rounded-md px-2 py-1 transition', lang === l ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-500 hover:bg-ink-100 hover:text-ink-800')}>
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -117,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="hidden min-w-0 items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-400 sm:flex">
               <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Integrated Management System
             </div>
+            <LangSwitch />
             <div className="ml-auto"><ProfileMenu /></div>
           </div>
           <div className="h-0.5 bg-gradient-to-r from-brand-500 via-brand-400/60 to-transparent" />
