@@ -7,7 +7,11 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead, ROLE_LABEL } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
-import type { Customer, JobOrder, MaterialTicket, PickList, PickListItem, Quotation, QuotationForward, UsComponent } from '@/lib/types'
+import { JO_TYPES } from '@/lib/types'
+import type { Customer, JobOrder, JoType, MaterialTicket, PickList, PickListItem, Quotation, QuotationForward, ReceivingNotice, UsComponent } from '@/lib/types'
+
+const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
+type RnRef = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'customer_id'>
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -55,7 +59,7 @@ function JoList() {
   const t = useServerTable<JobOrder>({ table: 'job_orders', searchCols: ['jo_no', 'customer_name', 'part_description', 'pn', 'sn'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
   const fwd = useAsync(() => canDo(role, 'jo.create') ? must<(QuotationForward & { quotations: Pick<Quotation, 'no' | 'subject' | 'customer_snapshot'> | null })[]>(sb().from('quotation_forwards').select('*, quotations(no, subject, customer_snapshot)').eq('status', 'Pending').eq('target_role', role!)) : Promise.resolve([]), [role])
   const cols: Column<JobOrder>[] = [
-    { key: 'no', header: 'JO No.', sortKey: 'jo_no', mobile: 'title', cell: (j) => <DocNo>{j.jo_no}</DocNo> },
+    { key: 'no', header: 'JO No.', sortKey: 'jo_no', mobile: 'title', cell: (j) => <><DocNo>{j.jo_no}</DocNo>{j.jo_type && <span className="block text-[11.5px] text-ink-500">{joTypeLabel(j.jo_type)}</span>}</> },
     { key: 'date', header: 'Date', sortKey: 'jo_date', cell: (j) => fmtDate(j.jo_date) },
     { key: 'cust', header: 'Customer', cell: (j) => j.customer_name },
     { key: 'part', header: 'Part', cell: (j) => <>{j.part_description}<span className="block font-mono text-[11.5px] text-ink-500">{j.pn} {j.sn && `· SN ${j.sn}`}</span></> },
@@ -88,22 +92,28 @@ function JoForm() {
   // JO boleh diterbitkan sebelum approval customer (dikonfirmasi MM): semua RQ aktif dapat dipilih.
   const rqs = useAsync(() => must<Quotation[]>(sb().from('quotations').select('*').eq('type', 'RQ').not('status', 'in', '(Rejected,Cancelled)').order('created_at', { ascending: false }).limit(200)), [])
   const comps = useAsync(() => must<UsComponent[]>(sb().from('us_components').select('*').is('jo_id', null).neq('status', 'Delivered').order('received_date', { ascending: false }).limit(200)), [])
+  // RN US = penerimaan barang/pesawat customer; JO Hangar wajib merujuk RN saat pesawat masuk hangar.
+  const rns = useAsync(() => must<RnRef[]>(sb().from('receiving_notices').select('id, no, rn_date, supplier, customer_id').eq('source', 'US').order('rn_date', { ascending: false }).limit(200)), [])
+  const [rnId, setRnId] = useState('')
   const [qid, setQid] = useState(sp.get('quotation') ?? ''); const [cid, setCid] = useState(sp.get('us') ?? '')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
-  const [f, setF] = useState({ jo_no: '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
+  const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
   const [err, setErr] = useState<string | null>(null)
-  const last = useAsync(() => must<{ jo_no: string }[]>(sb().from('job_orders').select('jo_no').order('created_at', { ascending: false }).limit(1)), [])
   const q = rqs.data?.find((x) => x.id === qid) ?? fwd.data?.find((x) => x.quotation_id === qid)?.quotations ?? null
   const comp = comps.data?.find((c) => c.id === cid) ?? null
+  const rnRef = comp ? rns.data?.find((r) => r.id === comp.rn_id) ?? null : rns.data?.find((r) => r.id === rnId) ?? null
+  const rnRequired = role === 'ppic_hangar'
   useEffect(() => { if (comp && !f.main_work) setF((x) => ({ ...x, main_work: comp.scope })) }, [comp, f.main_work])
   const submit = () => act.run(async () => {
     setErr(null)
-    if (!q && !comp && !cust) return setErr('Tanpa RQ dan tanpa US Component, customer wajib dipilih.')
-    if (!f.jo_no.trim() || !f.ecd || !f.main_work.trim()) return setErr('Nomor JO, ECD, dan Main work wajib diisi.')
+    if (!f.jo_type) return setErr('Pilih jenis JO terlebih dahulu.')
+    if (rnRequired && !comp && !rnId) return setErr('JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.')
+    if (!q && !comp && !cust && !rnRef?.customer_id) return setErr('Tanpa RQ dan tanpa US Component, customer wajib dipilih.')
+    if (!f.ecd || !f.main_work.trim()) return setErr('ECD dan Main work wajib diisi.')
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, ...(comp ? {} : part), quotation_id: q?.id ?? null, us_component_id: comp?.id ?? null, customer_id: !q && !comp ? cust?.id ?? null : null } })
-      toast('success', `JO ${f.jo_no} diterbitkan.`); nav(`/jo/${id}`)
+      const id = await rpc<string>('jo_create', { p: { ...f, ...(comp ? {} : part), quotation_id: q?.id ?? null, us_component_id: comp?.id ?? null, rn_id: comp ? null : rnId || null, customer_id: !q && !comp ? cust?.id ?? null : null } })
+      toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
     }
     catch (e) { setErr((e as Error).message) }
   })
@@ -120,14 +130,18 @@ function JoForm() {
               {rqs.data?.map((r) => <option key={r.id} value={r.id}>{fwd.data?.some((x) => x.quotation_id === r.id) ? '★ ' : ''}{r.no} · {r.customer_snapshot.name} · {r.status}</option>)}</select>}</Field>
             <Field label="US Component" hint="Opsional (mis. JO inspeksi Hangar tanpa komponen).">{(id) => <select id={id} className="input" value={cid} onChange={(e) => setCid(e.target.value)}><option value="">Tanpa komponen</option>{comps.data?.map((c) => <option key={c.id} value={c.id}>{c.description} · SN {c.sn || '-'} ({c.customer_name})</option>)}</select>}</Field>
           </div>
-          {!q && !comp && <div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Customer" required hint="Tanpa RQ dan tanpa US Component: pilih customer dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => setCust(c ? { id: c.id, name: c.name } : null)} />}</Field></div>}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {comp ? <Field label="RN (Receiving Notice)" hint="Diambil dari RN penerimaan komponen.">{(id) => <input id={id} className="input font-mono" readOnly value={rnRef?.no ?? (comp.rn_id ? 'Terhubung' : '-')} />}</Field>
+              : <Field label="RN (Receiving Notice)" required={rnRequired} hint={rnRequired ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Opsional: RN US saat barang customer diterima.'}>{(id) => <select id={id} className="input" value={rnId} onChange={(e) => setRnId(e.target.value)}><option value="">{rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>}
+          </div>
+          {!q && !comp && <div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Customer" required={!rnRef?.customer_id} hint={rnRef?.customer_id ? 'Kosongkan untuk memakai customer dari RN.' : 'Tanpa RQ dan tanpa US Component: pilih customer dari Master Customer.'}>{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => setCust(c ? { id: c.id, name: c.name } : null)} />}</Field></div>}
           {pendingFwd?.note && <p className="mt-3 text-[13px] text-ink-600">Catatan Sales: {pendingFwd.note}</p>}
           {q && comp && q.customer_id !== comp.customer_id && <div className="mt-3"><Alert kind="warn" title="Customer berbeda">Customer RQ ({q.customer_snapshot.name}) berbeda dengan pemilik komponen ({comp.customer_name}). Pastikan referensi benar.</Alert></div>}
           {q && pendingFwd && <div className="mt-3"><Button size="sm" v="ghost" icon={Undo2} onClick={() => setRet(true)}>Kembalikan RQ ke Sales (input ulang)</Button></div>}
         </Card>
         <Card title="Data JO">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="1. JO No." required hint={`Diisi manual sampai penomoran otomatis JO aktif. Nomor terakhir: ${last.data?.[0]?.jo_no ?? '-'}`}>{(id) => <input id={id} className="input font-mono" value={f.jo_no} onChange={(e) => setF({ ...f, jo_no: e.target.value })} placeholder="mis. 1001-05A26" />}</Field>
+            <Field label="1. Jenis JO" required hint={f.jo_type ? `Nomor otomatis: JO.${f.jo_type}.nnn/DD/MM/YY` : 'Nomor JO dibuat otomatis sesuai jenis.'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{JO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" required>{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder={comp ? '1 EA' : 'otomatis dari RQ'} />}</Field>
@@ -157,12 +171,13 @@ function JoDetail() {
   const { data, error, loading, reload } = useAsync(async () => {
     const j = await must<JobOrder>(sb().from('job_orders').select('*').eq('id', id).single())
     const q = j.quotation_id && canRead(role, 'quotation') ? await must<Quotation>(sb().from('quotations').select('*').eq('id', j.quotation_id).single()) : null
-    return { j, q }
+    const rn = j.rn_id ? await must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', j.rn_id).single()).catch(() => null) : null
+    return { j, q, rn }
   }, [id, role])
   const [close, setClose] = useState(false)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('JO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { j, q } = data
+  const { j, q, rn } = data
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">JO {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
@@ -172,11 +187,12 @@ function JoDetail() {
       <PageBody>
         <Card title="AT-009">
           <KVGrid>
-            <KV k="1. JO No." v={j.jo_no} mono /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
+            <KV k="1. JO No." v={j.jo_no} mono /><KV k="Jenis JO" v={joTypeLabel(j.jo_type)} /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
             <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={j.amendment} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
             <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={j.additional_work} /><KV k="Date" v={fmtDate(j.jo_date)} />
             <KV k="Jalur" v={j.shop} /><KV k="W.O" v={j.wo} />
             <KV k="RQ" v={q ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${q.id}`}>{q.no}</Link> : j.quotation_id ? 'Terhubung' : 'Tanpa RQ'} />
+            <KV k="RN" v={rn ? (canRead(role, 'rn') ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link> : <span className="font-mono">{rn.no}</span>) : '-'} />
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>

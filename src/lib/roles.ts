@@ -41,7 +41,7 @@ export const ACT = {
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
   'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'],
   'admin.users': ['maintenance_manager'], 'qs.manage': ['quality', 'maintenance_manager'],
-  'pdr.manage': ['store', 'quality'], 'pdr.sign.logistic': ['store'], 'pdr.sign.qa': ['quality'], 'pdr.cancel': ['quality', 'maintenance_manager'],
+  'pdr.manage': ['store'], 'pdr.sign.logistic': ['store'], 'pdr.sign.qa': ['store'], 'pdr.cancel': ['store', 'maintenance_manager'],
 } satisfies Record<string, Role[]>
 export type Action = keyof typeof ACT
 
@@ -77,5 +77,5 @@ export const canDo = (role: Role | null | undefined, a: Action) => !!role && (AC
 
 // Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).
 export const MT_SOURCE_BY_ROLE: Partial<Record<Role, MtSource[]>> = {
-  ppic_workshop: ['PPIC_WORKSHOP', 'RQ', 'SQ'], ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION'], store: ['FLOATING'],
+  ppic_workshop: ['PPIC_WORKSHOP', 'RQ', 'SQ'], ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION'], store: ['FLOATING', 'SQ'],
 }

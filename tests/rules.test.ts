@@ -3,7 +3,7 @@ import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed
 import { canDo, canRead, READ } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
-const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', ...p })
+const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', pn_status: 'OK', pn_request_id: null, ...p })
 
 describe('aturan MT', () => {
   it('kebutuhan pembelian = request − tersedia saat check − sudah dipesan', () => {

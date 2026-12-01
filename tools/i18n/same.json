@@ -611,5 +611,22 @@
 "· SN",
 "· outstanding",
 "· request",
-"· target SVC {0}"
+"· target SVC {0}",
+"001/MM/YY/RN/RO",
+"Duty Tax",
+"Freight / Duty",
+"Freight Cost",
+"JO-CN",
+"JO-CS",
+"JO-INT",
+"JO-MC",
+"JO.CN.001/DD/MM/YY",
+"JO.CS.001/DD/MM/YY",
+"JO.INT.001/DD/MM/YY",
+"JO.MC.001/DD/MM/YY",
+"RN-RO",
+"Job Order Civil Caplist (AT-009)",
+"Job Order Civil No Cap (AT-009)",
+"Job Order Internal (AT-009)",
+"Job Order Militer Caplist/No Cap (AT-009)"
 ]

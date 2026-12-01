@@ -17,6 +17,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
@@ -136,6 +137,7 @@ export default function QuotationForm() {
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
                     <Field label="Remarks" hint="Tercetak di kolom Remarks." className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.note} onChange={(e) => setL(i, { note: e.target.value })} />}</Field>
+                    <div className="sm:col-span-6 lg:col-span-12"><PriceHistory key={`${l.part_number_id ?? ''}|${l.pn}`} pn={l.pn} partNumberId={l.part_number_id} excludeQuotationId={id} onUse={(n) => setL(i, { unit_price: n })} /></div>
                     <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></div>
                   </div>
                 </motion.div>

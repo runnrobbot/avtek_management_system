@@ -4,7 +4,7 @@ import { Download, Plane } from 'lucide-react'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { count, listAll } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
-import { fmtDate, fmtQty } from '@/lib/format'
+import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Button, Card, EmptyState, type Tone } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -17,6 +17,7 @@ interface EximItem {
   id: string; line_no: number; pn: string; sn: string; description: string; qty: number; uom: string; qty_received: number
   internal_ref: string; reference: string; exp_shipper: string; exp_awb: string; exp_ship_date: string | null
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string; last_rn_no: string | null; last_rn_date: string | null; stage: string
+  freight_cost: number; duty_tax: number; exim_currency: string; eo_no: string
 }
 
 const STAGES: { value: string; tone: Tone }[] = [
@@ -33,7 +34,8 @@ const REKAP: CsvColumn<EximItem>[] = [
   { header: 'Description', value: (r) => r.description }, { header: 'Qty', value: (r) => r.qty }, { header: 'UoM', value: (r) => r.uom }, { header: 'Internal Ref (MT)', value: (r) => r.internal_ref },
   { header: 'Reff / Scope', value: (r) => r.reference }, { header: 'Shipper Export', value: (r) => r.exp_shipper }, { header: 'AWB Export', value: (r) => r.exp_awb },
   { header: 'Tgl Export', value: (r) => r.exp_ship_date }, { header: 'Shipper Import', value: (r) => r.imp_shipper }, { header: 'AWB Import', value: (r) => r.imp_awb },
-  { header: 'Tgl Import', value: (r) => r.imp_ship_date }, { header: 'Catatan Exim', value: (r) => r.exim_note }, { header: 'Qty Diterima', value: (r) => r.qty_received },
+  { header: 'Tgl Import', value: (r) => r.imp_ship_date }, { header: 'Freight Cost', value: (r) => Number(r.freight_cost) || '' }, { header: 'Duty Tax', value: (r) => Number(r.duty_tax) || '' },
+  { header: 'Mata Uang Biaya', value: (r) => r.exim_currency }, { header: 'No. EO', value: (r) => r.eo_no }, { header: 'Catatan Exim', value: (r) => r.exim_note }, { header: 'Qty Diterima', value: (r) => r.qty_received },
   { header: 'RN Terakhir', value: (r) => r.last_rn_no }, { header: 'Tgl RN', value: (r) => r.last_rn_date }, { header: 'Tahap', value: (r) => r.stage },
 ]
 
@@ -65,6 +67,7 @@ export default function EximDashboard() {
     { key: 'item', header: 'Item', cell: (r) => <span><span className="font-mono text-[12px]">{r.pn}</span>{r.sn && <span className="text-ink-500"> · S/N {r.sn}</span>}<br /><span className="text-xs text-ink-500">{r.description}</span></span> },
     { key: 'qty', header: 'Diterima / Qty', cell: (r) => <span className="tabular">{fmtQty(r.qty_received)} / {fmtQty(r.qty)} {r.uom}</span> },
     { key: 'awb', header: 'Pengiriman (AWB)', cell: shipment },
+    { key: 'cost', header: 'Freight / Duty', cell: (r) => Number(r.freight_cost) || Number(r.duty_tax) ? <span className="text-[12px]">{fmtMoney(Number(r.freight_cost), r.exim_currency)}<br /><span className="text-ink-500">{fmtMoney(Number(r.duty_tax), r.exim_currency)}</span></span> : <span className="text-ink-400">-</span> },
     { key: 'rn', header: 'RN terakhir', cell: (r) => r.last_rn_no ? <span className="font-mono text-[12px]">{r.last_rn_no}</span> : '-' },
     { key: 'stage', header: 'Tahap', sortKey: 'stage', cell: (r) => <Badge tone={toneOf(r.stage)}>{r.stage}</Badge> },
   ]

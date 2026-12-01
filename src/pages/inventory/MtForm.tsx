@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, FilePlus2, Plus, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, FilePlus2, Keyboard, ListChecks, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -15,8 +15,11 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { JoPicker, PnPicker, QuotationPicker } from '@/components/shared'
 import { MT_SOURCE_LABEL } from './MtList'
 
-interface Line { pn: PartNumber | null; qty: number; sn: string; supplier: string; remarks: string; avail?: number }
-const blank = (): Line => ({ pn: null, qty: 1, sn: '', supplier: '', remarks: '' })
+interface NewPn { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }
+/** newPn terisi = PN belum ada di Master; diketik pemohon, baris MT berstatus PENDING sampai Engineering mendaftarkannya. */
+interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; supplier: string; remarks: string; avail?: number }
+const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' })
+const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', supplier: '', remarks: '' })
 // Kode unit pada nomor MT (contoh MT BRK, MT PRP). Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: 'STR', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: 'PRD', SQ: '', RQ: '' }
@@ -39,7 +42,7 @@ export default function MtForm() {
     catch (e) { setPnErr((e as Error).message) }
   })
   useEffect(() => { if (source && !hasSeries) setUnit((u) => u || UNIT_DEFAULT[source]) }, [source, hasSeries])
-  // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (hanya PN yang sudah tertaut Master)
+  // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (PN di luar Master masuk sebagai PN baru / PENDING)
   useEffect(() => {
     const qid = sp.get('quotation'); if (!qid) return
     void (async () => {
@@ -50,9 +53,12 @@ export default function MtForm() {
   const fillFromQuote = async (q: Quotation | null) => {
     if (!q) return
     const items = await must<(QuotationItem & { part_numbers: PartNumber | null })[]>(sb().from('quotation_items').select('*, part_numbers(*)').eq('quotation_id', q.id).order('line_no'))
-    const ls = items.filter((i) => i.part_numbers).map((i) => ({ ...blank(), pn: i.part_numbers, qty: i.qty }))
+    const ls = items.filter((i) => i.part_numbers || i.pn.trim()).map((i) => i.part_numbers
+      ? { ...blank(), pn: i.part_numbers, qty: i.qty }
+      : { ...blank(), newPn: { ...blankPn(), pn: i.pn.trim(), description: i.description, uom: i.uom || 'EA' }, qty: i.qty })
     if (ls.length) setLines(ls)
-    if (ls.length < items.length) setErr(`${items.length - ls.length} item quotation belum terdaftar di Master PN dan tidak dimasukkan.`)
+    const nNew = ls.filter((l) => l.newPn).length
+    if (nNew) setErr(`${nNew} item quotation belum terdaftar di Master PN; baris tersebut akan berstatus PENDING sampai diverifikasi Engineering.`)
   }
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   const pickPn = async (i: number, p: PartNumber | null) => {
@@ -64,12 +70,12 @@ export default function MtForm() {
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
     if (!/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
     if ((source === 'SQ' || source === 'RQ') && !quote) return setErr(`Pilih ${source} yang sudah disetujui customer.`)
-    const bad = lines.findIndex((l) => !l.pn || !(l.qty > 0))
-    if (bad >= 0) return setErr(`Baris ${bad + 1}: PN dan Qty > 0 wajib diisi.`)
+    const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
+    if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
     try {
       const id = await rpc<string>('mt_create', { p: { source, unit_code: unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, priority, ecd: ecd || null, note },
-        p_items: lines.map((l) => ({ part_number_id: l.pn!.id, qty: l.qty, sn: l.sn, supplier: l.supplier, remarks: l.remarks })) })
-      toast('success', 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
+        p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id }), qty: l.qty, sn: l.sn, supplier: l.supplier, remarks: l.remarks })) })
+      toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
   return (
@@ -90,7 +96,7 @@ export default function MtForm() {
             <Field label="Catatan" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
           </div>
         </Card>
-        <Card title="Item material" subtitle="PN wajib dari Master Part Number. PN yang belum terdaftar diajukan ke Engineering untuk direview. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
+        <Card title="Item material" subtitle="Pilih PN dari Master Part Number. Bila PN belum terdaftar, klik «PN baru» lalu ketik PN-nya; baris tersebut PENDING sampai diverifikasi Engineering. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
           actions={<><Button size="sm" v="ghost" icon={FilePlus2} onClick={() => { setPnErr(null); setPnReq({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' }) }}>Ajukan PN baru</Button>
             <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
@@ -98,13 +104,23 @@ export default function MtForm() {
               {lines.map((l, i) => (
                 <motion.div key={i} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                   <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-                    <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-4">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} />}</Field>
-                    <div className="text-[12px] text-ink-600 sm:col-span-6 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
+                    {l.newPn ? <>
+                      <Field label={`${i + 1}. PN baru`} required hint="Belum ada di Master; diverifikasi Engineering" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={l.newPn!.pn} onChange={(e) => setL(i, { newPn: { ...l.newPn!, pn: e.target.value } })} />}</Field>
+                      <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(id) => <input id={id} className="input" value={l.newPn!.description} onChange={(e) => setL(i, { newPn: { ...l.newPn!, description: e.target.value } })} />}</Field>
+                      <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.newPn!.uom} onChange={(e) => setL(i, { newPn: { ...l.newPn!, uom: e.target.value.toUpperCase() } })} />}</Field>
+                    </> : <>
+                      <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-4">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} />}</Field>
+                      <div className="text-[12px] text-ink-600 sm:col-span-6 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
+                    </>}
                     <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                     <Field label="S/N" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-                    <div className="flex items-end justify-end sm:col-span-2 lg:col-span-2">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
+                    <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-2">
+                      {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null })}>Pilih dari Master</Button>
+                        : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}
+                      {lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
                     <Field label="Supplier" className="sm:col-span-3 lg:col-span-4">{(id) => <input id={id} className="input" value={l.supplier} onChange={(e) => setL(i, { supplier: e.target.value })} />}</Field>
                     <Field label="Remarks" className="sm:col-span-3 lg:col-span-8">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
+                    {l.newPn && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 sm:col-span-6 lg:col-span-12">PENDING: PN ini diajukan otomatis ke Engineering. Stock check Store baru bisa dilakukan setelah Engineering mendaftarkan PN ke Master.</p>}
                   </div>
                 </motion.div>
               ))}

@@ -38,7 +38,7 @@ function PdrList() {
   return (
     <>
       <PageHeader title="Product Discrepancy Report (AT-059R1)" crumbs={[{ label: 'Quality System' }, { label: 'PDR' }]}
-        subtitle="Laporan kondisi tidak normal yang ditemukan pada part. Diisi Inspection Personnel, ditutup dengan tanda tangan Quality & Safety (blok 24). Tidak mengubah stok."
+        subtitle="Laporan kondisi tidak normal yang ditemukan pada part. Diisi dan ditandatangani oleh Store (termasuk blok 24 yang menutup PDR); Quality hanya melihat rekap. Tidak mengubah stok."
         actions={canDo(role, 'pdr.manage') && <Button icon={Plus} onClick={() => nav('/pdr/new')}>Buat PDR</Button>} />
       <PageBody>
         <Card pad={false}>
@@ -219,8 +219,8 @@ type Block = 'qs' | 'logistic' | 'qa' | 'additional'
 const BLOCK: Record<Block, { title: string; date?: boolean; who: string }> = {
   qs: { title: '(15) Quality & Safety', who: 'Inspection Personnel' },
   logistic: { title: '(16) Logistic In Charge', who: 'Logistic (Store)' },
-  qa: { title: '(24)–(25) Quality & Safety stamp, name & signature', date: true, who: 'Quality & Safety Manager — menutup PDR' },
-  additional: { title: '(26)–(27) Additional Approval', date: true, who: 'Customer (dicatat Store/Quality)' },
+  qa: { title: '(24)–(25) Quality & Safety stamp, name & signature', date: true, who: 'Dicatat Store atas nama Quality & Safety Manager — menutup PDR' },
+  additional: { title: '(26)–(27) Additional Approval', date: true, who: 'Customer (dicatat Store)' },
 }
 function PdrDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const { role, profile } = useAuth(); const toast = useToast(); const act = useAction()
@@ -254,7 +254,7 @@ function PdrDetail() {
           {open && canDo(role, 'pdr.cancel') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}</>} />
       <PageBody>
         {d.status === 'Cancelled' && <Alert kind="error" title="PDR dibatalkan">{d.cancel_reason}</Alert>}
-        {open && d.qa_date === null && <Alert kind="info">PDR ditutup (Closed) saat Quality &amp; Safety Manager menandatangani blok (24). Setelah itu isi PDR terkunci.</Alert>}
+        {open && d.qa_date === null && <Alert kind="info">PDR ditutup (Closed) saat Store mengisi tanda tangan blok (24) Quality &amp; Safety. Setelah itu isi PDR terkunci.</Alert>}
         <Card title="Blok (1)–(14)">
           <KVGrid>
             <KV k="Tanggal" v={fmtDate(d.pdr_date)} /><KV k="(1) JO" v={d.jo_no} mono /><KV k="(2) WO" v={d.wo_no} mono /><KV k="(3) Part Name" v={d.part_name} />

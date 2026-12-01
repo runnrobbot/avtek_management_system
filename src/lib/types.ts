@@ -54,7 +54,13 @@ export interface JobOrder {
   id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
+  jo_type: JoType | null; rn_id: string | null
 }
+/** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
+export type JoType = 'CS' | 'MC' | 'CN' | 'INT'
+export const JO_TYPES: { value: JoType; label: string }[] = [
+  { value: 'CS', label: 'JO.Civil Caplist' }, { value: 'MC', label: 'JO.Militer Caplist/No Cap' }, { value: 'CN', label: 'JO.Civil No Cap' }, { value: 'INT', label: 'JO.Int (Internal)' },
+]
 export interface StageMh { plan?: number; actual?: number }
 export interface UsComponent {
   id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
@@ -72,14 +78,17 @@ export interface MaterialTicket {
   approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
 }
 export interface MtItem {
-  id: string; mt_id: string; line_no: number; part_number_id: string; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
+  id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
   qty_available: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
+  /** PN baru yang diketik pemohon: Pending sampai Engineering mendaftarkannya (part_number_id masih kosong). */
+  pn_status: 'OK' | 'Pending' | 'Rejected'; pn_request_id: string | null
 }
 
 export interface PurchaseOrder {
   id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
   currency: string; print_currency: string | null; fx_rate: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
   cancel_reason: string; created_at: string
+  freight_cost: number; duty_tax: number; exim_currency: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   ship_attn: string; signer_name: string; signer_title: string
@@ -91,7 +100,7 @@ export interface PoItem {
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
   method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
-  currency: string; print_currency: string | null; fx_rate: number | null
+  currency: string; print_currency: string | null; fx_rate: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string

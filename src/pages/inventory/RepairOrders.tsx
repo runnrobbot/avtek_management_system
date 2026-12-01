@@ -44,7 +44,7 @@ const REKAP_RO: CsvColumn<RekapRo>[] = [
 
 function RoList() {
   const nav = useNavigate(); const { role } = useAuth(); const [status, setStatus] = useState(''); const toast = useToast(); const exp = useAction()
-  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'scope', 'exp_awb', 'imp_awb', 'exim_note'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
+  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'eo_no', 'scope', 'exp_awb', 'imp_awb', 'exim_note'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
     try {
       const rows = await listAll<RekapRo>({ table: 'v_rekap_ro', search: t.search, searchCols: ['ro_no', 'vendor_name', 'scope', 'exp_awb', 'imp_awb', 'exim_note', 'pn', 'sn'],
@@ -86,7 +86,7 @@ const fromMaster = (p: PartNumber | null): Partial<Line> => p ? { part_number_id
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [comp, setComp] = useState<UsComponent | null>(null)
-  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
+  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([blankLine()]); const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const pickComp = (c: UsComponent | null) => {
@@ -131,7 +131,7 @@ function RoForm() {
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference', 'sm:col-span-2')}
+            {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference')}{txt('eo_no', 'No. EO (Engineering Order)')}
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}{txt('scope', 'Scope', 'sm:col-span-2')}
             <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
@@ -194,7 +194,7 @@ function RoDetail() {
           {canDo(role, 'rn.create') && (r.status === 'Issued' || r.status === 'Partially Received') && <Button icon={PackageCheck} onClick={() => nav(`/receiving/new?source=RO&ro=${r.id}`)}>Terima kembali (RN)</Button>}</>} />
       <PageBody>
         <Card title="Header">
-          <KVGrid><KV k="Date" v={fmtDate(r.ro_date)} /><KV k="Reference" v={r.reference} /><KV k="Scope" v={r.scope} /><KV k="Buyer" v={r.buyer} /><KV k="Ship via / method" v={`${r.ship_via || '-'} / ${r.method || '-'}`} /><KV k="Terms / FOB" v={`${r.terms || '-'} / ${r.fob || '-'}`} />
+          <KVGrid><KV k="Date" v={fmtDate(r.ro_date)} /><KV k="Reference" v={r.reference} /><KV k="No. EO" v={r.eo_no || '-'} mono /><KV k="Scope" v={r.scope} /><KV k="Buyer" v={r.buyer} /><KV k="Ship via / method" v={`${r.ship_via || '-'} / ${r.method || '-'}`} /><KV k="Terms / FOB" v={`${r.terms || '-'} / ${r.fob || '-'}`} />
             <KV k="US Component" v={comp ? <Link className="text-brand-600 hover:underline" to={`/us/${comp.id}`}>{comp.description} · SN {comp.sn}</Link> : '-'} /></KVGrid>
           {r.comments.length > 0 && <p className="mt-3 whitespace-pre-line rounded-lg bg-ink-50 p-3 text-[12.5px]">{r.comments.join('\n')}</p>}
         </Card>

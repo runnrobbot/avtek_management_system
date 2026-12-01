@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TestDb, type Role } from './harness'
-/* PDR · AT-059R1: pengisian oleh Inspection Personnel, tanda tangan per blok, penutupan oleh Quality & Safety. */
+/* PDR · AT-059R1: diisi dan ditandatangani Store (dikonfirmasi: Quality tidak ikut alur, hanya melihat). MM dapat membatalkan. */
 let t: TestDb
 const u = {} as Record<Role, string>
 const id = {} as Record<string, string>
@@ -37,38 +37,38 @@ describe('PDR · AT-059R1', () => {
     await fails(t.rpc(u.store, 'pdr_save', [null, { rn_item_id: id.ri, description: 'duplikat' }]), /sudah memiliki PDR aktif/)
   })
   it('PN wajib dari Master PN atau NPN; PN ketikan bebas ditolak', async () => {
-    await fails(t.rpc(u.quality, 'pdr_save', [null, { part_name: 'X', pn: 'TYPED', description: 'x' }]), /Master Part Number, atau tandai NPN/)
-    const a = await t.rpc<string>(u.quality, 'pdr_save', [null, { part_number_id: id.pn, description: 'Corrosion', jo_no: '1001-05A26' }])
-    const b = await t.rpc<string>(u.quality, 'pdr_save', [null, { npn: true, part_name: 'Bracket', description: 'Crack', sn: 'NSN' }])
+    await fails(t.rpc(u.store, 'pdr_save', [null, { part_name: 'X', pn: 'TYPED', description: 'x' }]), /Master Part Number, atau tandai NPN/)
+    const a = await t.rpc<string>(u.store, 'pdr_save', [null, { part_number_id: id.pn, description: 'Corrosion', jo_no: '1001-05A26' }])
+    const b = await t.rpc<string>(u.store, 'pdr_save', [null, { npn: true, part_name: 'Bracket', description: 'Crack', sn: 'NSN' }])
     const r = await t.as<{ pn: string }>(u.quality, 'select pn from public.pdrs where id = any($1::uuid[]) order by no', [[a, b]])
     expect(r.map((x) => x.pn)).toEqual(['101-4083-1', 'NPN'])
   })
   it('tanda tangan per blok sesuai PIC; blok 24 menutup PDR dan mengunci isi', async () => {
     await fails(t.rpc(u.quality, 'pdr_sign', [id.pdr, 'logistic', 'Idris', SIG, null]), /Akses ditolak|tidak berwenang/)
+    await fails(t.rpc(u.quality, 'pdr_sign', [id.pdr, 'qa', 'QSM', SIG, null]), /Akses ditolak|tidak berwenang/)
     await t.rpc(u.store, 'pdr_sign', [id.pdr, 'logistic', 'Idris', SIG, null])
     await t.rpc(u.store, 'pdr_sign', [id.pdr, 'qs', 'Andi (Inspector)', SIG, null])
-    await fails(t.rpc(u.store, 'pdr_sign', [id.pdr, 'qa', 'Andi', SIG, null]), /Akses ditolak|tidak berwenang/)
-    await fails(t.rpc(u.quality, 'pdr_sign', [id.pdr, 'qa', 'QSM', 'javascript:alert(1)', null]), /tidak valid/)
-    await t.rpc(u.quality, 'pdr_sign', [id.pdr, 'qa', 'Q&S Manager', SIG, '2026-11-21'])
+    await fails(t.rpc(u.store, 'pdr_sign', [id.pdr, 'qa', 'QSM', 'javascript:alert(1)', null]), /tidak valid/)
+    await t.rpc(u.store, 'pdr_sign', [id.pdr, 'qa', 'Q&S Manager', SIG, '2026-11-21'])
     const d = await t.one<{ status: string; qa_date: string }>(u.store, 'select status, qa_date::text from public.pdrs where id = $1', [id.pdr])
     expect(d).toEqual({ status: 'Closed', qa_date: '2026-11-21' })
     await fails(t.rpc(u.store, 'pdr_save', [id.pdr, { rn_item_id: id.ri, description: 'ubah' }]), /Closed/)
-    await t.rpc(u.quality, 'pdr_sign', [id.pdr, 'additional', 'Customer Rep', SIG, '2026-11-22'])     // persetujuan tambahan tetap boleh setelah Closed
+    await t.rpc(u.store, 'pdr_sign', [id.pdr, 'additional', 'Customer Rep', SIG, '2026-11-22'])     // persetujuan tambahan tetap boleh setelah Closed
     const a = await t.as<{ action: string }>(u.quality, `select action from public.audit_log where doc_type = 'pdr' and doc_id = $1 order by id`, [id.pdr])
     expect(a.map((x) => x.action)).toEqual(['Create', 'Sign (16) Logistic', 'Sign (15) Quality & Safety', 'Sign (24) Quality & Safety — Closed', 'Sign (26) Additional Approval'])
   })
-  it('rekomendasi wajib sebelum blok 24; pembatalan oleh Quality/MM; stok tidak berubah', async () => {
-    const x = await t.rpc<string>(u.quality, 'pdr_save', [null, { npn: true, part_name: 'Seal', description: 'Leak' }])
-    await fails(t.rpc(u.quality, 'pdr_sign', [x, 'qa', 'QSM', null, null]), /minimal satu rekomendasi/)
-    await fails(t.rpc(u.store, 'pdr_cancel', [x, 'salah input']), /Akses ditolak|tidak berwenang/)
-    await t.rpc(u.quality, 'pdr_cancel', [x, 'salah input'])
+  it('rekomendasi wajib sebelum blok 24; pembatalan oleh Store/MM; stok tidak berubah', async () => {
+    const x = await t.rpc<string>(u.store, 'pdr_save', [null, { npn: true, part_name: 'Seal', description: 'Leak' }])
+    await fails(t.rpc(u.store, 'pdr_sign', [x, 'qa', 'QSM', null, null]), /minimal satu rekomendasi/)
+    await fails(t.rpc(u.quality, 'pdr_cancel', [x, 'salah input']), /Akses ditolak|tidak berwenang/)
+    await t.rpc(u.store, 'pdr_cancel', [x, 'salah input'])
     expect((await t.sql<{ n: number }>(`select count(*)::int n from public.stock_ledger where doc_type = 'pdr' or movement = 'RECEIPT'`))[0].n).toBe(0)   // PDR tidak menggerakkan stok
   })
   it('PDR menempel pada RN: selama PDR Open, item RN tidak dapat di-Accept ke stok', async () => {
     const x = await t.rpc<string>(u.store, 'pdr_save', [null, { rn_item_id: id.ri2, description: 'Qty kurang 1' }])
     await fails(t.rpc(u.store, 'rn_inspect', [id.ri2, 'Accepted', '', '', '']), /PDR yang masih Open/)
     await t.rpc(u.store, 'pdr_save', [x, { rn_item_id: id.ri2, description: 'Qty kurang 1', rec_completed: true }])
-    await t.rpc(u.quality, 'pdr_sign', [x, 'qa', 'QSM', null, null])
+    await t.rpc(u.store, 'pdr_sign', [x, 'qa', 'QSM', null, null])
     await t.rpc(u.store, 'rn_inspect', [id.ri2, 'Accepted', 'Dikonfirmasi pengirim', '', ''])
   })
   it('hak baca mengikuti akses halaman; Production tidak melihat PDR secara default', async () => {

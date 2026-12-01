@@ -14,13 +14,15 @@ const STATUS: Record<AuditStatus, { label: string; tone: Tone }> = {
 /* Aturan terkonfirmasi dipisahkan dari keputusan yang masih menunggu konfirmasi AVTEK.
    Implementasi untuk butir pending bersifat sementara dan mudah diubah (lihat kolom "Perilaku saat ini"). */
 const CONFIRMED = [
-  'Master PN dibuat & diubah hanya oleh Engineering; tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN. PN baru dapat diajukan pemohon lewat MT lalu direview Engineering.',
+  'Master PN dibuat & diubah hanya oleh Engineering; tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN. PN baru dapat diketik langsung di baris MT: baris berstatus PENDING sampai Engineering mendaftarkannya, dan stock check Store menunggu verifikasi tersebut.',
   'Kategori material: ROTABLE (Type ROT), CONSUMABLE (Type CON), RAW MATERIAL, CHEMICAL, TOOLS.',
   'Civil/Military tidak ada di Quotation (cukup tujuan customer); untuk JO/US jenisnya mengikuti nomor JO.',
   'Nomor form: RN AT-008R1, PDR AT-059R1, JO AT-009, MT AT-011R1, Pick List AT-074, PO AT-069, RO AT-107, DO AT-031. RQ dan SQ form Sales, tanpa nomor AT.',
   'Semua nomor dokumen otomatis, reset ke 0 tiap tahun. Pemohon wajib memilih seri (mis. MT BRK, MT PRP) sebelum nomor dibuat; seri diatur Maintenance Manager di menu Penomoran.',
   'Akses per divisi sesuai form (tidak per orang): Sales (RQ, SQ, history), Store (RN, PDR, MT, Pick List, DO, history & rekap; tanpa harga), PPIC Bizhub (JO, rekap US Component), PPIC Hangar (MT proyek & JO Hangar), Engineering (Master PN & review PN baru), Produksi (MT & Pick List), Purchasing (PO, RO, Exim, rekap stok).',
-  'MT diterbitkan PPIC Bizhub/Hangar, Produksi, dan Store. Setiap MT wajib approval Maintenance Manager tanpa batas nilai; approval biaya ada di manajemen.',
+  'MT diterbitkan PPIC Bizhub/Hangar, Produksi, dan Store. SQ untuk pekerjaan hangar: MT dibuat PPIC Hangar; SQ bukan hangar: MT dibuat Store. Setiap MT wajib approval Maintenance Manager tanpa batas nilai; approval biaya ada di manajemen.',
+  'Jenis JO: CS = JO.Civil Caplist, MC = JO.Militer Caplist/No Cap, CN = JO.Civil No Cap, INT = JO.Int. Nomor otomatis JO.<jenis>.nnn/DD/MM/YY, urut per jenis dan reset tiap tahun.',
+  'JO Hangar wajib merujuk RN yang dibuat Store saat pesawat/komponen masuk hangar.',
   'JO boleh terbit sebelum approval customer. Tidak setiap JO memiliki MT.',
   'RQ/SQ tidak wajib untuk produksi: JO dapat terbit tanpa RQ (customer dari US Component atau Master Customer). Bila ada RQ/SQ, progres produksinya terlihat dari halaman RQ/SQ.',
   'Dari JO Bizhub dan Hangar terlihat apa yang dikerjakan (US Component, MT, Pick List, PO, RO, PDR, DO); ringkasan semua JO ada di Monitoring Produksi.',
@@ -32,13 +34,14 @@ const CONFIRMED = [
   'U/S dan RAI wajib disertai catatan. Saldo awal / stock opname diposting Store tanpa approval.',
   'RN (5) Date = tanggal dokumen referensi pada (3)/(4); (7) Date = tanggal RN terbit. Tanggal isi dicetak di bawah tanda tangan RN.',
   'PDR menempel pada RN, dibuat saat penerimaan bermasalah (selisih qty, PN/SN tidak sesuai, cacat). Selama PDR Open, item tidak bisa di-Accept dan tidak masuk stok.',
-  'Data Exim diisi personel Exim di Purchasing per PO/RO, tanpa nomor tersendiri; Dashboard Exim menampilkan seluruh item PO/RO sampai penerimaan RN.',
+  'PDR diisi dan ditandatangani Store (termasuk blok 24 yang menutup PDR); Quality hanya melihat.',
+  'Data Exim (AWB, Shipper, Freight Cost, Duty Tax) diisi personel Exim di Purchasing per PO/RO, tanpa nomor tersendiri; Dashboard Exim menampilkan seluruh item PO/RO sampai penerimaan RN.',
+  'EO (Engineering Order) dicatat sebagai No. EO pada RO, bukan dokumen terpisah. Penerimaan dari RO memakai seri RN/RO; dari PO memakai RN/SS.',
   'Penanda tangan PO/RO: Harjady Halim (Director) sesuai template.',
-  'Divisi Quality mengisi register Quality System; Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).',
+  'Quality tidak masuk alur transaksi: hanya rekap input/output dan register Quality System (masa berlaku sertifikat). Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).',
   'RQ.431 hanya contoh format dari Sales.',
 ]
 const PENDING: [string, string][] = [
-  ['4 jenis JO (JO.Civil Caplist, JO.Militer Caplist/No Cap, JO.Civil No Cap, JO.Int) dan format nomornya', 'Masih dibahas dengan PPC. Nomor JO sementara diisi manual oleh PPIC dan wajib unik.'],
   ['Format akhir nomor tiap dokumen (Nomor otomatis/bulan/tahun dengan prefix JO., PDR., RN., PO., RO., DO., RQ., SQ., PL., MT.)', 'Format lama tetap dipakai sampai diatur Maintenance Manager; counter sudah reset per tahun.'],
   ['Dokumen mana saja yang memakai seri selain MT', 'Seri bisa disimpan untuk semua dokumen; yang diwajibkan saat membuat dokumen baru MT.'],
   ['Isian internal SQ yang tidak dicetak (harga modal, margin, komisi) dan paket overhaul dengan sub-part (contoh SQ.157)', 'Belum ada di sistem. Menunggu keputusan siapa yang boleh melihat, besaran komisi, dan cara pembagian harga paket.'],
@@ -48,7 +51,7 @@ const PENDING: [string, string][] = [
   ['Harga PO/RO untuk Store', 'Tidak ditampilkan di layar Store, tetapi aksesnya belum dikunci penuh di sistem.'],
   ['Sumber nama Store Keeper pada cetak MT', 'Diambil dari pengguna Store yang melakukan cek stok.'],
   ['PDR AT-059R1: penomoran blok form vs Completion Guide', 'Form memakai (21)–(27); Completion Guide bergeser sampai (29). Aplikasi mengikuti nomor yang tercetak di form.'],
-  ['PDR: siapa "Additional Approval" (26)–(27)', 'Mengikuti Completion Guide no. 28–29 (customer); dicatat oleh Store/Quality.'],
+  ['PDR: siapa "Additional Approval" (26)–(27)', 'Mengikuti Completion Guide no. 28–29 (customer); dicatat oleh Store.'],
 ]
 
 export default function Notes() {

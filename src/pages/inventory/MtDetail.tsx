@@ -45,11 +45,12 @@ export default function MtDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
   const { m, items, jo, q, pls, pos } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, await rpc<number>('stock_available', { p_pn: i.part_number_id })] as const)))
+  const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id }) : 0] as const)))
+  const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
     try {
       const s = await sysAvail(); const used: Record<string, number> = {}
-      setCheck(Object.fromEntries(items.map((i) => { const left = Math.max(0, s[i.id] - (used[i.part_number_id] ?? 0)); const v = Math.min(i.qty_request, left); used[i.part_number_id] = (used[i.part_number_id] ?? 0) + v; return [i.id, { sys: left, v }] })))
+      setCheck(Object.fromEntries(items.map((i) => { const k = i.part_number_id ?? i.id; const left = Math.max(0, s[i.id] - (used[k] ?? 0)); const v = Math.min(i.qty_request, left); used[k] = (used[k] ?? 0) + v; return [i.id, { sys: left, v }] })))
     } catch (e) { toast('error', (e as Error).message) }
   })
   const openIssue = () => act.run(async () => {
@@ -74,7 +75,7 @@ export default function MtDetail() {
     { key: 'iss', header: 'Qty issued', align: 'right', cell: (i) => fmtQty(i.qty_issued) },
     { key: 'ret', header: 'Returned', align: 'right', cell: (i) => fmtQty(i.qty_returned) },
     { key: 'bal', header: 'Qty bal.', align: 'right', cell: (i) => <b>{fmtQty(mtBalance(i))}</b> },
-    { key: 'st', header: 'Status', cell: (i) => <Badge tone={mtItemState(i) === 'Terpenuhi' ? 'green' : mtItemState(i) === 'Perlu Pembelian' ? 'red' : 'amber'}>{mtItemState(i)}</Badge> },
+    { key: 'st', header: 'Status', cell: (i) => i.pn_status === 'Pending' ? <Badge tone="amber">PENDING (menunggu Engineering)</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">PN ditolak Engineering</Badge> : <Badge tone={mtItemState(i) === 'Terpenuhi' ? 'green' : mtItemState(i) === 'Perlu Pembelian' ? 'red' : 'amber'}>{mtItemState(i)}</Badge> },
   ]
   const isRequester = session?.user.id === m.requested_by
   return (
@@ -84,7 +85,7 @@ export default function MtDetail() {
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/mt')}>Daftar</Button>
           <PrintButton kind="mt" id={m.id} />
-          {canDo(role, 'mt.check') && m.stage === 'Submitted' && <Button icon={PackageSearch} busy={act.busy} onClick={() => void openCheck()}>Stock check</Button>}
+          {canDo(role, 'mt.check') && m.stage === 'Submitted' && <Button icon={PackageSearch} busy={act.busy} disabled={pendingPn + rejectedPn > 0} title={pendingPn + rejectedPn > 0 ? 'Menunggu verifikasi PN baru oleh Engineering' : undefined} onClick={() => void openCheck()}>Stock check</Button>}
           {canDo(role, 'mt.approve') && m.stage === 'Pending Approval' && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>Approve</Button></>}
           {canDo(role, 'pl.issue') && m.stage === 'Approved' && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
           {canDo(role, 'po.create') && m.stage === 'Approved' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
@@ -94,6 +95,8 @@ export default function MtDetail() {
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
+        {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).</Alert>}
+        {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
         {m.stage === 'Approved' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
         <Card title="Header (AT-011R1)">
           <KVGrid>
