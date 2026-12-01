@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<title>Panduan Demo AVIMS</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  :root {
+    --brand: #e0652f; --brand-d: #b84c1c; --brand-l: #fdf0e9; --ink: #1f1f1f; --ink2: #4a4a4a; --ink3: #7a7a7a; --line: #e4e4e4; --bg: #f6f6f6;
+    --eng: #2563eb; --store: #0f8a7e; --ppic: #7c3aed; --prod: #c2410c; --pur: #15803d; --mm: #e0652f; --sales: #db2777; --qa: #64748b; --hgr: #6d28d9;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: "Segoe UI", "Inter", Arial, sans-serif; font-size: 9.6pt; line-height: 1.45; color: var(--ink); }
+  h1, h2, h3 { font-family: "Segoe UI Semibold", "Segoe UI", Arial, sans-serif; margin: 0; }
+  h2 { font-size: 16pt; color: var(--ink); margin: 0 0 3mm; padding-bottom: 2mm; border-bottom: 2px solid var(--brand); }
+  h3 { font-size: 11.5pt; margin: 5mm 0 2mm; }
+  p { margin: 0 0 2mm; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .muted { color: var(--ink3); }
+  .small { font-size: 8.4pt; }
+  b, strong { font-weight: 650; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: #f1f1f1; padding: 0 1.2mm; border-radius: 1mm; }
+  .menu { font-weight: 600; color: var(--brand-d); }
+  .btn { display: inline-block; font-weight: 600; font-size: 8.6pt; padding: 0 1.8mm; border-radius: 1.2mm; background: var(--brand); color: #fff; white-space: nowrap; }
+  .btn.sec { background: #fff; color: var(--ink); border: 1px solid #cfcfcf; }
+
+  /* cover */
+  .cover { height: 265mm; display: flex; flex-direction: column; justify-content: space-between; padding: 8mm 4mm; position: relative; }
+  .cover .bar { height: 3mm; width: 40mm; background: var(--brand); border-radius: 2mm; }
+  .cover h1 { font-size: 30pt; line-height: 1.15; margin-top: 10mm; }
+  .cover h1 span { color: var(--brand); }
+  .cover .sub { font-size: 13pt; color: var(--ink2); margin-top: 4mm; max-width: 150mm; }
+  .cover .meta { border-top: 1px solid var(--line); padding-top: 4mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; font-size: 9pt; }
+  .cover .meta b { display: block; color: var(--ink3); font-size: 7.6pt; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+  .stripes { position: absolute; right: -14mm; top: -14mm; width: 70mm; height: 70mm; }
+  .logo { font-size: 26pt; font-weight: 800; letter-spacing: .02em; }
+  .logo i { color: var(--brand); font-style: normal; }
+
+  /* boxes */
+  .box { border: 1px solid var(--line); border-radius: 2.5mm; padding: 3mm 4mm; margin: 2.5mm 0; page-break-inside: avoid; }
+  .box.tip { background: var(--brand-l); border-color: #f6cdb6; }
+  .box.warn { background: #fff8e6; border-color: #f2dc9b; }
+  .box.ok { background: #effaf3; border-color: #bfe6cc; }
+  .box h4 { margin: 0 0 1.5mm; font-size: 10pt; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin: .6mm 0; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0; page-break-inside: auto; }
+  th, td { border: 1px solid var(--line); padding: 1.6mm 2mm; text-align: left; vertical-align: top; }
+  th { background: var(--bg); font-size: 8.2pt; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2); }
+  tr { page-break-inside: avoid; }
+
+  /* division tags */
+  .tag { display: inline-block; font-size: 7.8pt; font-weight: 700; color: #fff; padding: .3mm 2mm; border-radius: 5mm; letter-spacing: .03em; white-space: nowrap; }
+  .t-eng { background: var(--eng); } .t-store { background: var(--store); } .t-ppic { background: var(--ppic); } .t-prod { background: var(--prod); }
+  .t-pur { background: var(--pur); } .t-mm { background: var(--mm); } .t-sales { background: var(--sales); } .t-qa { background: var(--qa); } .t-hgr { background: var(--hgr); }
+
+  /* flow */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.4mm; margin: 3mm 0; }
+  .fstep { border: 1px solid var(--line); border-radius: 2mm; padding: 2mm 2.4mm; position: relative; background: #fff; min-height: 18mm; }
+  .fstep .n { position: absolute; top: -2.4mm; left: 2mm; background: var(--ink); color: #fff; font-size: 7.4pt; font-weight: 700; border-radius: 3mm; padding: 0 1.6mm; }
+  .fstep .what { font-size: 8.6pt; margin-top: 1.4mm; }
+  .fstep .doc { font-size: 7.8pt; color: var(--ink3); }
+
+  /* steps */
+  .step { border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 2mm; padding: 3mm 4mm 2.6mm; margin: 3.2mm 0; page-break-inside: avoid; }
+  .step .head { display: flex; align-items: center; gap: 2.4mm; margin-bottom: 1.6mm; }
+  .step .num { width: 8mm; height: 8mm; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 9.5pt; flex: none; }
+  .step .title { font-size: 11pt; font-weight: 650; }
+  .step .where { font-size: 8.6pt; color: var(--ink2); margin-bottom: 1.4mm; }
+  .step ol { margin-bottom: 1.6mm; }
+  .step .res { background: #effaf3; border-radius: 1.5mm; padding: 1.6mm 2.4mm; font-size: 8.8pt; }
+  .step .res b { color: #166534; }
+  .step .note { background: #fff8e6; border-radius: 1.5mm; padding: 1.4mm 2.4mm; font-size: 8.6pt; margin-top: 1.4mm; }
+  .step .check { display: flex; gap: 6mm; font-size: 8.4pt; color: var(--ink2); margin-top: 1.8mm; border-top: 1px dashed var(--line); padding-top: 1.6mm; }
+  .step .check span::before { content: ""; display: inline-block; width: 3.2mm; height: 3.2mm; border: 1px solid #999; border-radius: .6mm; margin-right: 1.4mm; vertical-align: -0.5mm; }
+  .step .check .line { flex: 1; border-bottom: 1px solid #ccc; }
+  .s-eng { border-left-color: var(--eng); } .s-store { border-left-color: var(--store); } .s-ppic { border-left-color: var(--ppic); } .s-prod { border-left-color: var(--prod); }
+  .s-pur { border-left-color: var(--pur); } .s-mm { border-left-color: var(--mm); } .s-sales { border-left-color: var(--sales); } .s-qa { border-left-color: var(--qa); } .s-hgr { border-left-color: var(--hgr); }
+
+  figure { margin: 2.4mm 0 3mm; page-break-inside: avoid; }
+  figure img { width: 74%; margin: 0 auto; border: 1px solid var(--line); border-radius: 2mm; display: block; }
+  figcaption { text-align: center; }
+  figure.half img { width: 100%; }
+  figure.small img { width: 58%; }
+  figcaption { font-size: 8pt; color: var(--ink3); margin-top: 1mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .div-card { border: 1px solid var(--line); border-radius: 2.5mm; padding: 3mm 4mm; page-break-inside: avoid; margin: 2.6mm 0; }
+  .div-card h4 { margin: 0 0 1.6mm; font-size: 10.5pt; display: flex; align-items: center; gap: 2mm; }
+  .div-card .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .div-card .lbl { font-size: 7.6pt; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); font-weight: 650; margin-bottom: .6mm; }
+  .toc li { margin: 1mm 0; }
+  .lines div { border-bottom: 1px solid #ccc; height: 8mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================== SAMPUL ============================== -->
+<section class="page cover">
+  <svg class="stripes" viewBox="0 0 200 200" aria-hidden="true"><g stroke-linecap="round" fill="none"><path d="M105 -25 L225 95" stroke="#e0652f" stroke-width="18"/><path d="M68 -25 L225 132" stroke="#f3b893" stroke-width="6"/><path d="M28 -25 L225 172" stroke="#2a2a2a" stroke-width="14"/></g></svg>
+  <div>
+    <div class="logo">AV<i>i</i>MS</div>
+    <div class="muted small" style="letter-spacing:.2em;text-transform:uppercase;margin-top:1mm">AVTEK Integrated Management System</div>
+    <div class="bar" style="margin-top:14mm"></div>
+    <h1>Panduan Demo<br /><span>Simulasi Alur Lintas Divisi</span></h1>
+    <p class="sub">Panduan langkah demi langkah untuk mencoba AVIMS bersama semua divisi: dari penerimaan Propeller Assy customer, Job Order, Material Ticket, pembelian, sub-cont plating, sampai pengiriman kembali ke customer.</p>
+    <div class="box tip" style="margin-top:8mm;max-width:150mm">
+      <h4>Cara memakai panduan ini</h4>
+      <ul>
+        <li>Buka aplikasi di satu jendela dan PDF ini di jendela lain (atau di layar kedua), lalu ikuti langkah sesuai nomor.</li>
+        <li>Setiap langkah menyebut <b>divisi yang mengerjakan</b>, <b>menu yang dibuka</b>, <b>tombol yang ditekan</b>, dan <b>hasil yang harus terlihat</b>.</li>
+        <li>Centang kotak "Berhasil" atau tulis catatan di bawah tiap langkah. Catatan ini bahan perbaikan sebelum implementasi.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="meta">
+    <div><b>Untuk</b>Pak Donny, Maintenance Manager<br />dan seluruh divisi peserta demo</div>
+    <div><b>Disusun</b>Firman<br />Desember 2026</div>
+    <div><b>Dasar skenario</b>Bahan Demo Simulasi System<br />(Pak Donny, 27 Nov 2026)</div>
+  </div>
+</section>
+
+<!-- ============================== DAFTAR ISI & PERSIAPAN ============================== -->
+<section class="page">
+  <h2>Isi panduan</h2>
+  <ol class="toc">
+    <li><b>Peta alur demo</b>: gambaran seluruh langkah dan divisi dalam satu halaman.</li>
+    <li><b>Persiapan sebelum demo</b>: akun, data contoh, dan stok awal.</li>
+    <li><b>Skenario utama: Propeller Assy (Bizhub / Workshop)</b>, langkah 1–18.</li>
+    <li><b>Skenario Sales</b>: RQ/SQ, membandingkan harga, dan approval customer.</li>
+    <li><b>Skenario Hangar</b>: RN saat pesawat masuk, JO Hangar, MT dari SQ.</li>
+    <li><b>Quality</b>: rekap dan masa berlaku sertifikat.</li>
+    <li><b>Monitoring untuk Maintenance Manager</b>.</li>
+    <li><b>Uji aturan (error test)</b>: hal-hal yang memang harus ditolak sistem.</li>
+    <li><b>Ringkasan per divisi</b>: menu dan tugas tiap divisi.</li>
+    <li><b>Lembar catatan</b>.</li>
+  </ol>
+
+  <h2 style="margin-top:7mm">Hal umum yang perlu diketahui</h2>
+  <div class="two">
+    <div class="box">
+      <h4>Login dan akun</h4>
+      <ul>
+        <li>Setiap divisi login dengan akunnya sendiri. Menu yang terlihat menyesuaikan divisi.</li>
+        <li>Halaman login selalu berbahasa Inggris (<b>Sign in</b>). Setelah masuk, bahasa dapat diganti lewat tombol <b>ID / EN</b> di header.</li>
+        <li>Akun baru (<b>Create account</b>) baru bisa dipakai setelah diaktifkan Maintenance Manager.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h4>Nomor dokumen</h4>
+      <ul>
+        <li>Semua nomor dibuat otomatis saat dokumen disimpan, reset tiap tahun.</li>
+        <li>Contoh: RN US <code>001/12/26/RN/US</code>, JO <code>JO.CS.001/01/12/26</code>, MT <code>0001/12/26/MT/PRD</code>, PO <code>PO.001.12.2026</code>.</li>
+        <li>Setiap dokumen punya tombol <span class="btn sec">Preview &amp; Cetak</span> untuk melihat form resmi AT.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h4>Halaman status</h4>
+      <ul>
+        <li><b>403 Forbidden</b>: divisi Anda tidak punya akses ke halaman itu. Ini benar, bukan error.</li>
+        <li><b>404 Not Found</b>: alamat atau data tidak ada.</li>
+        <li><b>500 Internal Error</b>: halaman bermasalah. Tekan <b>Coba lagi</b>, dan bila berulang kirim isi "Detail teknis" ke Firman.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h4>Riwayat dan jejak</h4>
+      <ul>
+        <li>Setiap dokumen punya <b>Riwayat &amp; audit trail</b> di bagian bawah: siapa, kapan, dan perubahan apa.</li>
+        <li>Menu <span class="menu">Audit Trail</span> menampilkan semua aktivitas yang boleh dilihat divisi Anda.</li>
+        <li>Lampiran (foto, PDF, Excel) bisa diunggah di tiap dokumen.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box warn">
+    <h4>Demo harus dijalankan bersama divisi lain</h4>
+    <p>Alur ini berpindah tangan antar divisi (misalnya MT dibuat Produksi, dicek Store, disetujui MM, lalu dibeli Purchasing). Siapkan satu orang per divisi, atau satu laptop dengan beberapa browser/jendela <i>incognito</i> agar tiap akun tetap login.</p>
+  </div>
+</section>
+
+<!-- ============================== PETA ALUR ============================== -->
+<section class="page">
+  <h2>1. Peta alur demo</h2>
+  <p>Urutan ini mengikuti bahan demo dari Pak Donny. Nomor di kotak sama dengan nomor langkah di bab 3.</p>
+  <div class="flow">
+    <div class="fstep"><span class="n">P</span><span class="tag t-eng">Engineering</span><div class="what">Daftarkan Master PN (Propeller Assy, BDP, Hub)</div><div class="doc">Master Part Number</div></div>
+    <div class="fstep"><span class="n">1</span><span class="tag t-store">Store</span><div class="what">Terima Propeller Assy customer</div><div class="doc">RN US (AT-008R1)</div></div>
+    <div class="fstep"><span class="n">2</span><span class="tag t-ppic">PPIC</span><div class="what">Terbitkan JO Civil Caplist</div><div class="doc">JO.CS (AT-009)</div></div>
+    <div class="fstep"><span class="n">3</span><span class="tag t-prod">Produksi</span><div class="what">MT hasil stripping, 3 part (1 PN baru = PENDING)</div><div class="doc">MT (AT-011R1)</div></div>
+    <div class="fstep"><span class="n">4</span><span class="tag t-eng">Engineering</span><div class="what">Verifikasi PN baru, daftarkan ke Master</div><div class="doc">Pengajuan PN Baru</div></div>
+    <div class="fstep"><span class="n">5</span><span class="tag t-store">Store</span><div class="what">Stock check: 2 ada stok, 1 perlu beli</div><div class="doc">MT</div></div>
+    <div class="fstep"><span class="n">6</span><span class="tag t-mm">MM</span><div class="what">Approve MT</div><div class="doc">MT</div></div>
+    <div class="fstep"><span class="n">7</span><span class="tag t-store">Store</span><div class="what">Keluarkan 2 part yang ada</div><div class="doc">Pick List (AT-074)</div></div>
+    <div class="fstep"><span class="n">8</span><span class="tag t-pur">Purchasing</span><div class="what">Beli PN baru dari MT</div><div class="doc">PO (AT-069)</div></div>
+    <div class="fstep"><span class="n">9</span><span class="tag t-pur">Purchasing</span><div class="what">Isi AWB, Shipper, Freight Cost, Duty Tax</div><div class="doc">Data Exim</div></div>
+    <div class="fstep"><span class="n">10</span><span class="tag t-store">Store</span><div class="what">Terima barang PO, inspeksi Accept</div><div class="doc">RN SS</div></div>
+    <div class="fstep"><span class="n">11</span><span class="tag t-store">Store</span><div class="what">Keluarkan part ke-3, MT selesai</div><div class="doc">Pick List</div></div>
+    <div class="fstep"><span class="n">12</span><span class="tag t-pur">Purchasing</span><div class="what">RO plating Hub dengan No. EO</div><div class="doc">RO (AT-107)</div></div>
+    <div class="fstep"><span class="n">13</span><span class="tag t-store">Store</span><div class="what">Kirim Hub ke vendor sub-cont</div><div class="doc">DO (AT-031)</div></div>
+    <div class="fstep"><span class="n">14</span><span class="tag t-store">Store</span><div class="what">Terima Hub kembali dari vendor</div><div class="doc">RN RO</div></div>
+    <div class="fstep"><span class="n">15</span><span class="tag t-ppic">PPIC</span><div class="what">Update progress dan penilaian SVC</div><div class="doc">US Component</div></div>
+    <div class="fstep"><span class="n">16</span><span class="tag t-store">Store</span><div class="what">Kirim Propeller Assy ke customer</div><div class="doc">DO US Component</div></div>
+    <div class="fstep"><span class="n">17</span><span class="tag t-ppic">PPIC</span><div class="what">Tutup JO</div><div class="doc">JO</div></div>
+    <div class="fstep"><span class="n">18</span><span class="tag t-mm">MM</span><div class="what">Pantau semua JO dan dokumen</div><div class="doc">Monitoring Produksi</div></div>
+    <div class="fstep" style="background:var(--bg)"><span class="n">∥</span><span class="tag t-sales">Sales</span><div class="what">Paralel: RQ / SQ, bandingkan harga, approval customer</div><div class="doc">Bab 4</div></div>
+  </div>
+  <div class="box tip">
+    <h4>Yang akan terlihat di akhir demo</h4>
+    <ul>
+      <li>Satu JO yang menampilkan semuanya: US Component, MT, Pick List, PO, RO, PDR (bila ada), DO, dan pemakaian material.</li>
+      <li>Stok BDP berkurang sesuai Pick List, dan PN baru masuk stok lewat RN SS. Semua tercatat di <span class="menu">Stock Ledger</span>.</li>
+      <li>Dashboard Exim menampilkan biaya kirim dan bea masuk per PO/RO.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================== PERSIAPAN ============================== -->
+<section class="page">
+  <h2>2. Persiapan sebelum demo</h2>
+  <h3>Data contoh</h3>
+  <p>Nomor PN di bawah hanya contoh agar mudah dikenali dan dihapus setelah demo. Silakan ganti dengan PN asli dari Engineering.</p>
+  <table>
+    <tr><th style="width:24%">Barang</th><th style="width:22%">PN contoh</th><th>Peran dalam demo</th></tr>
+    <tr><td>Propeller Assy</td><td><code>DEMO-PROP-001</code></td><td>Milik customer, diperbaiki di Bizhub. Diterima dengan RN US.</td></tr>
+    <tr><td>BDP 1</td><td><code>DEMO-BDP-001</code></td><td>Sudah ada di Master dan di stok Store.</td></tr>
+    <tr><td>BDP 2</td><td><code>DEMO-BDP-002</code></td><td>Sudah ada di Master dan di stok Store.</td></tr>
+    <tr><td>BDP 3</td><td><code>DEMO-BDP-003</code></td><td><b>Belum ada di Master.</b> Diketik Produksi di MT, menjadi PENDING, diverifikasi Engineering, lalu dibeli lewat PO.</td></tr>
+    <tr><td>Hub</td><td><code>DEMO-HUB-001</code></td><td>Dikirim ke vendor untuk plating (sub-cont) lewat RO.</td></tr>
+    <tr><td>Customer</td><td><code>PT Demo Airline</code></td><td>Pemilik Propeller Assy.</td></tr>
+  </table>
+
+  <div class="step s-mm">
+    <div class="head"><div class="num">P1</div><span class="tag t-mm">Maintenance Manager</span><div class="title">Aktifkan akun tiap divisi</div></div>
+    <div class="where">Menu <span class="menu">Administrasi → Pengguna &amp; Role</span></div>
+    <ol>
+      <li>Pastikan ada satu akun aktif untuk: Engineering, Store, PPIC Workshop, PPIC Hangar, Production, Purchasing, Sales, Quality.</li>
+      <li>Akun baru: klik nama pengguna, pilih <b>Role</b>, aktifkan, lalu <span class="btn">Simpan</span>.</li>
+      <li>Di halaman yang sama ada pengaturan akses halaman per divisi (saklar on/off). Untuk demo biarkan bawaan.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> setiap peserta bisa login dan melihat menu divisinya.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-mm">
+    <div class="head"><div class="num">P2</div><span class="tag t-mm">Maintenance Manager</span><div class="title">Tambah customer demo</div></div>
+    <div class="where">Menu <span class="menu">Master Data → Master Customer</span></div>
+    <ol><li><span class="btn">Tambah customer</span> → isi nama <code>PT Demo Airline</code>, kategori Civil, kontak → <span class="btn">Simpan</span>.</li></ol>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-eng">
+    <div class="head"><div class="num">P3</div><span class="tag t-eng">Engineering</span><div class="title">Daftarkan Master Part Number</div></div>
+    <div class="where">Menu <span class="menu">Master Data → Master Part Number</span></div>
+    <ol>
+      <li><span class="btn">Daftarkan PN</span> → isi Part Number, Description, Material Category (Type terisi otomatis), UOM → <span class="btn">Simpan</span>.</li>
+      <li>Ulangi untuk <code>DEMO-PROP-001</code> (ROTABLE), <code>DEMO-BDP-001</code>, <code>DEMO-BDP-002</code>, <code>DEMO-HUB-001</code>.</li>
+      <li><b>Jangan</b> daftarkan <code>DEMO-BDP-003</code>. PN ini akan diajukan dari MT.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> 4 PN tampil di daftar Master Part Number. Hanya Engineering yang dapat menambah atau mengubah PN.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="step s-store">
+    <div class="head"><div class="num">P4</div><span class="tag t-store">Store</span><div class="title">Isi stok awal BDP 1 dan BDP 2</div></div>
+    <div class="where">Menu <span class="menu">Inventory &amp; Material → Saldo Awal / Stock Opname</span></div>
+    <ol>
+      <li>Isi <b>Referensi</b> (mis. <code>STOCK OPNAME DEMO</code>) dan tanggal.</li>
+      <li>Baris 1: PN <code>DEMO-BDP-001</code>, Qty 10, Status Available, Store/Rack. Baris 2: <code>DEMO-BDP-002</code>, Qty 10.</li>
+      <li><span class="btn">Posting saldo awal</span> lalu konfirmasi.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> stok tampil di <span class="menu">Inventory Stock</span> dan tercatat di <span class="menu">Stock Ledger</span> sebagai OPENING. Posting bersifat final.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <div class="two">
+    <figure class="half"><img src="img/pn-form.png" /><figcaption>P3: form Daftarkan Part Number (Engineering).</figcaption></figure>
+    <figure class="half"><img src="img/stock-opening.png" /><figcaption>P4: Saldo Awal / Stock Opname (Store).</figcaption></figure>
+  </div>
+  <div class="box ok">
+    <h4>Persiapan selesai bila</h4>
+    <ul>
+      <li>Semua akun divisi bisa login.</li>
+      <li>4 PN demo ada di Master, <code>DEMO-BDP-003</code> belum ada.</li>
+      <li>Stok <code>DEMO-BDP-001</code> dan <code>DEMO-BDP-002</code> masing-masing 10 EA.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================== SKENARIO UTAMA ============================== -->
+<section class="page">
+  <h2>3. Skenario utama: Propeller Assy (Bizhub)</h2>
+  <p>Customer mengirim Propeller Assy untuk diperbaiki. Hasil stripping membutuhkan 3 BDP dan plating Hub di vendor.</p>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">1</div><span class="tag t-store">Store</span><div class="title">Terima Propeller Assy customer (RN US)</div></div>
+    <div class="where">Menu <span class="menu">Receiving Notice (AT-008R1)</span> → <span class="btn">Buat RN</span> → tab <b>US Component (customer)</b></div>
+    <ol>
+      <li>Pilih customer <code>PT Demo Airline</code>, isi (4) Your Ref (mis. WO customer) dan (5) Date.</li>
+      <li>Di (8) Item: PN <code>DEMO-PROP-001</code>, S/N, alasan customer, dokumen yang menyertai.</li>
+      <li>Lengkapi (9)–(12): Missing Item, Document Received, Non-Conformity, Suggestion (bila ada).</li>
+      <li><span class="btn">Simpan RN</span>. Lampirkan foto penerimaan bila perlu.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor otomatis <code>nnn/MM/YY/RN/US</code>. Komponen tercatat di <span class="menu">US Component Monitoring</span> dengan status At Store.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/rn-form.png" /><figcaption>Form Receiving Notice. Pilih tab sesuai sumber: Berdasarkan PO, Kembali dari RO, atau US Component (customer).</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-ppic">
+    <div class="head"><div class="num">2</div><span class="tag t-ppic">PPIC Workshop</span><div class="title">Terbitkan JO Civil Caplist</div></div>
+    <div class="where">Menu <span class="menu">US Component Monitoring</span> → klik komponen → <span class="btn">Terbitkan JO</span> (atau <span class="menu">Job Order (AT-009)</span> → <span class="btn">Terbitkan JO</span>)</div>
+    <ol>
+      <li>Pilih <b>US Component</b> Propeller Assy. RN dan customer terisi otomatis dari komponen.</li>
+      <li><b>1. Jenis JO</b>: <code>JO.Civil Caplist</code>. Nomor dibuat otomatis, tidak diketik.</li>
+      <li>Isi ECD, Customer RO/WO, Main work (mis. <i>Repair &amp; Plating Hub</i>), W.O.</li>
+      <li>RQ boleh dikosongkan. Produksi dapat berjalan sebelum approval customer.</li>
+      <li><span class="btn">Terbitkan JO</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>JO.CS.001/DD/MM/YY</code>. Komponen berubah menjadi WIP.</div>
+    <div class="note">Opsional: di halaman komponen, PPIC dapat mengisi <b>Review / scope</b> (Cap/No Cap, manual, target SVC, man-hours) dan <b>Update progress</b>.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/jo-form.png" /><figcaption>Form Terbitkan JO: pilih Jenis JO dan RN (RN wajib, kecuali JO Internal).</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-prod">
+    <div class="head"><div class="num">3</div><span class="tag t-prod">Production</span><div class="title">MT hasil stripping: 3 part, 1 PN baru</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket (AT-011R1)</span> → <span class="btn">Buat MT</span></div>
+    <ol>
+      <li>Sumber: <b>Production</b>. Seri MT: <code>PRD</code>. Pilih <b>Job Order</b> dari langkah 2. Isi Priority dan ECD.</li>
+      <li>Baris 1: pilih <code>DEMO-BDP-001</code>, Qty 2. Terlihat "Stok eligible".</li>
+      <li><span class="btn sec">Tambah baris</span> → baris 2: <code>DEMO-BDP-002</code>, Qty 2.</li>
+      <li><span class="btn sec">Tambah baris</span> → klik <span class="btn sec">PN baru</span> → ketik PN <code>DEMO-BDP-003</code>, Description, UOM. Muncul keterangan kuning PENDING.</li>
+      <li><span class="btn">Terbitkan MT</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> MT <code>nnnn/MM/YY/MT/PRD</code> berstatus Submitted. Baris 3 berlabel <b>PENDING (menunggu Engineering)</b>. Tombol Stock check di Store terkunci sampai PN diverifikasi.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/mt-form-pn-baru.png" /><figcaption>Baris MT dengan "PN baru": PN diketik pemohon dan otomatis diajukan ke Engineering.</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-eng">
+    <div class="head"><div class="num">4</div><span class="tag t-eng">Engineering</span><div class="title">Verifikasi PN baru</div></div>
+    <div class="where">Menu <span class="menu">Master Data → Pengajuan PN Baru</span>, tab <b>Open</b></div>
+    <ol>
+      <li>Klik baris <code>DEMO-BDP-003</code> (sumber: MT).</li>
+      <li>Pilih tab <b>Daftarkan PN baru</b>: periksa PN dan Description, tetapkan kategori/type → <span class="btn">Simpan</span>.</li>
+      <li>Bila PN sebenarnya sudah ada dengan nama lain, pilih <b>PN yang sudah ada</b>. Bila salah, pilih <b>Tolak</b> dengan alasan.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> PN masuk Master Part Number. Baris 3 di MT otomatis tersambung ke Master dan label PENDING hilang.</div>
+    <div class="note">Bila ditolak: baris MT menjadi "PN ditolak Engineering", dan pemohon membatalkan MT lalu membuat MT baru.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">5</div><span class="tag t-store">Store</span><div class="title">Stock check MT</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → buka MT → <span class="btn">Stock check</span></div>
+    <ol>
+      <li>Sistem menampilkan stok eligible tiap baris (hanya stok Available yang belum kedaluwarsa).</li>
+      <li>Isi qty yang benar-benar tersedia setelah cek fisik: BDP 1 = 2, BDP 2 = 2, BDP 3 = 0.</li>
+      <li><span class="btn">Simpan &amp; teruskan ke MM</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> MT menjadi Pending Approval. Baris 1–2 "Tersedia", baris 3 "Perlu Pembelian".</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-mm">
+    <div class="head"><div class="num">6</div><span class="tag t-mm">Maintenance Manager</span><div class="title">Approve MT</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → buka MT → <span class="btn">Approve</span> (atau <span class="btn sec">Tolak</span> dengan alasan)</div>
+    <div class="res"><b>Hasil:</b> MT Approved. Muncul info "Ada kebutuhan pembelian", dan Purchasing dapat membuat PO.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/mt-detail-store.png" /><figcaption>Detail MT: tahapan di atas, lalu status per baris (Tersedia / Perlu Pembelian).</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-store">
+    <div class="head"><div class="num">7</div><span class="tag t-store">Store</span><div class="title">Pick List: keluarkan 2 part yang ada</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → buka MT → <span class="btn">Keluarkan material (Pick List)</span></div>
+    <ol>
+      <li>Isi NAME (pengambil dari Produksi), W.O, TAKE AT, kategori material.</li>
+      <li>Qty keluar: BDP 1 = 2, BDP 2 = 2. BDP 3 = 0 (belum ada stok).</li>
+      <li><span class="btn">Keluarkan material</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> Pick List <code>PL-nnnn/MM/YY</code> terbit. Stok BDP 1 dan BDP 2 berkurang menjadi 8, dan terlihat di Stock Ledger.</div>
+    <div class="note">Kelebihan material dapat dikembalikan Produksi lewat <b>Kembalikan material berlebih</b> di Pick List, lalu diverifikasi Store.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-pur">
+    <div class="head"><div class="num">8</div><span class="tag t-pur">Purchasing</span><div class="title">PO untuk PN baru</div></div>
+    <div class="where">Menu <span class="menu">Purchase Order (AT-069)</span> → <span class="btn">Buat PO</span></div>
+    <ol>
+      <li>Di <b>Referensi Material Ticket</b>, cari nomor MT. Hanya MT yang sudah di-approve MM dan masih butuh pembelian yang muncul.</li>
+      <li>Baris <code>DEMO-BDP-003</code> terisi dari MT. Isi harga.</li>
+      <li>Isi Vendor, alamat vendor, Buyer, Ship via, Currency, Vat → <span class="btn">Terbitkan PO</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>PO.001.MM.YYYY</code>. MT menampilkan PO terkait.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-pur">
+    <div class="head"><div class="num">9</div><span class="tag t-pur">Purchasing (Exim)</span><div class="title">Isi data import</div></div>
+    <div class="where">Buka PO → panel <b>Data Exim</b> → <span class="btn sec">Isi data Exim</span></div>
+    <ol>
+      <li>Isi Shipper, AWB, Date Shipment.</li>
+      <li>Pilih <b>Mata uang biaya</b>, isi <b>Freight Cost</b> dan <b>Duty Tax</b>. Catatan Exim (mis. nomor PIB) bila ada.</li>
+      <li><span class="btn">Simpan</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> data muncul di <span class="menu">Dashboard Exim</span> (kolom Freight / Duty) dan bisa diekspor lewat <b>Ekspor rekap</b>. Data Exim tidak tercetak di PO.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/po-form.png" /><figcaption>Form PO: wajib merujuk Material Ticket yang sudah di-approve.</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-store">
+    <div class="head"><div class="num">10</div><span class="tag t-store">Store</span><div class="title">Terima barang PO (RN SS) dan inspeksi</div></div>
+    <div class="where">Menu <span class="menu">Receiving Notice</span> → <span class="btn">Buat RN</span> → tab <b>Berdasarkan PO</b></div>
+    <ol>
+      <li>Pilih PO di <b>Purchase Order</b>. Item outstanding tampil otomatis.</li>
+      <li>Isi qty diterima, batch/lot, kondisi, expiry bila ada. Qty tidak boleh melebihi outstanding.</li>
+      <li>Lengkapi Your Ref (delivery note vendor), dokumen diterima → <span class="btn">Simpan RN</span>.</li>
+      <li>Di detail RN, lakukan inspeksi item: pilih <b>Accept</b> → <span class="btn">Simpan keputusan</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>nnn/MM/YY/RN/SS</code>. Setelah Accept, <code>DEMO-BDP-003</code> masuk stok. Bila Hold, barang belum dihitung stok tersedia.</div>
+    <div class="note">Bila barang bermasalah (qty selisih, PN/SN tidak sesuai, cacat), Store klik <span class="btn sec">Buat PDR</span> di RN. Selama PDR Open, item tidak bisa di-Accept.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">11</div><span class="tag t-store">Store</span><div class="title">Pick List part ke-3</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → buka MT → <span class="btn">Keluarkan material (Pick List)</span></div>
+    <ol><li>Keluarkan <code>DEMO-BDP-003</code> qty 2 → <span class="btn">Keluarkan material</span>.</li></ol>
+    <div class="res"><b>Hasil:</b> seluruh kebutuhan MT terpenuhi dan MT otomatis <b>Closed</b>. Material usage tampil di halaman JO.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-pur">
+    <div class="head"><div class="num">12</div><span class="tag t-pur">Purchasing</span><div class="title">RO sub-cont plating Hub</div></div>
+    <div class="where">Menu <span class="menu">Repair Order (AT-107)</span> → <span class="btn">Buat RO</span></div>
+    <ol>
+      <li>Isi Vendor (vendor plating), Reference, <b>No. EO (Engineering Order)</b> dari Engineering, Scope (<i>Plating Hub</i>).</li>
+      <li>Item: <code>DEMO-HUB-001</code>, S/N, Qty, harga → <span class="btn">Terbitkan RO</span>.</li>
+      <li>Bila Hub dikirim lewat ekspedisi, isi <b>Data Exim</b> di RO seperti langkah 9.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>RO.001.MM.YYYY</code>. No. EO tampil di detail RO dan Dashboard Exim.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/ro-form.png" /><figcaption>Form Repair Order dengan kolom No. EO.</figcaption></figure>
+</section>
+
+<section class="page">
+  <div class="step s-store">
+    <div class="head"><div class="num">13</div><span class="tag t-store">Store</span><div class="title">DO ke vendor sub-cont</div></div>
+    <div class="where">Menu <span class="menu">Delivery Order (AT-031)</span> → <span class="btn">Buat DO</span> → tab <b>Material</b></div>
+    <ol>
+      <li><b>Referensi RO (DO ke vendor)</b>: pilih RO dari langkah 12. Deliver To (alamat vendor), Our Ref (No. RO), dan item terisi otomatis.</li>
+      <li>Centang Document Shipped, isi Received by → <span class="btn">Terbitkan DO</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>nnn/MM/YY/DO</code>. DO tampil di detail RO. DO tidak mengurangi stok.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure><img src="img/do-form.png" /><figcaption>Form DO: pilih RO untuk DO ke vendor, atau tab US Component untuk DO ke customer.</figcaption></figure>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">14</div><span class="tag t-store">Store</span><div class="title">Terima Hub kembali dari vendor (RN RO)</div></div>
+    <div class="where">Menu <span class="menu">Receiving Notice</span> → <span class="btn">Buat RN</span> → tab <b>Kembali dari RO</b></div>
+    <ol><li>Pilih RO, isi qty diterima dan dokumen → <span class="btn">Simpan RN</span>.</li></ol>
+    <div class="res"><b>Hasil:</b> nomor <code>nnn/MM/YY/RN/RO</code>. RO menjadi Received. Penerimaan RO tidak menambah stok, karena Hub milik customer.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="step s-ppic">
+    <div class="head"><div class="num">15</div><span class="tag t-ppic">PPIC Workshop</span><div class="title">Progress dan penilaian SVC</div></div>
+    <div class="where">Menu <span class="menu">US Component Monitoring</span> → klik Propeller Assy</div>
+    <ol>
+      <li><span class="btn sec">Update progress</span>: status WIP / Awaiting Parts, man-hours actual per tahap → <span class="btn">Simpan</span>.</li>
+      <li>Setelah selesai: <span class="btn">Penilaian SVC</span> → pilih <b>SVC</b>, tanggal → <span class="btn">Simpan</span>. Untuk U/S atau RAI, catatan wajib diisi.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> komponen berstatus Completed dan SVC, siap dikirim ke customer.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">16</div><span class="tag t-store">Store</span><div class="title">DO Propeller Assy ke customer</div></div>
+    <div class="where">Menu <span class="menu">Delivery Order</span> → <span class="btn">Buat DO</span> → tab <b>US Component</b></div>
+    <ol>
+      <li><b>Komponen siap kirim</b>: pilih Propeller Assy. Hanya komponen Completed + SVC yang muncul.</li>
+      <li>Deliver To dan Your Ref terisi dari komponen, Our Ref dari nomor JO. Centang dokumen (mis. FAA 8130-3, C of C).</li>
+      <li><span class="btn">Terbitkan DO</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> komponen berstatus <b>Delivered</b>. DO tampil di halaman US Component dan JO.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-ppic">
+    <div class="head"><div class="num">17</div><span class="tag t-ppic">PPIC Workshop</span><div class="title">Tutup JO</div></div>
+    <div class="where">Menu <span class="menu">Job Order</span> → buka JO → <span class="btn sec">Tutup JO</span></div>
+    <ol><li>Isi catatan penutupan → konfirmasi.</li></ol>
+    <div class="res"><b>Hasil:</b> JO Closed. Ditolak bila masih ada MT aktif atau komponen belum selesai.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-mm">
+    <div class="head"><div class="num">18</div><span class="tag t-mm">Maintenance Manager</span><div class="title">Periksa hasil di monitoring</div></div>
+    <div class="where">Menu <span class="menu">Monitoring Produksi</span>, <span class="menu">Job Order</span>, <span class="menu">Stock Ledger</span>, <span class="menu">Audit Trail</span></div>
+    <ol>
+      <li>Buka JO demo. Bagian progres produksi menampilkan US Component, MT, Pick List, PO, RO, PDR, dan DO.</li>
+      <li>Bagian <b>Material usage by JO</b> menampilkan material yang dipakai (issued − return).</li>
+      <li><span class="menu">Stock Ledger</span>: OPENING → ISSUE → RECEIPT → ISSUE untuk PN demo.</li>
+    </ol>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+</section>
+
+<!-- ============================== SALES ============================== -->
+<section class="page">
+  <h2>4. Skenario Sales: RQ / SQ</h2>
+  <p>Quotation hanya rekap penawaran. Produksi boleh berjalan paralel sambil menunggu approval customer.</p>
+
+  <div class="step s-sales">
+    <div class="head"><div class="num">S1</div><span class="tag t-sales">Sales</span><div class="title">Buat RQ (perbaikan) dan bandingkan harga</div></div>
+    <div class="where">Menu <span class="menu">Sales → Repair Quotation (RQ)</span> → <span class="btn">Buat RQ</span></div>
+    <ol>
+      <li>Pilih Customer (bisa langsung tambah customer baru), Perihal, Jalur pekerjaan (Workshop / Hangar), Reference, Valid until.</li>
+      <li>Isi Work Package bila perlu (tercetak di bawah blok customer).</li>
+      <li>Item: pilih PN dari Master atau ketik manual. Klik <span class="btn sec">Bandingkan harga sebelumnya</span> untuk melihat 8 penawaran terakhir PN yang sama, lalu <b>Pakai</b> bila sesuai.</li>
+      <li>Standard Conditions: pilih dari template atau tulis sendiri. Prepared By dan tanda tangan.</li>
+      <li><span class="btn">Simpan Draft</span>, lalu di detail: <span class="btn sec">Kirim ke customer</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> nomor <code>RQ.n/YYYY</code>. Preview &amp; Cetak mengikuti format RQ.459.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-sales">
+    <div class="head"><div class="num">S2</div><span class="tag t-sales">Sales</span><div class="title">Approval customer dan penerusan</div></div>
+    <div class="where">Buka RQ/SQ → <span class="btn">Approval customer</span> → <span class="btn">Simpan approval</span>, lalu <span class="btn sec">Teruskan ke PPIC</span></div>
+    <ol>
+      <li>Catat tanggal dan nomor PO/approval customer. Tanda tangan customer bisa diisi digital.</li>
+      <li>RQ diteruskan ke PPIC Workshop atau Hangar sesuai jalur. PPIC melihatnya di menu Job Order (tanda ★).</li>
+      <li>PPIC dapat menautkan RQ ini saat menerbitkan JO, atau mengembalikannya ke Sales untuk diperbaiki.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> progres produksi dari RQ terlihat di halaman RQ (JO, MT, PO, DO).</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-sales">
+    <div class="head"><div class="num">S3</div><span class="tag t-sales">Sales</span><div class="title">SQ (pembelian barang)</div></div>
+    <div class="where">Menu <span class="menu">Sales → Sales Quotation (SQ)</span> → <span class="btn">Buat SQ</span></div>
+    <ol><li>Sama seperti RQ, ditambah kolom Cond (NE, OH, SV) dan Lead Time per item. Gunakan <b>Bandingkan harga sebelumnya</b> sebelum menentukan harga.</li></ol>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+  <figure class="small"><img src="img/rq-form.png" /><figcaption>Form RQ: setiap item punya tombol "Bandingkan harga sebelumnya".</figcaption></figure>
+</section>
+
+<!-- ============================== HANGAR ============================== -->
+<section class="page">
+  <h2>5. Skenario Hangar dan MT dari SQ</h2>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">H1</div><span class="tag t-store">Store</span><div class="title">RN saat pesawat masuk hangar</div></div>
+    <div class="where">Menu <span class="menu">Receiving Notice</span> → <span class="btn">Buat RN</span> → tab <b>US Component (customer)</b></div>
+    <ol><li>Customer operator, item = pesawat/komponen (mis. registrasi pesawat di S/N), dokumen → <span class="btn">Simpan RN</span>.</li></ol>
+    <div class="res"><b>Hasil:</b> RN US yang akan dipakai sebagai referensi JO Hangar.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-hgr">
+    <div class="head"><div class="num">H2</div><span class="tag t-hgr">PPIC Hangar</span><div class="title">JO Hangar dengan RN</div></div>
+    <div class="where">Menu <span class="menu">Job Order</span> → <span class="btn">Terbitkan JO</span></div>
+    <ol>
+      <li><b>RN (Receiving Notice)</b> wajib: pilih RN dari H1. Customer terisi dari RN.</li>
+      <li>Pilih Jenis JO (CS / MC / CN / INT), isi ECD, Part/pesawat, Main work → <span class="btn">Terbitkan JO</span>.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> JO jalur Hangar. Tanpa RN, sistem menolak dengan pesan "JO Hangar wajib merujuk RN".</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-hgr">
+    <div class="head"><div class="num">H3</div><span class="tag t-hgr">PPIC Hangar</span><div class="title">SQ untuk pekerjaan hangar: MT oleh PPIC Hangar</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → <span class="btn">Buat MT</span> → Sumber <b>SQ</b> (atau PPIC Hangar)</div>
+    <ol>
+      <li>Pilih SQ yang sudah disetujui customer. Item SQ terisi otomatis; item yang belum ada di Master menjadi PN baru (PENDING).</li>
+      <li>Alur berikutnya sama: Store stock check → MM approve → Purchasing PO bila tidak ada stok.</li>
+    </ol>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <div class="step s-store">
+    <div class="head"><div class="num">H4</div><span class="tag t-store">Store</span><div class="title">SQ bukan hangar (pengadaan customer): MT oleh Store</div></div>
+    <div class="where">Menu <span class="menu">Material Ticket</span> → <span class="btn">Buat MT</span> → Sumber <b>SQ</b></div>
+    <ol><li>Pilih SQ yang disetujui → <span class="btn">Terbitkan MT</span> → Store stock check → MM approve → Purchasing PO.</li></ol>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+
+  <h2 style="margin-top:6mm">6. Quality</h2>
+  <div class="step s-qa">
+    <div class="head"><div class="num">Q1</div><span class="tag t-qa">Quality</span><div class="title">Rekap dan masa berlaku sertifikat</div></div>
+    <div class="where">Menu <span class="menu">Quality System</span>: Authorized Personnel, Mechanic Qualification, Training Record, Experience Record, Internal &amp; External Audit, AVL / ASL</div>
+    <ol>
+      <li><span class="btn">Tambah data</span> → isi personel, nomor otorisasi, tanggal berlaku → <span class="btn">Simpan</span>.</li>
+      <li>Kolom monitoring menandai data yang mendekati atau melewati masa berlaku. <b>Ekspor rekap</b> untuk Excel.</li>
+      <li>Quality dapat melihat RN dan PDR (hanya lihat). PDR diisi dan ditandatangani Store.</li>
+    </ol>
+    <div class="res"><b>Hasil:</b> Quality tidak masuk alur transaksi; hanya input/output, rekap, dan cek validitas sertifikat.</div>
+    <div class="check"><span>Berhasil</span><span class="line">Catatan:</span></div>
+  </div>
+</section>
+
+<!-- ============================== MONITORING MM ============================== -->
+<section class="page">
+  <h2>7. Monitoring untuk Maintenance Manager</h2>
+  <table>
+    <tr><th style="width:26%">Menu</th><th>Yang dilihat</th></tr>
+    <tr><td class="menu">Dashboard</td><td>Angka ringkas sesuai akses divisi, grafik material masuk &amp; keluar, dan aktivitas terbaru.</td></tr>
+    <tr><td class="menu">Monitoring Produksi</td><td>Semua JO Bizhub dan Hangar: melewati ECD, MT menunggu approval, menunggu PO/RO, PDR Open. Klik baris untuk detail JO.</td></tr>
+    <tr><td class="menu">Material Ticket</td><td>MT berstatus Pending Approval menunggu keputusan MM (Approve / Tolak).</td></tr>
+    <tr><td class="menu">Dashboard Exim</td><td>Semua item PO/RO sampai diterima: AWB, shipper, Freight Cost, Duty Tax, No. EO. Bisa diekspor.</td></tr>
+    <tr><td class="menu">Inventory Stock / Stock Ledger</td><td>Stok per PN dan lot, serta seluruh pergerakan stok.</td></tr>
+    <tr><td class="menu">Audit Trail</td><td>Siapa melakukan apa dan kapan, untuk seluruh dokumen.</td></tr>
+    <tr><td class="menu">Pengguna &amp; Role</td><td>Aktivasi akun, role per pengguna, dan saklar akses halaman per divisi.</td></tr>
+    <tr><td class="menu">Penomoran Dokumen</td><td>Melanjutkan nomor dari Excel saat go-live (mis. JO-CS, RN-RO, PO), dan seri MT (BRK, PRP, dll.).</td></tr>
+  </table>
+  <figure><img src="img/mt-detail-mm.png" /><figcaption>Detail MT dari sisi Maintenance Manager: tahapan, header AT-011R1, dan dokumen terkait.</figcaption></figure>
+</section>
+
+<!-- ============================== UJI ATURAN ============================== -->
+<section class="page">
+  <h2>8. Uji aturan (error test)</h2>
+  <p>Hal-hal di bawah <b>harus ditolak</b> sistem. Bila ternyata bisa dilakukan, catat sebagai temuan.</p>
+  <table>
+    <tr><th style="width:5%">#</th><th style="width:16%">Divisi</th><th style="width:42%">Coba lakukan</th><th>Yang seharusnya terjadi</th></tr>
+    <tr><td>1</td><td><span class="tag t-store">Store</span></td><td>Stock check MT yang masih punya baris PENDING.</td><td>Tombol Stock check terkunci, ada pesan menunggu verifikasi Engineering.</td></tr>
+    <tr><td>2</td><td><span class="tag t-store">Store</span></td><td>Isi qty tersedia lebih besar dari stok sistem saat stock check.</td><td>Ditolak; qty maksimal = stok eligible.</td></tr>
+    <tr><td>3</td><td><span class="tag t-pur">Purchasing</span></td><td>Buat PO dari MT yang belum di-approve MM.</td><td>MT tidak muncul di pilihan Referensi Material Ticket.</td></tr>
+    <tr><td>4</td><td><span class="tag t-store">Store</span></td><td>Terima barang PO melebihi qty PO.</td><td>Ditolak (over-delivery). Kekurangan dicatat sebagai Missing Item.</td></tr>
+    <tr><td>5</td><td><span class="tag t-store">Store</span></td><td>Accept item RN yang masih punya PDR Open.</td><td>Ditolak sampai PDR ditutup.</td></tr>
+    <tr><td>6</td><td><span class="tag t-hgr">PPIC Hangar</span></td><td>Terbitkan JO tanpa RN.</td><td>Ditolak: "JO Hangar wajib merujuk RN".</td></tr>
+    <tr><td>7</td><td><span class="tag t-ppic">PPIC Workshop</span></td><td>Terbitkan JO (selain Internal) tanpa US Component dan tanpa RN.</td><td>Ditolak: "JO wajib merujuk RN".</td></tr>
+    <tr><td>8</td><td><span class="tag t-ppic">PPIC</span></td><td>Tutup JO yang masih punya MT aktif atau komponen belum selesai.</td><td>Ditolak dengan pesan penyebabnya.</td></tr>
+    <tr><td>9</td><td><span class="tag t-store">Store</span></td><td>Buat DO US Component untuk komponen yang belum SVC.</td><td>Komponen tidak muncul di daftar "Komponen siap kirim".</td></tr>
+    <tr><td>10</td><td><span class="tag t-pur">Purchasing</span></td><td>Isi Freight Cost atau Duty Tax negatif.</td><td>Ditolak: tidak boleh negatif.</td></tr>
+    <tr><td>11</td><td><span class="tag t-qa">Quality</span></td><td>Buat atau tanda tangani PDR.</td><td>Tidak ada tombolnya; Quality hanya melihat.</td></tr>
+    <tr><td>12</td><td><span class="tag t-prod">Production</span></td><td>Buka menu Purchase Order lewat alamat <code>/purchasing/po</code>.</td><td>Halaman <b>403 Forbidden</b>.</td></tr>
+    <tr><td>13</td><td>Semua</td><td>Buka alamat yang tidak ada, mis. <code>/abc</code>.</td><td>Halaman <b>404 Not Found</b>.</td></tr>
+    <tr><td>14</td><td><span class="tag t-sales">Sales</span></td><td>Ubah quotation yang sudah dikirim ke customer.</td><td>Hanya Draft yang dapat diubah; gunakan Revisi.</td></tr>
+    <tr><td>15</td><td>Selain Engineering</td><td>Mencoba menambah atau mengubah PN di Master Part Number.</td><td>Tombol Daftarkan PN tidak tersedia.</td></tr>
+  </table>
+</section>
+
+<!-- ============================== RINGKASAN PER DIVISI ============================== -->
+<section class="page">
+  <h2>9. Ringkasan per divisi</h2>
+
+  <div class="div-card"><h4><span class="tag t-eng">Engineering</span> Master PN dan verifikasi PN baru</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Master Part Number, Pengajuan PN Baru, Material Ticket (lihat)</div>
+    <div><div class="lbl">Tugas di demo</div>Daftarkan PN (P3), verifikasi PN baru dari MT (4), memberi No. EO untuk RO (12).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-store">Store / Material Inspector</span> Penerimaan, stok, pengeluaran, pengiriman</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Receiving Notice, PDR, Material Ticket, Pick List &amp; Return, Delivery Order, Inventory Stock, Stock Ledger, Saldo Awal</div>
+    <div><div class="lbl">Tugas di demo</div>Stok awal (P4), RN US (1), stock check (5), Pick List (7, 11), RN SS (10), DO ke vendor (13), RN RO (14), DO customer (16), MT dari SQ non-hangar (H4). Store tidak melihat harga.</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-ppic">PPIC Workshop (Bizhub)</span> Job Order dan monitoring komponen</h4><div class="cols">
+    <div><div class="lbl">Menu</div>US Component Monitoring, Job Order, Monitoring Produksi, Material Ticket</div>
+    <div><div class="lbl">Tugas di demo</div>Terbitkan JO (2), review/progress dan SVC (15), tutup JO (17).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-hgr">PPIC Hangar</span> JO Hangar dan MT proyek</h4><div class="cols">
+    <div><div class="lbl">Menu</div>US Component Monitoring, Job Order, Monitoring Produksi, Material Ticket</div>
+    <div><div class="lbl">Tugas di demo</div>JO Hangar dengan RN (H2), MT dari SQ hangar (H3).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-prod">Production</span> Permintaan dan pemakaian material</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Material Ticket, Pick List &amp; Return</div>
+    <div><div class="lbl">Tugas di demo</div>MT hasil stripping termasuk PN baru (3), mengambil material, mengembalikan material berlebih.</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-pur">Purchasing (termasuk Exim)</span> Pembelian dan sub-cont</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Purchase Order, Repair Order, Dashboard Exim, Inventory Stock, Stock Ledger</div>
+    <div><div class="lbl">Tugas di demo</div>PO dari MT (8), data Exim (9), RO plating dengan No. EO (12).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-sales">Sales</span> Penawaran</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Repair Quotation (RQ), Sales Quotation (SQ), Master Customer</div>
+    <div><div class="lbl">Tugas di demo</div>RQ/SQ dengan perbandingan harga (S1, S3), approval customer dan penerusan ke PPIC (S2).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-qa">Quality</span> Rekap dan sertifikat</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Quality System (6 register), Receiving Notice dan PDR (lihat)</div>
+    <div><div class="lbl">Tugas di demo</div>Isi register dan cek masa berlaku (Q1).</div></div></div>
+
+  <div class="div-card"><h4><span class="tag t-mm">Maintenance Manager</span> Approval, monitoring, pengaturan</h4><div class="cols">
+    <div><div class="lbl">Menu</div>Semua menu, termasuk Pengguna &amp; Role dan Penomoran Dokumen</div>
+    <div><div class="lbl">Tugas di demo</div>Aktivasi akun (P1), customer (P2), approve MT (6), monitoring (18).</div></div></div>
+</section>
+
+<!-- ============================== CATATAN ============================== -->
+<section class="page">
+  <h2>10. Lembar catatan</h2>
+  <p>Tulis temuan, usulan, atau pertanyaan selama demo. Sebutkan nomor langkah dan divisi agar mudah ditindaklanjuti.</p>
+  <table>
+    <tr><th style="width:10%">Langkah</th><th style="width:16%">Divisi</th><th>Temuan / usulan</th></tr>
+    <tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr>
+    <tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr>
+    <tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr>
+    <tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr>
+    <tr><td style="height:13mm"></td><td></td><td></td></tr><tr><td style="height:13mm"></td><td></td><td></td></tr>
+  </table>
+  <div class="box tip"><h4>Setelah demo</h4><p>Kirim lembar ini (foto atau scan) ke Firman. Data demo berawalan <code>DEMO-</code> dapat dibersihkan sebelum go-live, dan nomor dokumen dapat dilanjutkan dari pencatatan Excel lewat menu Penomoran Dokumen.</p></div>
+</section>
+
+</body>
+</html>
