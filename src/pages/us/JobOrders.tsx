@@ -12,6 +12,7 @@ import type { Customer, JobOrder, JoType, MaterialTicket, PickList, PickListItem
 
 const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
 type RnRef = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'customer_id'>
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -212,5 +213,5 @@ function JoDetail() {
 }
 
 export default function JobOrders() {
-  return <Routes><Route index element={<JoList />} /><Route path="new" element={<JoForm />} /><Route path=":id" element={<JoDetail />} /></Routes>
+  return <Routes><Route index element={<JoList />} /><Route path="new" element={<JoForm />} /><Route path=":id" element={<JoDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

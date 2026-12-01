@@ -2,6 +2,7 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type ReactNode } from 're
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, CheckCircle2, ChevronDown, Info, Inbox, Loader2, RefreshCw, XCircle, type LucideIcon } from 'lucide-react'
 import { cx } from '@/lib/format'
+import { StatusPage, statusOf } from './StatusPage'
 import { useState } from 'react'
 
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'dark'
@@ -127,6 +128,9 @@ export function EmptyState({ icon: Icon = Inbox, title, children, action }: { ic
   )
 }
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
+  // data tidak ada / akses ditolak / sesi habis ditampilkan sebagai halaman status (404/403/401)
+  const status = statusOf(error)
+  if (status) return <StatusPage code={status} retry={retry} />
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
       <div className="mb-3 grid size-12 place-items-center rounded-2xl bg-signal-50 text-signal-500"><XCircle size={24} /></div>

@@ -1,13 +1,13 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { MotionConfig } from 'motion/react'
-import { ShieldAlert } from 'lucide-react'
 import { configProblem } from '@/lib/supabase'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
 import { ToastProvider } from '@/components/ui/overlay'
-import { EmptyState, Spinner } from '@/components/ui/primitives'
+import { Spinner } from '@/components/ui/primitives'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { AppShell, PageBody } from '@/components/layout/AppShell'
-import { canRead, type READ } from '@/lib/roles'
+import { canRead, ROLE_LABEL, type READ } from '@/lib/roles'
 import { AppLoader, ConfigMissing, LoginScreen, PendingActivation } from '@/pages/auth/AuthScreens'
 
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
@@ -48,12 +48,12 @@ const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
 function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
   const { role, pages } = useAuth()
   if (canRead(role, read, pages)) return <>{children}</>
-  return <PageBody><EmptyState icon={ShieldAlert} title="Akses tidak tersedia">Role Anda tidak memiliki akses ke halaman ini.</EmptyState></PageBody>
+  return <PageBody><StatusPage code={403}>{`Role ${role ? ROLE_LABEL[role] : '-'} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.`}</StatusPage></PageBody>
 }
 
 function Gate() {
   const { ready, session, role } = useAuth()
-  if (!ready) return <AppLoader label="Memeriksa sesi…" />
+  if (!ready) return <AppLoader label="Checking session…" />
   if (!session) return <LoginScreen />
   if (!role) return <PendingActivation />
   const g = (read: keyof typeof READ, el: ReactNode) => <Guard read={read}>{el}</Guard>
@@ -96,7 +96,7 @@ function Gate() {
           <Route path="/admin/numbering" element={g('admin', <Numbering />)} />
           <Route path="/notes" element={<Notes />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<PageBody><StatusPage code={404} /></PageBody>} />
         </Routes>
       </Suspense>
     </AppShell>

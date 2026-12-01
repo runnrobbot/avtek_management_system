@@ -5,6 +5,9 @@ import { useAuth } from '@/auth/AuthProvider'
 import { Alert, Button, Field } from '@/components/ui/primitives'
 import { AvimsLogo } from '@/components/layout/AvimsLogo'
 
+/* Layar sebelum masuk aplikasi (login, daftar akun, reset password, aktivasi, loader) selalu berbahasa Inggris.
+   Frame memakai translate="no" sehingga tidak ikut tombol ID/EN di header. */
+
 
 /** Foto latar panel login: semua gambar di src/assets/login/ (urut nama file), bergantian dengan crossfade.
  *  Bila folder kosong, panel memakai tekstur garis apron/taxiway. */
@@ -79,11 +82,11 @@ function LoginArt() {
 /** Layar loading saat sesi diperiksa: logo AVIMS dan indikator putar. */
 export function AppLoader({ label }: { label?: string }) {
   return (
-    <div className="grid min-h-dvh place-items-center bg-white" role="status" aria-live="polite">
+    <div className="grid min-h-dvh place-items-center bg-white" role="status" aria-live="polite" translate="no" lang="en">
       <div className="flex flex-col items-center gap-5">
         <AvimsLogo className="h-14 w-auto text-ink-900" />
         <span className="size-7 animate-spin rounded-full border-[3px] border-brand-100 border-t-brand-500" />
-        <p className="text-[13px] text-ink-500">{label ?? 'Memuat…'}</p>
+        <p className="text-[13px] text-ink-500">{label ?? 'Loading…'}</p>
       </div>
     </div>
   )
@@ -91,7 +94,7 @@ export function AppLoader({ label }: { label?: string }) {
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:grid-rows-1">
+    <div translate="no" lang="en" className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:grid-rows-1">
       {/* panel kiri: ilustrasi penuh dari tepi ke tepi */}
       <div className="relative z-10 border-b border-ink-200 shadow-[0_8px_24px_-14px_rgba(0,0,0,0.35)] lg:border-b-0 lg:border-r lg:shadow-[10px_0_30px_-16px_rgba(0,0,0,0.4)]">
         <div className="relative h-60 overflow-hidden bg-ink-800 sm:h-72 lg:h-full">
@@ -112,7 +115,7 @@ function Frame({ children }: { children: ReactNode }) {
         <CornerStripes corner="br" className="bottom-0 right-0 size-20 sm:size-28 lg:size-32 xl:size-44" />
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }} className="relative w-full max-w-sm xl:max-w-md">
           {children}
-          <p className="mt-6 text-center text-xs text-ink-400">PT Avtek Transutama · penggunaan internal</p>
+          <p className="mt-6 text-center text-xs text-ink-400">PT Avtek Transutama · internal use only</p>
         </motion.div>
       </div>
     </div>
@@ -126,15 +129,15 @@ export function ConfigMissing({ problem }: { problem: string }) {
     <Frame>
       <div className={CARD}>
         <div className="mb-3 grid size-11 place-items-center rounded-xl bg-amber-50 text-amber-700"><Settings2 size={22} /></div>
-        <h1 className="font-display text-lg font-bold">Aplikasi belum terhubung ke server</h1>
-        <p className="mt-1 text-[13px] text-ink-600">AVIMS belum dapat dibuka karena pengaturan koneksi server belum lengkap. Silakan hubungi admin IT.</p>
+        <h1 className="font-display text-lg font-bold">The application is not connected to the server</h1>
+        <p className="mt-1 text-[13px] text-ink-600">AVIMS cannot open because the server connection settings are incomplete. Please contact IT.</p>
         <details className="mt-4 rounded-lg border border-ink-200 px-3 py-2 text-[12.5px] text-ink-600">
-        <summary className="cursor-pointer font-medium text-ink-700">Detail untuk admin IT</summary>
+        <summary className="cursor-pointer font-medium text-ink-700">Details for IT</summary>
         <p className="mt-2">{problem}</p>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-          <li>Salin <code className="rounded bg-ink-100 px-1">.env.example</code> menjadi <code className="rounded bg-ink-100 px-1">.env</code>.</li>
-          <li>Isi <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_URL</code> dan <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_PUBLISHABLE_KEY</code> (sb_publishable_…) dari Supabase Dashboard → Project Settings → API Keys. Jangan memakai secret key.</li>
-          <li>Jalankan migration di <code className="rounded bg-ink-100 px-1">supabase/migrations</code>, lalu restart <code className="rounded bg-ink-100 px-1">npm run dev</code>.</li>
+          <li>Copy <code className="rounded bg-ink-100 px-1">.env.example</code> to <code className="rounded bg-ink-100 px-1">.env</code>.</li>
+          <li>Fill in <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_URL</code> and <code className="rounded bg-ink-100 px-1">VITE_SUPABASE_PUBLISHABLE_KEY</code> (sb_publishable_…) from Supabase Dashboard → Project Settings → API Keys. Do not use the secret key.</li>
+          <li>Run the migrations in <code className="rounded bg-ink-100 px-1">supabase/migrations</code>, then restart <code className="rounded bg-ink-100 px-1">npm run dev</code>.</li>
         </ol>
         </details>
       </div>
@@ -149,33 +152,33 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState<string | null>(null)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setOk(null)
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr('Format email tidak valid.')
-    if (mode !== 'reset' && password.length < 8) return setErr('Password minimal 8 karakter.')
-    if (mode === 'up' && !name.trim()) return setErr('Nama lengkap wajib diisi.')
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr('Invalid email format.')
+    if (mode !== 'reset' && password.length < 8) return setErr('Password must be at least 8 characters.')
+    if (mode === 'up' && !name.trim()) return setErr('Full name is required.')
     setBusy(true)
     try {
       if (mode === 'in') await signIn(email, password)
-      else if (mode === 'up') { const r = await signUp(email, password, name); setOk(r === 'confirm' ? 'Pendaftaran berhasil. Buka email Anda untuk konfirmasi, lalu tunggu Maintenance Manager mengaktifkan akses Anda.' : 'Pendaftaran berhasil. Akun Anda menunggu aktivasi akses oleh Maintenance Manager.') }
-      else { await resetPassword(email); setOk('Jika email tersebut terdaftar, tautan untuk membuat password baru sudah dikirim. Periksa juga folder spam.') }
+      else if (mode === 'up') { const r = await signUp(email, password, name); setOk(r === 'confirm' ? 'Registration successful. Open your email to confirm, then wait for the Maintenance Manager to activate your access.' : 'Registration successful. Your account is waiting for access activation by the Maintenance Manager.') }
+      else { await resetPassword(email); setOk('If that email is registered, a link to create a new password has been sent. Please also check your spam folder.') }
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
     <Frame>
       <form onSubmit={submit} className={CARD} noValidate>
-        <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar akun' : 'Reset password'}</h1>
-        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'Akun baru dapat dipakai setelah Maintenance Manager mengaktifkan akses sesuai divisi Anda.' : mode === 'reset' ? 'Masukkan email akun Anda. Kami akan mengirim tautan untuk membuat password baru.' : 'Masuk dengan email dan password akun AVIMS Anda.'}</p>
+        <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Reset password'}</h1>
+        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'A new account can be used after the Maintenance Manager activates access for your division.' : mode === 'reset' ? 'Enter your account email. We will send you a link to create a new password.' : 'Sign in with your AVIMS account email and password.'}</p>
         <div className="mt-5 space-y-3">
-          {mode === 'up' && <Field label="Nama lengkap" required>{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Nama lengkap Anda" />}</Field>}
-          <Field label="Email" required>{(id) => <input id={id} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="nama@avtektransutama.com" />}</Field>
-          {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Masukkan password' : 'Minimal 8 karakter'} />}</Field>}
+          {mode === 'up' && <Field label="Full name" required>{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your full name" />}</Field>}
+          <Field label="Email" required>{(id) => <input id={id} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="name@avtektransutama.com" />}</Field>
+          {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Enter your password' : 'At least 8 characters'} />}</Field>}
           {err && <Alert kind="error">{err}</Alert>}
           {ok && <Alert kind="success">{ok}</Alert>}
-          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Masuk' : mode === 'up' ? 'Daftar akun' : 'Kirim tautan reset'}</Button>
+          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link'}</Button>
         </div>
         <div className="mt-4 flex flex-wrap justify-between gap-2 text-[13px]">
-          {mode !== 'in' ? <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('in')}>Kembali ke login</button>
-            : <><button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('up')}>Belum punya akun? Daftar</button>
-              <button type="button" className="text-ink-500 hover:underline" onClick={() => setMode('reset')}>Lupa password</button></>}
+          {mode !== 'in' ? <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('in')}>Back to sign in</button>
+            : <><button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('up')}>No account yet? Create one</button>
+              <button type="button" className="text-ink-500 hover:underline" onClick={() => setMode('reset')}>Forgot password</button></>}
         </div>
       </form>
     </Frame>
@@ -189,12 +192,12 @@ export function PendingActivation() {
     <Frame>
       <div className={CARD}>
         <div className="mb-3 grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-600"><Clock3 size={22} /></div>
-        <h1 className="font-display text-lg font-bold">Akun menunggu aktivasi</h1>
-        <p className="mt-1 text-[13px] text-ink-600">Akun <b>{profile?.email}</b> sudah terdaftar tetapi belum diberi akses. Hubungi Maintenance Manager untuk mengaktifkan akses sesuai divisi Anda.</p>
+        <h1 className="font-display text-lg font-bold">Account awaiting activation</h1>
+        <p className="mt-1 text-[13px] text-ink-600">The account <b>{profile?.email}</b> is registered but has no access yet. Contact the Maintenance Manager to activate access for your division.</p>
         {profileError && <div className="mt-3"><Alert kind="error">{profileError}</Alert></div>}
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button v="secondary" icon={RefreshCw} busy={busy} onClick={async () => { setBusy(true); await refreshProfile(); setBusy(false) }}>Periksa ulang</Button>
-          <Button v="ghost" icon={LogOut} onClick={() => void signOut()}>Keluar</Button>
+          <Button v="secondary" icon={RefreshCw} busy={busy} onClick={async () => { setBusy(true); await refreshProfile(); setBusy(false) }}>Check again</Button>
+          <Button v="ghost" icon={LogOut} onClick={() => void signOut()}>Sign out</Button>
         </div>
       </div>
     </Frame>

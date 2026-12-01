@@ -9,6 +9,7 @@ import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { returnable } from '@/lib/rules'
 import type { JobOrder, LedgerRow, MaterialTicket, PickList, PickListItem } from '@/lib/types'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge, Tabs } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -133,5 +134,5 @@ function PlDetail() {
 }
 
 export default function PickLists() {
-  return <Routes><Route index element={<PlList />} /><Route path=":id" element={<PlDetail />} /></Routes>
+  return <Routes><Route index element={<PlList />} /><Route path=":id" element={<PlDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

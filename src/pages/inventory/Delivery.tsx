@@ -11,6 +11,7 @@ import { searchTerm } from '@/lib/rules'
 import type { DeliveryOrder, DoItem, JobOrder, PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -178,5 +179,5 @@ function DoDetail() {
 }
 
 export default function Delivery() {
-  return <Routes><Route index element={<DoList />} /><Route path="new" element={<DoForm />} /><Route path=":id" element={<DoDetail />} /></Routes>
+  return <Routes><Route index element={<DoList />} /><Route path="new" element={<DoForm />} /><Route path=":id" element={<DoDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

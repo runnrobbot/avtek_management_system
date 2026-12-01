@@ -1364,5 +1364,17 @@
 "Setiap JO wajib merujuk RN: JO Hangar memakai RN saat pesawat/komponen masuk hangar, JO Workshop memakai RN US saat komponen diterima. Hanya JO Internal (INT) yang boleh tanpa RN.": "Every JO must reference an RN: a Hangar JO uses the RN from when the aircraft/component entered the hangar, a Workshop JO uses the US RN from when the component was received. Only an Internal JO (INT) may have no RN.",
 "Tanpa RO": "No RO",
 "Untuk {0}": "For {0}",
-"Wajib: RN US saat komponen customer diterima. JO Internal boleh tanpa RN.": "Required: the US RN from when the customer's component was received. An Internal JO may have no RN."
+"Wajib: RN US saat komponen customer diterima. JO Internal boleh tanpa RN.": "Required: the US RN from when the customer's component was received. An Internal JO may have no RN.",
+"Akses ditolak": "Access denied",
+"Alamat yang Anda buka tidak ada, sudah dipindahkan, atau datanya tidak tersedia.": "The address you opened does not exist, has moved, or its data is not available.",
+"Data tidak ditemukan atau Anda tidak memiliki akses.": "Data not found or you do not have access.",
+"Halaman tidak dapat ditampilkan karena kendala pada server. Silakan coba lagi.": "The page cannot be displayed because of a server problem. Please try again.",
+"Halaman tidak ditemukan": "Page not found",
+"Ke Dashboard": "Go to Dashboard",
+"Muat ulang": "Reload",
+"Role Anda tidak memiliki akses ke halaman ini. Hubungi Maintenance Manager bila Anda memerlukan akses.": "Your role does not have access to this page. Contact the Maintenance Manager if you need access.",
+"Sesi berakhir": "Session expired",
+"Sesi login Anda sudah tidak berlaku. Muat ulang halaman lalu masuk kembali.": "Your login session is no longer valid. Reload the page and sign in again.",
+"Terjadi kesalahan": "Something went wrong",
+"Role {0} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.": "The {0} role does not have access to this page, or the page has been disabled by the Maintenance Manager. Contact the Maintenance Manager if you need access."
 }

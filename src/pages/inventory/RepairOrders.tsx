@@ -11,6 +11,7 @@ import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { roTotals, searchTerm } from '@/lib/rules'
 import type { PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -218,5 +219,5 @@ function RoDetail() {
 }
 
 export default function RepairOrders() {
-  return <Routes><Route index element={<RoList />} /><Route path="new" element={<RoForm />} /><Route path=":id" element={<RoDetail />} /></Routes>
+  return <Routes><Route index element={<RoList />} /><Route path="new" element={<RoForm />} /><Route path=":id" element={<RoDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

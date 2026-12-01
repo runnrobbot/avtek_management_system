@@ -16,19 +16,19 @@ interface AuthCtx {
   refreshProfile: () => Promise<void>
 }
 const C = createContext<AuthCtx | null>(null)
-/** Pesan dari layanan login berbahasa Inggris; diterjemahkan agar mudah dipahami pengguna. */
+/** Pesan login dibuat ramah pengguna. Layar login selalu berbahasa Inggris (tidak ikut tombol ID/EN). */
 function authError(msg: string): Error {
   const m = (re: RegExp) => re.test(msg)
   return new Error(
-    m(/invalid login/i) ? 'Email atau password salah.'
-    : m(/not confirmed/i) ? 'Email belum dikonfirmasi. Periksa kotak masuk Anda.'
-    : m(/already registered|already exists/i) ? 'Email ini sudah terdaftar. Silakan masuk, atau pakai "Lupa password".'
-    : m(/password should|weak password|at least/i) ? 'Password terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf dan angka.'
-    : m(/rate limit|too many|security purposes/i) ? 'Terlalu banyak percobaan. Silakan coba lagi beberapa menit lagi.'
-    : m(/invalid.*email|email.*invalid/i) ? 'Format email tidak valid.'
-    : m(/signups? not allowed|signup.*disabled/i) ? 'Pendaftaran akun baru sedang ditutup. Hubungi Maintenance Manager.'
-    : m(/failed to fetch|network/i) ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
-    : 'Terjadi kendala saat memproses akun. Silakan coba lagi atau hubungi admin.')
+    m(/invalid login/i) ? 'Incorrect email or password.'
+    : m(/not confirmed/i) ? 'Email not confirmed yet. Please check your inbox.'
+    : m(/already registered|already exists/i) ? 'This email is already registered. Please sign in, or use "Forgot password".'
+    : m(/password should|weak password|at least/i) ? 'Password is too weak. Use at least 8 characters combining letters and numbers.'
+    : m(/rate limit|too many|security purposes/i) ? 'Too many attempts. Please try again in a few minutes.'
+    : m(/invalid.*email|email.*invalid/i) ? 'Invalid email format.'
+    : m(/signups? not allowed|signup.*disabled/i) ? 'New account registration is currently closed. Contact the Maintenance Manager.'
+    : m(/failed to fetch|network/i) ? 'Cannot connect to the server. Please check your internet connection.'
+    : 'Something went wrong while processing your account. Please try again or contact the administrator.')
 }
 export const useAuth = () => { const c = useContext(C); if (!c) throw new Error('useAuth di luar AuthProvider'); return c }
 

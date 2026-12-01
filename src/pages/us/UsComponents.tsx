@@ -8,6 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, today } from '@/lib/format'
 import type { DeliveryOrder, JobOrder, RepairOrder, StageMh, SvcResult, UsComponent, UsStatus } from '@/lib/types'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -171,5 +172,5 @@ function UsDetail() {
 }
 
 export default function UsComponents() {
-  return <Routes><Route index element={<UsList />} /><Route path=":id" element={<UsDetail />} /></Routes>
+  return <Routes><Route index element={<UsList />} /><Route path=":id" element={<UsDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

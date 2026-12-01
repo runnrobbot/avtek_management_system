@@ -9,6 +9,7 @@ import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
 import type { JobOrder, PartNumber, Pdr, PurchaseOrder, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -302,5 +303,5 @@ function PdrDetail() {
 }
 
 export default function PdrPages() {
-  return <Routes><Route index element={<PdrList />} /><Route path="new" element={<PdrForm />} /><Route path=":id" element={<PdrDetail />} /><Route path=":id/edit" element={<PdrForm />} /></Routes>
+  return <Routes><Route index element={<PdrList />} /><Route path="new" element={<PdrForm />} /><Route path=":id" element={<PdrDetail />} /><Route path=":id/edit" element={<PdrForm />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }
