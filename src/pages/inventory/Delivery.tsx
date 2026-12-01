@@ -5,10 +5,10 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo } from '@/lib/roles'
+import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
-import type { DeliveryOrder, DoItem, JobOrder, PartNumber, UsComponent } from '@/lib/types'
+import type { DeliveryOrder, DoItem, JobOrder, PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -51,6 +51,17 @@ function DoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [kind, setKind] = useState<'Material' | 'US Component'>(sp.get('us') ? 'US Component' : 'Material')
   const [comp, setComp] = useState<UsComponent | null>(null)
+  // DO ke vendor untuk RO: tujuan, Our Ref, dan item diisi dari RO
+  const ros = useAsync(() => must<Pick<RepairOrder, 'id' | 'no' | 'ro_date' | 'vendor_name' | 'vendor_lines' | 'status'>[]>(sb().from('repair_orders').select('id, no, ro_date, vendor_name, vendor_lines, status').neq('status', 'Cancelled').order('created_at', { ascending: false }).limit(200)), [])
+  const [roId, setRoId] = useState('')
+  const pickRo = async (rid: string) => {
+    setRoId(rid); const r = ros.data?.find((x) => x.id === rid); if (!r) return
+    setH((x) => ({ ...x, deliver_to: [r.vendor_name, ...r.vendor_lines].join('\n'), our_ref: r.no, our_ref_date: r.ro_date }))
+    try {
+      const its = await must<(RoItem & { part_numbers: PartNumber | null })[]>(sb().from('ro_items').select('*, part_numbers(*)').eq('ro_id', rid).order('line_no'))
+      if (its.length) setLines(its.map((i) => ({ ...blank(), pn: i.part_numbers, pnText: i.pn, description: i.description, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks || `Untuk ${r.no}` })))
+    } catch (e) { setErr((e as Error).message) }
+  }
   const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const cache = useRef(new Map<string, UsComponent>()).current
@@ -75,7 +86,7 @@ function DoForm() {
     if (kind === 'US Component' && !comp) return setErr('Pilih komponen yang sudah siap kirim (SVC & release lengkap).')
     if (kind === 'Material' && lines.some((l) => !(l.pn || (l.pnText.trim() && l.description.trim())) || !(l.qty > 0))) return setErr('Setiap baris wajib PN, Description, dan Qty > 0.')
     try {
-      const id = await rpc<string>('do_create', { p: { kind, ...h, us_component_id: comp?.id ?? null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
+      const id = await rpc<string>('do_create', { p: { kind, ...h, us_component_id: comp?.id ?? null, ro_id: kind === 'Material' ? roId || null : null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: kind === 'US Component' ? [] : lines.map((l) => ({ part_number_id: l.pn?.id ?? null, pn: l.pn?.pn ?? l.pnText, description: l.pn?.description ?? l.description, sn: l.sn, qty: l.qty, uom: l.pn?.uom ?? l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
@@ -86,9 +97,10 @@ function DoForm() {
       <PageHeader title="Buat Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         <Card>
-          <Tabs value={kind} onChange={(k) => { setKind(k); setComp(null) }} tabs={[{ value: 'Material', label: 'Material' }, { value: 'US Component', label: 'US Component' }]} />
+          <Tabs value={kind} onChange={(k) => { setKind(k); setComp(null); setRoId('') }} tabs={[{ value: 'Material', label: 'Material' }, { value: 'US Component', label: 'US Component' }]} />
           {kind === 'Material' && <div className="mt-3"><Alert kind="info">DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List; keterkaitan DO dengan stok menunggu konfirmasi.</Alert></div>}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {kind === 'Material' && <Field label="Referensi RO (DO ke vendor)" className="sm:col-span-2" hint="Opsional. Pilih RO bila material dikirim ke vendor untuk repair/plating; tujuan, Our Ref, dan item diisi dari RO.">{(id) => <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">Tanpa RO</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name} · {r.status}</option>)}</select>}</Field>}
             {kind === 'US Component' && <Field label="Komponen siap kirim" required className="sm:col-span-2" hint="Hanya komponen yang sudah selesai dan SVC.">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pick(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen…" emptyHint="Tidak ada komponen SVC yang siap dikirim." />}</Field>}
             <Field label="2. Deliver To" required hint="Baris 1–2 dicetak.">{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
             <div className="grid gap-4">
@@ -127,13 +139,15 @@ function DoForm() {
 
 function DoDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth()
-  const { data, error, loading, reload } = useAsync(async () => ({
-    d: await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single()),
-    items: await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no')),
-  }), [id])
+  const { data, error, loading, reload } = useAsync(async () => {
+    const d = await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single())
+    const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
+    const ro = d.ro_id ? await must<Pick<RepairOrder, 'id' | 'no'>>(sb().from('repair_orders').select('id, no').eq('id', d.ro_id).single()).catch(() => null) : null
+    return { d, items, ro }
+  }, [id])
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('DO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { d, items } = data
+  const { d, items, ro } = data
   const cols: Column<DoItem>[] = [
     { key: 'desc', header: 'Description', mobile: 'title', cell: (i) => i.description },
     { key: 'pn', header: 'Part Number', cell: (i) => <span className="font-mono">{i.pn}</span> },
@@ -149,7 +163,8 @@ function DoDetail() {
         <Card title="Header (AT-031)">
           <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="Deliver to" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="Your ref" v={d.your_ref} /><KV k="Our ref" v={d.our_ref} />
             <KV k="Shipped by" v={d.shipped_by_name} /><KV k="Received by" v={d.received_by_name} /><KV k="Document shipped" v={Object.keys(d.docs_shipped).filter((k) => d.docs_shipped[k]).join(', ') || '-'} />
-            {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}{d.comment && <KV k="Catatan internal" v={d.comment} />}</KVGrid>
+            {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
+            {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.comment && <KV k="Catatan internal" v={d.comment} />}</KVGrid>
         </Card>
         <Card title="Item" pad={false}><DataTable columns={cols} rows={items} /></Card>
         <PrintFieldsPanel subtitle="Tercetak pada AT-031: tanggal referensi dan nama penerima di bawah tanda tangan. Tanggal & nama pengirim mengikuti DO." canEdit={canDo(role, 'do.create')} onSaved={reload}

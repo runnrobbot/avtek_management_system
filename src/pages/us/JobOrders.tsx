@@ -103,12 +103,13 @@ function JoForm() {
   const q = rqs.data?.find((x) => x.id === qid) ?? fwd.data?.find((x) => x.quotation_id === qid)?.quotations ?? null
   const comp = comps.data?.find((c) => c.id === cid) ?? null
   const rnRef = comp ? rns.data?.find((r) => r.id === comp.rn_id) ?? null : rns.data?.find((r) => r.id === rnId) ?? null
-  const rnRequired = role === 'ppic_hangar'
+  // RN wajib untuk semua JO (dikonfirmasi), kecuali JO Internal dari PPIC Workshop.
+  const rnRequired = role === 'ppic_hangar' || f.jo_type !== 'INT'
   useEffect(() => { if (comp && !f.main_work) setF((x) => ({ ...x, main_work: comp.scope })) }, [comp, f.main_work])
   const submit = () => act.run(async () => {
     setErr(null)
     if (!f.jo_type) return setErr('Pilih jenis JO terlebih dahulu.')
-    if (rnRequired && !comp && !rnId) return setErr('JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.')
+    if (rnRequired && !comp && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN saat komponen customer diterima (RN US). Hanya JO Internal yang boleh tanpa RN.')
     if (!q && !comp && !cust && !rnRef?.customer_id) return setErr('Tanpa RQ dan tanpa US Component, customer wajib dipilih.')
     if (!f.ecd || !f.main_work.trim()) return setErr('ECD dan Main work wajib diisi.')
     try {
@@ -132,7 +133,7 @@ function JoForm() {
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {comp ? <Field label="RN (Receiving Notice)" hint="Diambil dari RN penerimaan komponen.">{(id) => <input id={id} className="input font-mono" readOnly value={rnRef?.no ?? (comp.rn_id ? 'Terhubung' : '-')} />}</Field>
-              : <Field label="RN (Receiving Notice)" required={rnRequired} hint={rnRequired ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Opsional: RN US saat barang customer diterima.'}>{(id) => <select id={id} className="input" value={rnId} onChange={(e) => setRnId(e.target.value)}><option value="">{rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>}
+              : <Field label="RN (Receiving Notice)" required={rnRequired} hint={rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen customer diterima. JO Internal boleh tanpa RN.') : 'Opsional untuk JO Internal.'}>{(id) => <select id={id} className="input" value={rnId} onChange={(e) => setRnId(e.target.value)}><option value="">{rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>}
           </div>
           {!q && !comp && <div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Customer" required={!rnRef?.customer_id} hint={rnRef?.customer_id ? 'Kosongkan untuk memakai customer dari RN.' : 'Tanpa RQ dan tanpa US Component: pilih customer dari Master Customer.'}>{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => setCust(c ? { id: c.id, name: c.name } : null)} />}</Field></div>}
           {pendingFwd?.note && <p className="mt-3 text-[13px] text-ink-600">Catatan Sales: {pendingFwd.note}</p>}

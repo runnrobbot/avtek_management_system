@@ -181,7 +181,9 @@ describe('JO sebelum approval customer (dikonfirmasi)', () => {
 describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
   it('tanpa RQ dan tanpa komponen: customer wajib dipilih dari Master Customer', async () => {
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', main_work: 'Inspection' }]), /Customer wajib dipilih/)
-    const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', customer_id: id.mil, main_work: 'Inspection 100 FH', part_description: 'CN-235', sn: 'AX-2301' }])
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', customer_id: id.mil, main_work: 'Inspection 100 FH' }]), /JO wajib merujuk RN/)   // Workshop juga wajib RN
+    const rnMil = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.mil }, [{ part_number_id: id['2606672-4'], sn: 'AX-2301', qty: 1 }]])
+    const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', rn_id: rnMil, main_work: 'Inspection 100 FH', part_description: 'CN-235', sn: 'AX-2301' }])
     const j = await t.one<{ quotation_id: string | null; customer_id: string; civ_mil: string; part_description: string; sn: string; shop: string }>(u.ppic_hangar,
       'select quotation_id, customer_id, civ_mil, part_description, sn, shop from public.job_orders where id = $1', [jo])
     expect(j).toEqual({ quotation_id: null, customer_id: id.mil, civ_mil: 'Military', part_description: 'CN-235', sn: 'AX-2301', shop: 'Workshop' })
@@ -450,6 +452,13 @@ describe('Skenario demo Pak Donny', () => {
     await t.rpc(u.purchasing, 'exim_update', ['ro', ro, { imp_awb: 'AWB-9', freight_cost: '1250000', duty_tax: 350000.5, exim_currency: 'IDR' }])
     const v = await t.one<{ freight_cost: string; duty_tax: string; eo_no: string }>(u.purchasing, 'select freight_cost::text, duty_tax::text, eo_no from public.v_exim_items where doc_id = $1', [ro])
     expect(v).toEqual({ freight_cost: '1250000.00', duty_tax: '350000.50', eo_no: 'EO-045/11/26' })
+    // DO ke vendor merujuk RO: tujuan, Our Ref, dan item diambil dari RO
+    await fails(t.rpc(u.store, 'do_create', [{ kind: 'US Component', ro_id: ro, deliver_to: 'X' }, []]), /tidak dapat merujuk RO/)
+    const d = await t.rpc<string>(u.store, 'do_create', [{ kind: 'Material', ro_id: ro }, []])
+    const dh = await t.one<{ deliver_to: string; our_ref: string; ro_id: string }>(u.store, 'select deliver_to, our_ref, ro_id from public.delivery_orders where id = $1', [d])
+    expect(dh.deliver_to.split('\n')[0]).toBe('Plating Vendor'); expect(dh.ro_id).toBe(ro)
+    expect(dh.our_ref).toBe((await t.one<{ no: string }>(u.purchasing, 'select no from public.repair_orders where id = $1', [ro])).no)
+    expect(await t.as(u.store, 'select pn, qty::text from public.do_items where do_id = $1', [d])).toEqual([{ pn: 'LPS 2', qty: '1.000' }])
   })
   it('MM dapat melanjutkan nomor JO per jenis dan RN/RO', async () => {
     const y = new Date().getFullYear()

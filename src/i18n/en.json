@@ -1350,5 +1350,19 @@
 "RN {0} bukan penerimaan barang customer (US).": "RN {0} is not a receipt of customer goods (US).",
 "Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).": "The Store stock check can be done after Engineering registers the PN in the Part Number Master (New PN Requests menu).",
 "Tanpa RN": "No RN",
-"Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.": "Required: the RN created by Store when the aircraft/component entered the hangar."
+"Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.": "Required: the RN created by Store when the aircraft/component entered the hangar.",
+"Belum ada DO yang merujuk RO ini.": "No DO references this RO yet.",
+"DO ke vendor": "DO to vendor",
+"DO ke vendor merujuk RO: tujuan (vendor), Our Ref (No. RO), dan item diambil dari RO. DO ke customer memakai US Component.": "A DO to a vendor references the RO: destination (vendor), Our Ref (RO No.), and items are taken from the RO. A DO to a customer uses the US Component.",
+"DO US Component tidak dapat merujuk RO.": "A US Component DO cannot reference an RO.",
+"JO wajib merujuk RN saat komponen customer diterima (RN US). Hanya JO Internal yang boleh tanpa RN.": "A JO must reference the RN from when the customer's component was received (US RN). Only an Internal JO may have no RN.",
+"Opsional untuk JO Internal.": "Optional for an Internal JO.",
+"Opsional. Pilih RO bila material dikirim ke vendor untuk repair/plating; tujuan, Our Ref, dan item diisi dari RO.": "Optional. Choose an RO when material is sent to a vendor for repair/plating; destination, Our Ref, and items are filled from the RO.",
+"Referensi RO (DO ke vendor)": "RO reference (DO to vendor)",
+"Riwayat harga Sales: 8 penawaran terakhir untuk PN yang sama, dapat langsung dipakai sebagai harga baru.": "Sales price history: the last 8 quotations for the same PN, which can be used directly as the new price.",
+"RO {0} sudah dibatalkan.": "RO {0} has been cancelled.",
+"Setiap JO wajib merujuk RN: JO Hangar memakai RN saat pesawat/komponen masuk hangar, JO Workshop memakai RN US saat komponen diterima. Hanya JO Internal (INT) yang boleh tanpa RN.": "Every JO must reference an RN: a Hangar JO uses the RN from when the aircraft/component entered the hangar, a Workshop JO uses the US RN from when the component was received. Only an Internal JO (INT) may have no RN.",
+"Tanpa RO": "No RO",
+"Untuk {0}": "For {0}",
+"Wajib: RN US saat komponen customer diterima. JO Internal boleh tanpa RN.": "Required: the US RN from when the customer's component was received. An Internal JO may have no RN."
 }
