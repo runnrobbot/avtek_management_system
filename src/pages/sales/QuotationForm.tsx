@@ -11,6 +11,7 @@ import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import type { Customer, Issuer, Quotation, QuotationItem, ShopLine } from '@/lib/types'
 import { CONDITION_TEMPLATES, DEFAULT_ISSUER } from '@/lib/quotation'
+import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
@@ -19,8 +20,8 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string }
-const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '' })
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string }
+const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '' })
 
 export default function QuotationForm() {
   const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
@@ -31,14 +32,15 @@ export default function QuotationForm() {
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
   const [sig, setSig] = useState<string | null>(null)
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [wp, setWp] = useState<WorkPackage>({})
   const [lines, setLines] = useState<Line[]>([blank()])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, shop: d.q.shop ?? 'Workshop', reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 })
-    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note })))
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {})
+    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '' })))
   }, [existing.data])
   if (existing.loading && id) return <Spinner />
   if (existing.error) return <PageBody><ErrorState error={existing.error} retry={existing.reload} /></PageBody>
@@ -60,8 +62,8 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: h.subject, shop: type === 'RQ' ? h.shop : null, reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trim()).filter(Boolean) },
-        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note })),
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: h.subject, shop: type === 'RQ' ? h.shop : null, reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {} },
+        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section })),
       })
       const cp = currencyPayload(cv, h.currency)
       if (cp.print_currency || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
@@ -98,14 +100,20 @@ export default function QuotationForm() {
             <PrintCurrencyFields table="quotations" currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
           </div>
         </Card>
-        <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu kondisi per baris.">
+        {type === 'RQ' && <Card title="Work Package" subtitle="Tercetak di bawah blok customer (contoh RQ.459). Kosongkan bila tidak dipakai.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {WORK_PACKAGE_FIELDS.map((f) => <Field key={f.key} label={f.label}>{(fid) => <input id={fid} className="input" value={wp[f.key] ?? ''} onChange={(e) => setWp({ ...wp, [f.key]: e.target.value })} />}</Field>)}
+          </div>
+        </Card>}
+        <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu poin per baris; tidak ada batas jumlah baris. Bila panjang, kotak catatan di cetakan ikut memanjang atau berlanjut ke halaman berikut.">
           <div className="space-y-3">
             {CONDITION_TEMPLATES[type].map((t) => (
               <div key={t.name} className="rounded-xl border border-ink-200 p-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700">Template: {t.name}</p><Button size="sm" v="secondary" icon={ListPlus} onClick={() => applyTpl(t.lines)}>Pakai semua</Button></div>
                 <div className="flex flex-wrap gap-2">{t.lines.map((c) => <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12.5px] hover:bg-ink-50"><input type="checkbox" className="size-4 accent-brand-500" checked={condLines.includes(c)} onChange={() => toggleCond(c)} />{c}</label>)}</div>
               </div>))}
-            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder="Satu kondisi per baris" />}</Field>
+            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
+            <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris bernomor (1., 2., a), b)) dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
           </div>
         </Card>
         <Card title="Item" subtitle="Pilih PN dari Master bila tersedia. PN yang belum terdaftar boleh diketik manual; setelah customer approve, PN tersebut diajukan ke Engineering."
@@ -118,6 +126,7 @@ export default function QuotationForm() {
                     <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="grid size-6 place-items-center rounded-md bg-ink-800 text-[11px] font-bold text-white">{i + 1}</span>
                       <span className="text-xs text-ink-500">{l.part_number_id ? 'PN dari Master' : 'PN belum terdaftar (input manual)'}</span>
                       {lines.length > 1 && <button className="ml-auto rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus baris"><Trash2 size={15} /></button>}</div>
+                    <Field label="Judul kelompok (opsional)" hint="Dicetak tebal di atas baris ini, tanpa nomor dan harga. Mis. Inspection & Maintenance PI 4Y+1Y" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.section} onChange={(e) => setL(i, { section: e.target.value })} />}</Field>
                     <Field label="PN dari Master" className="sm:col-span-6 lg:col-span-4">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null })} />}</Field>
                     <Field label="PN" required className="sm:col-span-3 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" disabled={!!l.part_number_id} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value })} />}</Field>
                     <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(fid) => <input id={fid} className="input" disabled={!!l.part_number_id} value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
@@ -126,6 +135,7 @@ export default function QuotationForm() {
                     <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
+                    <Field label="Remarks" hint="Tercetak di kolom Remarks." className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.note} onChange={(e) => setL(i, { note: e.target.value })} />}</Field>
                     <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></div>
                   </div>
                 </motion.div>

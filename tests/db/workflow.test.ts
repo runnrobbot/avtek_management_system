@@ -403,6 +403,23 @@ describe('Progres produksi dari RQ/SQ dan JO', () => {
   })
 })
 
+describe('RQ.459: WORK PACKAGE, judul kelompok, Remarks, catatan panjang', () => {
+  it('RQ menyimpan WORK PACKAGE (kunci dikenal saja), judul kelompok, Remarks, dan catatan tanpa batas baris', async () => {
+    const notes = Array.from({ length: 40 }, (_, i) => `${i + 1}. Catatan nomor ${i + 1} yang cukup panjang untuk diuji penyimpanannya.`)
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, subject: 'PI 4Y+1Y', shop: 'Hangar', conditions: ['NOTE :', ...notes],
+      work_package: { description: ' PI 4Y+1Y ', aircraft_model: 'BO-105', registration: 'HE-4113', serial_number: 'N.120/S718', aircraft_owner: 'TNI AL', foo: 'x', empty: '' } },
+      [{ section: 'Inspection & Maintenance PI 4Y+1Y', pn: 'LABOR', description: 'Labor Cost', qty: 1, uom: 'Package', unit_price: 2603578000, note: 'Estimasi' }]])
+    const r = await t.one<{ work_package: Record<string, string>; n: number }>(u.sales, 'select work_package, cardinality(conditions) n from public.quotations where id = $1', [q])
+    expect(r.work_package).toEqual({ description: 'PI 4Y+1Y', aircraft_model: 'BO-105', registration: 'HE-4113', serial_number: 'N.120/S718', aircraft_owner: 'TNI AL' })
+    expect(r.n).toBe(41)
+    expect(await t.one(u.sales, 'select section, note from public.quotation_items where quotation_id = $1', [q])).toEqual({ section: 'Inspection & Maintenance PI 4Y+1Y', note: 'Estimasi' })
+  })
+  it('SQ tidak menyimpan WORK PACKAGE', async () => {
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Garmin', work_package: { registration: 'PK-X' } }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1 }]])
+    expect((await t.one<{ w: object }>(u.sales, 'select work_package w from public.quotations where id = $1', [q])).w).toEqual({})
+  })
+})
+
 describe('Mata uang cetak & kurs per dokumen', () => {
   it('RQ/SQ: Sales mengatur saat Draft; kurs wajib bila berbeda; terkunci setelah Draft', async () => {
     const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Kurs' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 16250000 }]])

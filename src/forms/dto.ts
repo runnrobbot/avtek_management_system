@@ -1,5 +1,5 @@
 import { fdate, acct, round2 } from './fmt'
-import type { Bound, Spec } from './GridForm'
+import { BOLD, type Bound, type Spec } from './GridForm'
 
 /* Print DTO = HANYA field yang ada pada form AT asli. Data internal (shelf life, expiry, kondisi, status inspeksi,
    lampiran, catatan internal PO, dst.) tidak ikut — komponen cetak hanya menerima DTO, bukan baris database.
@@ -69,17 +69,53 @@ export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 
+// ---------- Standard Conditions, WORK PACKAGE, judul kelompok item (RQ & SQ)
+export interface WorkPackage { description?: string; aircraft_model?: string; registration?: string; serial_number?: string; aircraft_owner?: string }
+export const WORK_PACKAGE_FIELDS: { key: keyof WorkPackage; label: string }[] = [
+  { key: 'description', label: 'Description' }, { key: 'aircraft_model', label: 'Aircraft Model' }, { key: 'registration', label: 'Registration' },
+  { key: 'serial_number', label: 'Serial Number' }, { key: 'aircraft_owner', label: 'Aircraft Owner' },
+]
+/** Blok WORK PACKAGE (contoh RQ.459): judul + baris berisi; kosong bila tidak ada isian. */
+export const workPackageLines = (w?: WorkPackage) => {
+  const rows = WORK_PACKAGE_FIELDS.filter((f) => w?.[f.key]?.trim()).map((f) => `${BOLD}${f.label} : ${w![f.key]!.trim()}`)
+  return rows.length ? [BOLD + 'WORK PACKAGE', ...rows] : []
+}
+/* Catatan dicetak seperti diketik. Judul (huruf kapital semua, mis. "NOTE :", "TERM OF PAYMENT :") dicetak tebal.
+   Baris bernomor (1. / a) / -), judul, dan kalimat pengantar yang diakhiri ":" tidak diberi tanda; baris lain diberi "- "
+   seperti template lama (contoh "- Franco : Jakarta"). */
+export function formatConditions(lines: string[]): string[] {
+  return lines.filter((x, i, a) => x.trim() || (i > 0 && i < a.length - 1)).map((raw) => {
+    const t = raw.replace(/\s+$/, ''); const s = t.trim()
+    if (!s) return ''
+    const numbered = /^(\d+[.)]|[a-zA-Z][.)]|[-•*])\s?/.test(s) && !/^[a-zA-Z][.)]\S/.test(s)
+    const heading = !numbered && /[A-Z]/.test(s) && !/[a-z]/.test(s) && s.replace(/[^A-Z]/g, '').length >= 3
+    if (heading) return BOLD + s
+    return numbered || s.endsWith(':') ? t : '- ' + s
+  })
+}
+/** Baris item tabel: judul kelompok (tebal, tanpa nomor/harga) disisipkan di atas item; nomor hanya untuk item. Kolom terakhir = TAT/Lead Time + Remarks. */
+function itemRows<T extends { section?: string; note?: string }>(items: T[], cell: (i: T, no: number, last: string) => Record<string, string>, descCol: string, lastOf: (i: T) => string): Record<string, string>[] {
+  const out: Record<string, string>[] = []; let no = 0
+  items.forEach((i) => {
+    if (i.section?.trim()) out.push({ [descCol]: BOLD + i.section.trim() })
+    no++; out.push(cell(i, no, [lastOf(i), i.note?.trim()].filter(Boolean).join('\n')))
+  })
+  return out
+}
+const lastHeader = (base: string, items: { note?: string }[], hasBase: boolean) => (items.some((i) => i.note?.trim()) ? (hasBase ? `${base.trim()} / Remarks` : 'Remarks') : base)
+
 // ---------- RQ · Request Quotation (template sheet RQ.431)
 export interface PrintIssuer { name: string; address: string; phone: string; email: string }
-export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string }[]; conditions: string[]; taxRate: number }
+export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string; note?: string; section?: string }[]; conditions: string[]; taxRate: number; workPackage?: WorkPackage }
 export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.unitPrice, 0)); const tax = round2(sub * p.taxRate / 100); return { sub, tax, grand: round2(sub + tax) } }
-export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { conditions: { from: 'B56', to: 'G60', font: 11 } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } } }
+export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } } }
 export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, C62: fdate(p.date, 'd-mmm-yy'), H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
-  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.tat }))
-  return { bound: { cells: c, items: rows, overlays: { conditions: p.conditions.map((x) => '- ' + x) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
+  const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.tat)
+  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), conditions: formatConditions(p.conditions) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
 const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B7: i.address, B8: i.phone ? `Telp: ${i.phone}` : '', B9: i.email ? `Email : ${i.email}` : '' })
@@ -87,14 +123,15 @@ const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B
 // ---------- SQ · Sales Quotation (template sheet SQ.151 pada 2-SQ.151 - 160.xlsx)
 /* Rumus mengikuti sel workbook: Total Price = Qty × Unit Price (I25); Sub Total = Σ (I28); VAT = Sub Total × rate (I29 = I28×11%);
    Total = Sub Total + VAT (I30). Lead Time memakai kolom tat; Cond memakai quotation_items.cond. */
-export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string }[] }
-export const SQ_SPEC: Spec = { key: 'SQ', data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { conditions: { from: 'B29', to: 'G32', font: 10 } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
+export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string; note?: string; section?: string }[] }
+export const SQ_SPEC: Spec = { key: 'SQ', data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { conditions: { from: 'B29', to: 'G32', font: 10, grow: true } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
-  const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.lead }))
-  return { bound: { cells: c, items: rows, overlays: { conditions: p.conditions.map((x) => '- ' + x) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  c.J23 = lastHeader('Lead Time', p.items, p.items.some((i) => i.lead?.trim()))
+  const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.lead)
+  return { bound: { cells: c, items: rows, overlays: { conditions: formatConditions(p.conditions) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)

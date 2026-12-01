@@ -62,11 +62,11 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const q = await one<Quotation>('quotations', id); const it = await many<QuotationItem>('quotation_items', 'quotation_id', id)
       const pc = printCurrency(q.currency, q.print_currency, q.fx_rate)
       const p: RQPrint = { no: q.no, date: q.quote_date, issuer: q.issuer ?? { name: '', address: '', phone: '', email: '' }, preparedTitle: q.prepared_by_title ?? '', preparedSig: q.prepared_signature, customerName: q.customer_signer_name || undefined, customerSig: q.customer_signature, customerLines: [q.customer_snapshot.name, ...q.customer_snapshot.address.split('\n').filter(Boolean), ...(q.customer_snapshot.country ? [q.customer_snapshot.country] : [])], attention: q.attention, reference: q.reference, validUntil: q.valid_until ?? '',
-        paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: pc.cur, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: convert(i.unit_price, pc), tat: i.tat })), conditions: [...q.conditions, ...(pc.converted ? [rateLine(pc)] : [])], taxRate: q.tax_rate }
+        paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: pc.cur, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: convert(i.unit_price, pc), tat: i.tat, note: i.note, section: i.section })), conditions: [...q.conditions, ...(pc.converted ? [rateLine(pc)] : [])], taxRate: q.tax_rate, workPackage: q.type === 'RQ' ? q.work_package ?? undefined : undefined }
       const draft = q.status === 'Draft' || q.status === 'Cancelled'
       const note = [draft ? 'Quotation masih Draft/Batal — cetakan diberi tanda DRAFT.' : '', pc.converted ? `Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''].filter(Boolean).join(' ') || undefined
       if (q.type === 'SQ') {
-        const s = bindSQ({ ...p, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.cond ?? '', unitPrice: convert(i.unit_price, pc), lead: i.tat })) })
+        const s = bindSQ({ ...p, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.cond ?? '', unitPrice: convert(i.unit_price, pc), lead: i.tat, note: i.note, section: i.section })) })
         return { title: `Sales Quotation ${q.no}`, code: FORM_CODE.sq, fileName: file('SQ', q.no), draft, pages: gridPages(SQ_SPEC, s.bound, s.pages), note }
       }
       const { bound, pages } = bindRQ(p)

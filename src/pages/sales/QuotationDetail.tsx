@@ -19,6 +19,7 @@ import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
+import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -61,13 +62,14 @@ export default function QuotationDetail() {
   const itemCols: Column<QuotationItem>[] = [
     { key: 'no', header: 'No', cell: (i) => i.line_no, mobile: 'hide' },
     { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn}</span> },
-    { key: 'desc', header: 'Description', cell: (i) => i.description },
+    { key: 'desc', header: 'Description', cell: (i) => <>{i.section && <span className="block text-[11.5px] font-semibold text-ink-800">{i.section}</span>}{i.description}</> },
     { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, q.currency) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, q.currency) },
     ...(q.type === 'SQ' ? [{ key: 'cond', header: 'Cond', cell: (i: QuotationItem) => i.cond || '-' }] : []),
     { key: 'tat', header: q.type === 'SQ' ? 'Lead Time' : 'TAT', cell: (i) => i.tat || '-' },
+    ...(items.some((i) => i.note) ? [{ key: 'rem', header: 'Remarks', cell: (i: QuotationItem) => i.note || '-' }] : []),
   ]
   return (
     <>
@@ -99,6 +101,8 @@ export default function QuotationDetail() {
             {q.status_note && <KV k="Catatan status" v={q.status_note} />}
           </KVGrid>
         </Card>
+        {q.type === 'RQ' && q.work_package && Object.keys(q.work_package).length > 0 && <Card title="Work Package"><KVGrid>{WORK_PACKAGE_FIELDS.map((f) => <KV key={f.key} k={f.label} v={q.work_package?.[f.key] || '-'} />)}</KVGrid></Card>}
+        {q.conditions.length > 0 && <Card title={`Standard Conditions (${q.conditions.length} baris)`}><ul className="space-y-0.5 text-[12.5px] text-ink-700">{q.conditions.map((c, k) => <li key={k} className={/[A-Z]/.test(c) && !/[a-z]/.test(c) ? 'pt-1 font-semibold text-ink-900' : /^\s*[a-z][.)]\s/.test(c) ? 'pl-4' : ''}>{c}</li>)}</ul></Card>}
         <Card title="Item" pad={false}>
           <DataTable columns={itemCols} rows={items} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">

@@ -1,4 +1,5 @@
 /* Tipe baris database (cermin dari supabase/migrations). Kuantitas & harga numeric dikirim PostgREST sebagai number. */
+import type { WorkPackage } from '@/forms/dto'
 export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager' | 'quality'
 export type CivMil = 'Civil' | 'Military'
 export type ShopLine = 'Workshop' | 'Hangar'
@@ -18,13 +19,13 @@ export interface CustomerSnapshot { name: string; code: string; category: CivMil
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
-  tax_rate: number; currency: 'IDR' | 'USD'; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
+  tax_rate: number; currency: 'IDR' | 'USD'; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; work_package: WorkPackage | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
   created_by: string; created_at: string; updated_at: string
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
 }
 /** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
 export interface Issuer { name: string; address: string; phone: string; email: string }
-export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string }
+export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string }
 export interface PnRequest {
   id: string; quotation_id: string | null; quotation_item_id: string | null; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
