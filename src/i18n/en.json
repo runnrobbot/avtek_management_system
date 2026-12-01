@@ -1379,5 +1379,9 @@
 "Aplikasi baru saja diperbarui. Muat ulang halaman untuk memakai versi terbaru.": "The application has just been updated. Reload the page to use the latest version.",
 "Detail teknis untuk admin IT": "Technical details for IT",
 "Versi aplikasi baru tersedia": "A new version of the application is available",
-"Halaman ini mengalami kendala dan tidak dapat ditampilkan. Silakan coba lagi; bila terus terjadi, kirim detail teknis di bawah ke admin IT.": "This page ran into a problem and cannot be displayed. Please try again; if it keeps happening, send the technical details below to IT."
+"Halaman ini mengalami kendala dan tidak dapat ditampilkan. Silakan coba lagi; bila terus terjadi, kirim detail teknis di bawah ke admin IT.": "This page ran into a problem and cannot be displayed. Please try again; if it keeps happening, send the technical details below to IT.",
+"Dashboard, Audit Trail, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.": "Dashboard, Audit Trail, and Profile are always available. Maintenance Manager access cannot be changed. Every change is recorded in the audit trail.",
+"DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List.": "A material DO does not reduce stock. Material must already have been issued through a Pick List.",
+"Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.": "Hold items are not counted as available stock until Store decides Accepted or Rejected.",
+"Posting bersifat final dan langsung menambah stok melalui ledger (OPENING). Pastikan angka berasal dari hasil stock opname yang sah. Saldo awal diposting Store tanpa approval.": "Posting is final and immediately adds stock through the ledger (OPENING). Make sure the figures come from a valid stock count. Opening balances are posted by Store without approval."
 }

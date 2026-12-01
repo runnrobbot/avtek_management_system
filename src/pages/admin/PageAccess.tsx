@@ -66,7 +66,7 @@ export function PageAccessPanel() {
           })}
         </ul>
       )}
-      <div className="mt-3"><Alert kind="info">Dashboard, Audit Trail, Menunggu Konfirmasi, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.</Alert></div>
+      <div className="mt-3"><Alert kind="info">Dashboard, Audit Trail, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.</Alert></div>
       <ConfirmDialog open={reset} title={`Kembalikan akses ${ROLE_LABEL[div]} ke bawaan?`} busy={act.busy} onClose={() => setReset(false)} onConfirm={() => void doReset()}>
         <p>{changed} perubahan pada divisi ini akan dihapus dan akses kembali seperti pengaturan awal aplikasi.</p>
       </ConfirmDialog>

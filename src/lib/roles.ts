@@ -29,7 +29,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
-  any: ALL,                                   // Dashboard, Audit Trail, Pending Confirmation, Profil
+  any: ALL,                                   // Dashboard, Audit Trail, Profil
 }
 
 export const ACT = {

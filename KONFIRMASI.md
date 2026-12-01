@@ -1,0 +1,116 @@
+# Konfirmasi AVIMS
+
+Catatan keputusan bisnis untuk AVTEK Integrated Management System. Dokumen ini menggantikan menu "Menunggu Konfirmasi" yang sebelumnya ada di aplikasi.
+
+- **Bagian A** berisi pertanyaan yang sudah diajukan tetapi belum dijawab.
+- **Bagian B** berisi topik yang masih menunggu keputusan AVTEK, beserta aturan yang berlaku sementara di sistem.
+- **Bagian C** berisi aturan yang sudah dikonfirmasi.
+
+Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilaku itu dapat diubah setelah ada keputusan.
+
+## A. Pertanyaan yang belum dijawab
+
+| # | Pertanyaan | Yang berlaku sekarang |
+|---|---|---|
+| 1 | Apakah JO Internal (INT) boleh tanpa RN? | Boleh. Semua JO lain wajib merujuk RN. Bila INT juga harus wajib RN, perubahannya satu baris di `jo_create`. |
+| 2 | Apakah Purchasing perlu melihat daftar "DO ke vendor" di halaman RO? | Hanya Maintenance Manager yang melihatnya, karena akses DO terbatas untuk Store, PPIC, Sales, dan MM. |
+
+## B. Menunggu keputusan AVTEK
+
+| # | Topik | Yang berlaku sementara |
+|---|---|---|
+| 1 | Format akhir nomor tiap dokumen (nomor otomatis/bulan/tahun dengan prefix JO., PDR., RN., PO., RO., DO., RQ., SQ., PL., MT.) | Format lama tetap dipakai sampai diatur Maintenance Manager. Counter sudah reset per tahun. Format JO dan RN/RO sudah ditetapkan (lihat bagian C). |
+| 2 | Dokumen mana saja yang memakai seri selain MT | Seri bisa disimpan untuk semua dokumen. Yang diwajibkan saat membuat dokumen baru hanya MT. |
+| 3 | Isian internal SQ yang tidak dicetak (harga modal, margin, komisi) dan paket overhaul dengan sub-part (contoh SQ.157) | Belum ada di sistem. Menunggu keputusan siapa yang boleh melihat, besaran komisi, dan cara pembagian harga paket. |
+| 4 | Data register Quality System | Menunggu file Excel dari Quality untuk dimigrasikan. Field mengikuti usulan awal. |
+| 5 | Nama PDR: Production Defect Report atau Product Discrepancy Report | Menu memakai "PDR (AT-059R1)". Judul cetak mengikuti form asli. |
+| 6 | Role tersendiri untuk personel Exim | Memakai role Purchasing. |
+| 7 | Harga PO/RO untuk Store | Tidak ditampilkan di layar Store, tetapi aksesnya belum dikunci penuh di database. |
+| 8 | Sumber nama Store Keeper pada cetak MT | Diambil dari pengguna Store yang melakukan stock check. |
+| 9 | PDR AT-059R1: penomoran blok form berbeda dengan Completion Guide | Form memakai (21)–(27), sedangkan Completion Guide bergeser sampai (29). Aplikasi mengikuti nomor yang tercetak di form. |
+| 10 | PDR: siapa yang mengisi "Additional Approval" (26)–(27) | Mengikuti Completion Guide no. 28–29 (customer), dicatat oleh Store. |
+| 11 | Tindak lanjut komponen U/S dan RAI (mis. dikembalikan ke customer) | Hasil U/S/RAI wajib disertai catatan dan tampil sebagai peringatan di detail US Component. Belum ada alur lanjutan. |
+
+## C. Aturan yang sudah dikonfirmasi
+
+### Master data dan akses
+- Master PN dibuat dan diubah hanya oleh Engineering. Tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN.
+- PN baru dapat diketik langsung di baris MT. Baris itu berstatus PENDING sampai Engineering mendaftarkannya, dan stock check Store menunggu verifikasi tersebut.
+- Kategori material: ROTABLE (Type ROT), CONSUMABLE (Type CON), RAW MATERIAL, CHEMICAL, TOOLS.
+- Akses diatur per divisi sesuai form, tidak per orang:
+  - Sales: RQ, SQ, history.
+  - Store: RN, PDR, MT, Pick List, DO, history dan rekap, tanpa harga.
+  - PPIC Bizhub: JO, rekap US Component.
+  - PPIC Hangar: MT proyek dan JO Hangar.
+  - Engineering: Master PN dan review PN baru.
+  - Produksi: MT dan Pick List.
+  - Purchasing: PO, RO, Exim, rekap stok.
+- Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).
+- Quality tidak masuk alur transaksi. Quality hanya memakai rekap input/output dan register Quality System (masa berlaku sertifikat).
+
+### Penomoran dan form
+- Nomor form: RN AT-008R1, PDR AT-059R1, JO AT-009, MT AT-011R1, Pick List AT-074, PO AT-069, RO AT-107, DO AT-031. RQ dan SQ adalah form Sales, tanpa nomor AT.
+- Semua nomor dokumen otomatis dan reset ke 0 tiap tahun. Pemohon wajib memilih seri (mis. MT BRK, MT PRP) sebelum nomor dibuat. Seri diatur Maintenance Manager di menu Penomoran.
+- Penerimaan dari RO memakai seri RN/RO. Penerimaan dari PO memakai RN/SS.
+- RN (5) Date adalah tanggal dokumen referensi pada (3)/(4). RN (7) Date adalah tanggal RN terbit. Tanggal isi dicetak di bawah tanda tangan RN.
+- Penanda tangan PO/RO: Harjady Halim (Director), sesuai template.
+- RQ.431 hanya contoh format dari Sales.
+
+### Sales
+- Civil/Military tidak ada di Quotation (cukup tujuan customer). Untuk JO/US, jenisnya mengikuti jenis JO.
+- Riwayat harga: menampilkan 8 penawaran terakhir untuk PN yang sama, dan harganya dapat langsung dipakai sebagai harga baru.
+- RQ/SQ tidak wajib untuk produksi. JO dapat terbit tanpa RQ (customer diambil dari US Component, RN, atau Master Customer). Bila ada RQ/SQ, progres produksinya terlihat dari halaman RQ/SQ.
+
+### Job Order
+- Jenis JO:
+  - CS = JO.Civil Caplist
+  - MC = JO.Militer Caplist/No Cap
+  - CN = JO.Civil No Cap
+  - INT = JO.Int
+- Nomor otomatis `JO.<jenis>.nnn/DD/MM/YY`, urut per jenis dan reset tiap tahun.
+- Setiap JO wajib merujuk RN:
+  - JO Hangar memakai RN saat pesawat/komponen masuk hangar.
+  - JO Workshop memakai RN US saat komponen diterima.
+  - Pengecualian JO Internal ada di bagian A no. 1.
+- JO boleh terbit sebelum approval customer. Tidak setiap JO memiliki MT.
+- Dari JO Bizhub dan Hangar terlihat apa yang dikerjakan (US Component, MT, Pick List, PO, RO, PDR, DO). Ringkasan semua JO ada di Monitoring Produksi.
+
+### Material Ticket, PO, RO
+- MT diterbitkan oleh PPIC Bizhub/Hangar, Produksi, dan Store.
+  - SQ untuk pekerjaan hangar: MT dibuat PPIC Hangar.
+  - SQ bukan hangar: MT dibuat Store.
+- Setiap MT wajib approval Maintenance Manager tanpa batas nilai. Approval biaya ada di manajemen.
+- Setiap PO wajib berasal dari MT.
+- Total PO = (Sub Total − Other) + Vat. Total RO = (Sub Total − Discount) + PPN.
+- EO (Engineering Order) dicatat sebagai No. EO pada RO, bukan dokumen terpisah.
+- Data Exim (AWB, Shipper, Freight Cost, Duty Tax) diisi personel Exim di Purchasing per PO/RO, tanpa nomor tersendiri. Dashboard Exim menampilkan seluruh item PO/RO sampai penerimaan RN.
+
+### Penerimaan, stok, PDR
+- Hold dilepas oleh Store. Over-delivery ditolak. Kekurangan kirim dicatat sebagai Missing Item.
+- Penerimaan RO tidak menambah stok.
+- Saldo awal / stock opname diposting Store tanpa approval.
+- PDR menempel pada RN, dibuat saat penerimaan bermasalah (selisih qty, PN/SN tidak sesuai, cacat). Selama PDR Open, item tidak bisa di-Accept dan tidak masuk stok.
+- PDR diisi dan ditandatangani Store, termasuk blok 24 yang menutup PDR. Quality hanya melihat.
+
+### Delivery dan US Component
+- DO tidak mengurangi stok. Stok keluar lewat Pick List.
+- DO ke vendor merujuk RO: tujuan (vendor), Our Ref (No. RO), dan item diambil dari RO. DO ke customer memakai US Component.
+- Release komponen (8130-3/CRS) di luar lingkup sistem. MM hanya menandatangani MT. DO US Component tidak menunggu dokumen release.
+- Hasil U/S dan RAI wajib disertai catatan.
+
+## D. Kesesuaian form cetak
+
+Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung dengan cetakan Excel asli, jadi bisa ada selisih kecil pada ukuran kolom atau huruf.
+
+| Form | Nama | Status | Sumber |
+|---|---|---|---|
+| AT-008R1 | Receiving Notice & Preliminary Inspection | Sebagian besar sesuai | FORM RECEIVING NOTICE (AT-008R1).xlsx |
+| AT-011R1 | Material Ticket | Menunggu pengecekan | FORM MATERIAL TIKET (AT-011).pdf |
+| AT-074 | Pick List | Sebagian besar sesuai | FORM PICK LIST (AT-074).pdf |
+| AT-031 | Delivery Order | Sebagian besar sesuai | FORM DELIVERY DOC (AT-031).xlsx |
+| AT-009 | Job Order | Sebagian besar sesuai | Form JO (AT-009).xlsx |
+| AT-069 | Purchase Order | Sebagian besar sesuai | FORM PURCHASE ORDER (AT-069).xlsx |
+| AT-107 | Repair Order | Sebagian besar sesuai | FORM REPIR ORDER (AT-TBA).xlsx |
+| RQ | Repair Quotation | Sebagian besar sesuai | RQ.431 - 440.xlsx |
+| SQ | Sales Quotation | Sebagian besar sesuai | 2-SQ.151 - 160.xlsx |
+| AT-059R1 | Product Discrepancy Report (PDR) | Sebagian besar sesuai | Form AT-059R1 PDR Completion Guide Accomplishment.docx |

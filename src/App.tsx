@@ -40,7 +40,6 @@ const ProductionMonitor = lazy(() => import('@/pages/us/ProductionMonitor'))
 const Audit = lazy(() => import('@/pages/admin/Audit'))
 const Users = lazy(() => import('@/pages/admin/Users'))
 const Numbering = lazy(() => import('@/pages/admin/Numbering'))
-const Notes = lazy(() => import('@/pages/admin/Notes'))
 const Profile = lazy(() => import('@/pages/admin/Profile'))
 const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
@@ -97,7 +96,6 @@ function Gate() {
           <Route path="/audit" element={<Audit />} />
           <Route path="/admin/users" element={g('admin', <Users />)} />
           <Route path="/admin/numbering" element={g('admin', <Numbering />)} />
-          <Route path="/notes" element={<Notes />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<PageBody><StatusPage code={404} /></PageBody>} />
         </Routes>

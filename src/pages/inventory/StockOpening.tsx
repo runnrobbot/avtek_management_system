@@ -54,7 +54,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     <Modal open onClose={onClose} size="xl" title="Posting saldo awal / stock opname"
       footer={<><Button v="secondary" onClick={onClose}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Posting {lines.length} baris</Button></>}>
       <div className="space-y-4">
-        <Alert kind="warn">Posting bersifat final dan langsung menambah stok melalui ledger (OPENING). Pastikan angka berasal dari hasil stock opname yang sah. Kebutuhan approval MM untuk saldo awal menunggu konfirmasi.</Alert>
+        <Alert kind="warn">Posting bersifat final dan langsung menambah stok melalui ledger (OPENING). Pastikan angka berasal dari hasil stock opname yang sah. Saldo awal diposting Store tanpa approval.</Alert>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Referensi" required hint="Contoh: REF S/O 06/03/2024">{(id) => <input id={id} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
           <Field label="Tanggal">{(id) => <input id={id} type="date" className="input" value={h.so_date} onChange={(e) => setH({ ...h, so_date: e.target.value })} />}</Field>

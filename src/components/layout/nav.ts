@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, HelpCircle, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 
@@ -48,6 +48,5 @@ export const NAV: NavSection[] = [
     { to: '/audit', label: 'Audit Trail', icon: History, read: 'any' },
     { to: '/admin/users', label: 'Pengguna & Role', icon: ShieldCheck, read: 'admin' },
     { to: '/admin/numbering', label: 'Penomoran Dokumen', icon: Hash, read: 'admin' },
-    { to: '/notes', label: 'Menunggu Konfirmasi', icon: HelpCircle, read: 'any' },
   ] },
 ]

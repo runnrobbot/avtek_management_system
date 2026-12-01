@@ -56,4 +56,4 @@ tools/ui-check/        pemeriksaan responsive (Chrome headless + stub kosong)
 tools/extract_forms.py generator src/forms/layouts.ts dari workbook form
 ```
 
-Keputusan bisnis yang belum terkonfirmasi ada di menu **Pending Confirmation** di dalam aplikasi.
+Keputusan bisnis (yang sudah dikonfirmasi maupun yang masih menunggu) dicatat di [KONFIRMASI.md](KONFIRMASI.md).

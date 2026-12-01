@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const BASE = process.argv[2] || 'http://localhost:4173'
-const ROUTES = (process.argv[3] || '/,/mt,/mt/new,/receiving/new,/stock,/us,/master/part-numbers,/purchasing/po/new,/notes').split(',')
+const ROUTES = (process.argv[3] || '/,/mt,/mt/new,/receiving/new,/stock,/us,/master/part-numbers,/purchasing/po/new').split(',')
 const VIEWPORTS = [['phone', 390, 844, true], ['tablet', 820, 1180, true], ['laptop', 1366, 768, false], ['desktop', 1920, 1080, false]]
 const out = new URL('./out/', import.meta.url); mkdirSync(out, { recursive: true })
 

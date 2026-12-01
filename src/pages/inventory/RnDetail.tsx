@@ -70,7 +70,7 @@ export default function RnDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">RN {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} /></>} />
       <PageBody>
-        {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">Item Hold tidak dihitung sebagai stok tersedia sampai diputuskan Accepted atau Rejected. Pejabat yang berwenang melepas Hold menunggu konfirmasi.</Alert>}
+        {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.</Alert>}
         <Card title="Header (AT-008R1)">
           <KVGrid>
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />

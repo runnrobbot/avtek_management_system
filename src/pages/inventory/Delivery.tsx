@@ -99,7 +99,7 @@ function DoForm() {
       <PageBody>
         <Card>
           <Tabs value={kind} onChange={(k) => { setKind(k); setComp(null); setRoId('') }} tabs={[{ value: 'Material', label: 'Material' }, { value: 'US Component', label: 'US Component' }]} />
-          {kind === 'Material' && <div className="mt-3"><Alert kind="info">DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List; keterkaitan DO dengan stok menunggu konfirmasi.</Alert></div>}
+          {kind === 'Material' && <div className="mt-3"><Alert kind="info">DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List.</Alert></div>}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {kind === 'Material' && <Field label="Referensi RO (DO ke vendor)" className="sm:col-span-2" hint="Opsional. Pilih RO bila material dikirim ke vendor untuk repair/plating; tujuan, Our Ref, dan item diisi dari RO.">{(id) => <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">Tanpa RO</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name} · {r.status}</option>)}</select>}</Field>}
             {kind === 'US Component' && <Field label="Komponen siap kirim" required className="sm:col-span-2" hint="Hanya komponen yang sudah selesai dan SVC.">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pick(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen…" emptyHint="Tidak ada komponen SVC yang siap dikirim." />}</Field>}
