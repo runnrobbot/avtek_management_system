@@ -1,11 +1,12 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { configProblem } from '@/lib/supabase'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
 import { ToastProvider } from '@/components/ui/overlay'
 import { Spinner } from '@/components/ui/primitives'
 import { StatusPage } from '@/components/ui/StatusPage'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { AppShell, PageBody } from '@/components/layout/AppShell'
 import { canRead, ROLE_LABEL, type READ } from '@/lib/roles'
 import { AppLoader, ConfigMissing, LoginScreen, PendingActivation } from '@/pages/auth/AuthScreens'
@@ -52,13 +53,15 @@ function Guard({ read, children }: { read: keyof typeof READ; children: ReactNod
 }
 
 function Gate() {
-  const { ready, session, role } = useAuth()
+  const { ready, session, role } = useAuth(); const { pathname } = useLocation()
   if (!ready) return <AppLoader label="Checking session…" />
   if (!session) return <LoginScreen />
   if (!role) return <PendingActivation />
   const g = (read: keyof typeof READ, el: ReactNode) => <Guard read={read}>{el}</Guard>
   return (
     <AppShell>
+      {/* error tak terduga di satu halaman → 500 di area konten; menu tetap bisa dipakai, pindah halaman me-reset */}
+      <ErrorBoundary key={pathname}>
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
@@ -99,6 +102,7 @@ function Gate() {
           <Route path="*" element={<PageBody><StatusPage code={404} /></PageBody>} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </AppShell>
   )
 }
@@ -108,9 +112,11 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <AuthProvider>
-          <ToastProvider><Gate /></ToastProvider>
-        </AuthProvider>
+        <ErrorBoundary full>
+          <AuthProvider>
+            <ToastProvider><Gate /></ToastProvider>
+          </AuthProvider>
+        </ErrorBoundary>
       </BrowserRouter>
     </MotionConfig>
   )

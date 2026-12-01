@@ -632,7 +632,8 @@
 "Checking session…",
 "Forbidden",
 "Not Found",
-"Server Error",
 "Unauthorized",
-"NOT_FOUND"
+"NOT_FOUND",
+"[AVIMS] halaman gagal ditampilkan",
+"Internal Error"
 ]

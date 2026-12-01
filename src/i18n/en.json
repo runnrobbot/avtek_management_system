@@ -1368,7 +1368,6 @@
 "Akses ditolak": "Access denied",
 "Alamat yang Anda buka tidak ada, sudah dipindahkan, atau datanya tidak tersedia.": "The address you opened does not exist, has moved, or its data is not available.",
 "Data tidak ditemukan atau Anda tidak memiliki akses.": "Data not found or you do not have access.",
-"Halaman tidak dapat ditampilkan karena kendala pada server. Silakan coba lagi.": "The page cannot be displayed because of a server problem. Please try again.",
 "Halaman tidak ditemukan": "Page not found",
 "Ke Dashboard": "Go to Dashboard",
 "Muat ulang": "Reload",
@@ -1376,5 +1375,9 @@
 "Sesi berakhir": "Session expired",
 "Sesi login Anda sudah tidak berlaku. Muat ulang halaman lalu masuk kembali.": "Your login session is no longer valid. Reload the page and sign in again.",
 "Terjadi kesalahan": "Something went wrong",
-"Role {0} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.": "The {0} role does not have access to this page, or the page has been disabled by the Maintenance Manager. Contact the Maintenance Manager if you need access."
+"Role {0} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.": "The {0} role does not have access to this page, or the page has been disabled by the Maintenance Manager. Contact the Maintenance Manager if you need access.",
+"Aplikasi baru saja diperbarui. Muat ulang halaman untuk memakai versi terbaru.": "The application has just been updated. Reload the page to use the latest version.",
+"Detail teknis untuk admin IT": "Technical details for IT",
+"Versi aplikasi baru tersedia": "A new version of the application is available",
+"Halaman ini mengalami kendala dan tidak dapat ditampilkan. Silakan coba lagi; bila terus terjadi, kirim detail teknis di bawah ke admin IT.": "This page ran into a problem and cannot be displayed. Please try again; if it keeps happening, send the technical details below to IT."
 }
