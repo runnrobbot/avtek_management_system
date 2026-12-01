@@ -11,12 +11,14 @@ beforeAll(async () => {
   for (const r of ['store', 'quality', 'purchasing', 'engineering', 'production', 'maintenance_manager'] as Role[]) u[r] = await t.user(r)
   const [pn] = await t.as<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, category, uom) values ('101-4083-1', 'KIT- ATTACH BOLT', 'CONSUMABLE', 'KIT') returning id`)
   id.pn = pn.id
-  const mt = await t.rpc<string>(u.store, 'mt_create', [{ source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id.pn, qty: 2 }]])
+  const mt = await t.rpc<string>(u.store, 'mt_create', [{ source: 'FLOATING', unit_code: 'SUP' }, [{ part_number_id: id.pn, qty: 2 }]])
+  expect((await t.one<{ no: string }>(u.store, 'select no from public.material_tickets where id = $1', [mt])).no).toMatch(/^MT\.SUP\.\d{4}\/\d\d\/\d\d$/)   // MT stok: seri SUP
   await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
   const [mi] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [mt])
   id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', buyer: 'FRM' }, [{ mt_item_id: mi.id, qty: 2 }]])
   const [pi] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])
   id.rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: pi.id, qty: 1, sn: '' }]])
+  expect((await t.one<{ no: string }>(u.store, 'select no from public.receiving_notices where id = $1', [id.rn])).no).toMatch(/^RN\.SS\.\d{4}\/\d\d\/\d\d$/)
   const [ri] = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [id.rn])
   id.ri = ri.id
   const [pi2] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])
@@ -33,7 +35,7 @@ describe('PDR · AT-059R1', () => {
     id.pdr = await t.rpc<string>(u.store, 'pdr_save', [null, { rn_item_id: id.ri, description: 'Thread damaged on 2 bolts', supplier: 'Textron Aviation', total_received: 2, total_rejected: 2, area: 'Receiving', rec_rts: true }])
     const d = await t.one<{ no: string; pn: string; part_name: string; po_no: string; status: string; rn_id: string }>(u.quality, 'select no, pn, part_name, po_no, status, rn_id from public.pdrs where id = $1', [id.pdr])
     expect(d).toMatchObject({ pn: '101-4083-1', part_name: 'KIT- ATTACH BOLT', status: 'Open', rn_id: id.rn })
-    expect(d.po_no).toMatch(/^PO\./); expect(d.no).toMatch(/^001\/\d\d\/\d\d\/PDR$/)
+    expect(d.po_no).toMatch(/^PO\./); expect(d.no).toMatch(/^PDR\.0001\/\d\d\/\d\d$/)
     await fails(t.rpc(u.store, 'pdr_save', [null, { rn_item_id: id.ri, description: 'duplikat' }]), /sudah memiliki PDR aktif/)
   })
   it('PN wajib dari Master PN atau NPN; PN ketikan bebas ditolak', async () => {

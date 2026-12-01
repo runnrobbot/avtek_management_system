@@ -19,7 +19,6 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 
 | # | Topik | Yang berlaku sementara |
 |---|---|---|
-| 1 | Format akhir nomor tiap dokumen (nomor otomatis/bulan/tahun dengan prefix JO., PDR., RN., PO., RO., DO., RQ., SQ., PL., MT.) | Format lama tetap dipakai sampai diatur Maintenance Manager. Counter sudah reset per tahun. Format JO dan RN/RO sudah ditetapkan (lihat bagian C). |
 | 2 | Dokumen mana saja yang memakai seri selain MT | Seri bisa disimpan untuk semua dokumen. Yang diwajibkan saat membuat dokumen baru hanya MT. |
 | 3 | Isian internal SQ yang tidak dicetak (harga modal, margin, komisi) dan paket overhaul dengan sub-part (contoh SQ.157) | Belum ada di sistem. Menunggu keputusan siapa yang boleh melihat, besaran komisi, dan cara pembagian harga paket. |
 | 4 | Data register Quality System | Menunggu file Excel dari Quality untuk dimigrasikan. Field mengikuti usulan awal. |
@@ -50,8 +49,14 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 
 ### Penomoran dan form
 - Nomor form: RN AT-008R1, PDR AT-059R1, JO AT-009, MT AT-011R1, Pick List AT-074, PO AT-069, RO AT-107, DO AT-031. RQ dan SQ adalah form Sales, tanpa nomor AT.
-- Semua nomor dokumen otomatis dan reset ke 0 tiap tahun. Pemohon wajib memilih seri (mis. MT BRK, MT PRP) sebelum nomor dibuat. Seri diatur Maintenance Manager di menu Penomoran.
-- Penerimaan dari RO memakai seri RN/RO. Penerimaan dari PO memakai RN/SS.
+- Semua nomor dokumen otomatis dan reset ke 0 tiap tahun. Format: kode dokumen di depan, nomor urut 4 digit, pemisah garis miring.
+  - MT: `MT.<SERI>.0001/MM/YY`. Seri SUP untuk stok (Store); BRK, PRP, dst. untuk unit repair Produksi.
+  - PO `PO.0001/MM/YY`, RO `RO.0001/MM/YY`, DO `DO.0001/MM/YY`, PDR `PDR.0001/MM/YY`, Saldo awal `SO.0001/MM/YY`.
+  - Pick List `PL.0001/MM/YY`, Material Return `PL.R.0001/MM/YY`.
+  - RN dari PO `RN.SS.0001/MM/YY`, dari RO `RN.RO.0001/MM/YY`, barang customer `RN.US.0001/MM/YY`.
+  - JO `JO.<jenis>.0001/DD/MM/YY`.
+  - RQ dan SQ tetap mengikuti nomor Sales (`RQ.n/YYYY`, `SQ.001/YYYY`).
+- Pemohon wajib memilih seri MT sebelum nomor dibuat. Seri diatur Maintenance Manager di menu Penomoran.
 - RN (5) Date adalah tanggal dokumen referensi pada (3)/(4). RN (7) Date adalah tanggal RN terbit. Tanggal isi dicetak di bawah tanda tangan RN.
 - Penanda tangan PO/RO: Harjady Halim (Director), sesuai template.
 - RQ.431 hanya contoh format dari Sales.
@@ -67,7 +72,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
   - MC = JO.Militer Caplist/No Cap
   - CN = JO.Civil No Cap
   - INT = JO.Int
-- Nomor otomatis `JO.<jenis>.nnn/DD/MM/YY`, urut per jenis dan reset tiap tahun.
+- Nomor otomatis `JO.<jenis>.0001/DD/MM/YY`, urut per jenis dan reset tiap tahun.
 - Setiap JO wajib merujuk RN:
   - JO Hangar memakai RN saat pesawat/komponen masuk hangar.
   - JO Workshop memakai RN US saat komponen diterima.

@@ -143,7 +143,7 @@ function JoForm() {
         </Card>
         <Card title="Data JO">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="1. Jenis JO" required hint={f.jo_type ? `Nomor otomatis: JO.${f.jo_type}.nnn/DD/MM/YY` : 'Nomor JO dibuat otomatis sesuai jenis.'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{JO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
+            <Field label="1. Jenis JO" required hint={f.jo_type ? `Nomor otomatis: JO.${f.jo_type}.0001/DD/MM/YY` : 'Nomor JO dibuat otomatis sesuai jenis.'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{JO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" required>{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder={comp ? '1 EA' : 'otomatis dari RQ'} />}</Field>
