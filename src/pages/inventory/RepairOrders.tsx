@@ -9,8 +9,8 @@ import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
-import { roTotals, searchTerm } from '@/lib/rules'
-import type { PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
+import { roTotals, searchTerm, vendorLines } from '@/lib/rules'
+import type { PartNumber, RepairOrder, RoItem, UsComponent, Vendor } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -19,7 +19,7 @@ import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
-import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, PnPicker, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
@@ -87,6 +87,7 @@ const fromMaster = (p: PartNumber | null): Partial<Line> => p ? { part_number_id
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [comp, setComp] = useState<UsComponent | null>(null)
+  const [vendor, setVendor] = useState<Vendor | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([blankLine()]); const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
@@ -132,6 +133,7 @@ function RoForm() {
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Master Vendor" className="sm:col-span-2 lg:col-span-4" hint="Cari dari Master Vendor; nama dan alamat terisi otomatis. Bila belum ada, ketik namanya lalu pilih “Tambah vendor baru”.">{(id) => <VendorPicker id={id} allowCreate value={vendor?.id ?? null} label={vendor?.name} onChange={(v) => { setVendor(v); if (v) setH((x) => ({ ...x, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') })) }} />}</Field>
             {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference')}{txt('eo_no', 'No. EO (Engineering Order)')}
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}{txt('scope', 'Scope', 'sm:col-span-2')}

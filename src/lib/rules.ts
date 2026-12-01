@@ -15,6 +15,11 @@ export function poOutstanding(item: Pick<PoItem, 'id' | 'qty'>, rnItems: Pick<Rn
 export const returnable = (issued: number, returnedBefore: number) => Math.max(0, issued - returnedBefore)
 
 export type MtItemState = 'Menunggu Stock Check' | 'Tersedia' | 'Sebagian Tersedia' | 'Perlu Pembelian' | 'Dipesan' | 'Diterima Sebagian' | 'Terpenuhi Sebagian' | 'Terpenuhi'
+/** Baris alamat vendor untuk cetak PO/RO: nama, alamat (per baris), negara, Attn PIC. Maks. 5 baris. */
+export function vendorLines(v: { name: string; address: string; country: string; contact: string }): string[] {
+  const addr = v.address.split('\n').map((x) => x.trim()).filter(Boolean)
+  return [v.name, ...addr, v.country && !addr.some((a) => a.toLowerCase().includes(v.country.toLowerCase())) ? v.country : '', v.contact ? `Attn : ${v.contact}` : ''].filter(Boolean).slice(0, 5)
+}
 export function mtItemState(i: MtItem): MtItemState {
   if (i.qty_issued >= i.qty_request) return 'Terpenuhi'
   if (i.qty_available === null) return 'Menunggu Stock Check'

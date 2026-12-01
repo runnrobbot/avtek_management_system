@@ -13,7 +13,7 @@ const ALL = ROLES
 export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
-  part_number: ALL, customer: ALL,
+  part_number: ALL, customer: ALL, vendor: ALL,
   quotation: ['sales', 'maintenance_manager'],
   mt: ['store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'maintenance_manager'],
   jo: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
@@ -33,7 +33,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
 }
 
 export const ACT = {
-  'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'],
+  'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'], 'vendor.manage': ['maintenance_manager'],
   'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
   'mt.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
@@ -49,6 +49,7 @@ export type Action = keyof typeof ACT
 export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: string }[] = [
   { key: 'part_number', label: 'Master Part Number & Pengajuan PN', note: 'Menu saja — data PN tetap dapat dipilih di form lain.' },
   { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
+  { key: 'vendor', label: 'Master Vendor / Supplier', note: 'Menu saja — data vendor tetap dapat dipilih di form lain.' },
   { key: 'quotation', label: 'Repair & Sales Quotation (RQ/SQ)' },
   { key: 'mt', label: 'Material Ticket (AT-011R1)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },

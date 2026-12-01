@@ -14,6 +14,7 @@ import { AppLoader, ConfigMissing, LoginScreen, PendingActivation } from '@/page
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const PartNumbers = lazy(() => import('@/pages/master/PartNumbers'))
 const Customers = lazy(() => import('@/pages/master/Customers'))
+const Vendors = lazy(() => import('@/pages/master/Vendors'))
 const Quotations = lazy(() => import('@/pages/sales/Quotations'))
 const QuotationForm = lazy(() => import('@/pages/sales/QuotationForm'))
 const QuotationDetail = lazy(() => import('@/pages/sales/QuotationDetail'))
@@ -66,6 +67,7 @@ function Gate() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/master/part-numbers" element={g('part_number', <PartNumbers />)} />
           <Route path="/master/customers" element={g('customer', <Customers />)} />
+          <Route path="/master/vendors" element={g('vendor', <Vendors />)} />
           <Route path="/sales/:type" element={g('quotation', <Quotations />)} />
           <Route path="/sales/:type/new" element={g('quotation', <QuotationForm />)} />
           <Route path="/sales/q/:id" element={g('quotation', <QuotationDetail />)} />

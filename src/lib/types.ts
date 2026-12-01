@@ -4,7 +4,7 @@ export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engine
 export type CivMil = 'Civil' | 'Military'
 export type ShopLine = 'Workshop' | 'Hangar'
 export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
-export type DocType = 'part_number' | 'customer' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
+export type DocType = 'part_number' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string }
 
@@ -15,6 +15,8 @@ export interface PartNumber {
 export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
 
 export type QuotationStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled'
+/** Master Vendor / Supplier (field sama dengan Master Customer). */
+export interface Vendor { id: string; code: string; name: string; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
 export interface CustomerSnapshot { name: string; code: string; category: CivMil | null; address: string; country?: string; contact: string; phone: string; email: string }
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string

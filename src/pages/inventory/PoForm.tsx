@@ -6,7 +6,9 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { fmtMoney, fmtQty } from '@/lib/format'
 import { poTotals, purchaseNeed, searchTerm } from '@/lib/rules'
-import type { MaterialTicket, MtItem } from '@/lib/types'
+import type { MaterialTicket, MtItem, Vendor } from '@/lib/types'
+import { VendorPicker } from '@/components/shared'
+import { vendorLines } from '@/lib/rules'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
@@ -24,6 +26,7 @@ export default function PoForm() {
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([])
   const [pf, setPf] = useState({ ship_attn: '' })
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [vendor, setVendor] = useState<Vendor | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, comments: '', internal_note: '' })
   const [commentsTouched, setCommentsTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
   const addMt = useCallback(async (mtId: string) => {
@@ -90,8 +93,9 @@ export default function PoForm() {
             ))}
           </div>
         </Card>
-        <Card title="Vendor & pengiriman">
+        <Card title="Vendor & pengiriman" subtitle="Pilih vendor dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah. Vendor baru dapat langsung ditambahkan.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Master Vendor" className="sm:col-span-2 lg:col-span-4" hint="Cari dari Master Vendor. Bila belum ada, ketik namanya lalu pilih “Tambah vendor baru”.">{(id) => <VendorPicker id={id} allowCreate value={vendor?.id ?? null} label={vendor?.name} onChange={(v) => { setVendor(v); if (v) setH((x) => ({ ...x, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') })) }} />}</Field>
             <Field label="Vendor" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.vendor_name} onChange={(e) => setH({ ...h, vendor_name: e.target.value })} />}</Field>
             <Field label="Reff" className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
             <Field label="Alamat vendor (dicetak, maks. 5 baris)" className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-20" value={h.vendor_lines} onChange={(e) => setH({ ...h, vendor_lines: e.target.value })} placeholder={'Nama vendor\nAlamat\nKota, Negara\nAttn : ...'} />}</Field>

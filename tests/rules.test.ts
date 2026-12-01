@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm } from '@/lib/rules'
+import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm, vendorLines } from '@/lib/rules'
 import { canDo, canRead, READ } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
@@ -66,5 +66,13 @@ describe('matriks role (cermin RLS)', () => {
     expect(canRead('production', 'stock', { stock: false })).toBe(false)
     expect(canRead('production', 'admin', { admin: true } as never)).toBe(false)
     expect(canRead('quality', 'qs')).toBe(true); expect(canRead('production', 'any', {})).toBe(true)
+  })
+})
+
+describe('alamat vendor untuk cetak PO/RO', () => {
+  it('nama, alamat per baris, negara bila belum tertulis, Attn PIC; maks. 5 baris', () => {
+    expect(vendorLines({ name: 'Textron', address: 'One Cessna Blvd\nWichita KS', country: 'USA', contact: 'Ann' })).toEqual(['Textron', 'One Cessna Blvd', 'Wichita KS', 'USA', 'Attn : Ann'])
+    expect(vendorLines({ name: 'PT A', address: 'Jakarta, Indonesia', country: 'Indonesia', contact: '' })).toEqual(['PT A', 'Jakarta, Indonesia'])
+    expect(vendorLines({ name: 'X', address: 'a\nb\nc\nd\ne', country: 'Y', contact: 'Z' })).toHaveLength(5)
   })
 })

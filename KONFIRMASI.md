@@ -36,6 +36,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 - Master PN dibuat dan diubah hanya oleh Engineering. Tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN.
 - PN baru dapat diketik langsung di baris MT. Baris itu berstatus PENDING sampai Engineering mendaftarkannya, dan stock check Store menunggu verifikasi tersebut.
 - Kategori material: ROTABLE (Type ROT), CONSUMABLE (Type CON), RAW MATERIAL, CHEMICAL, TOOLS.
+- Master Customer dan Master Vendor / Supplier dikelola Maintenance Manager (status Active/Deactive) dan terbaca semua divisi. Customer baru dapat ditambahkan Sales (quotation) dan Store (RN US); vendor baru dapat ditambahkan Purchasing (PO/RO).
 - Akses diatur per divisi sesuai form, tidak per orang:
   - Sales: RQ, SQ, history.
   - Store: RN, PDR, MT, Pick List, DO, history dan rekap, tanpa harga.

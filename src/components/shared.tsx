@@ -8,7 +8,7 @@ import { attachmentUrl, listAttachments, must, rpc, uploadAttachment } from '@/s
 import { bytes, fmtDateTime } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/roles'
 import { searchTerm } from '@/lib/rules'
-import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Quotation } from '@/lib/types'
+import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Quotation, Vendor } from '@/lib/types'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Skeleton } from './ui/primitives'
 import { AsyncCombobox, type Option } from './ui/Combobox'
 import { Modal, useToast } from './ui/overlay'
@@ -119,6 +119,50 @@ export function CustomerPicker({ value, label, onChange, invalid, id, allowCreat
         <Field label="Telepon">{(f) => <input id={f} className="input" value={draft.phone} onChange={(e) => set('phone', e.target.value)} />}</Field>
         <Field label="Email">{(f) => <input id={f} type="email" className="input" value={draft.email} onChange={(e) => set('email', e.target.value)} />}</Field>
         <p className="text-xs text-ink-500 sm:col-span-2">Customer otomatis tersimpan di Master Customer dan tercatat di audit trail. Bila nama yang sama sudah ada, data yang sudah ada yang dipakai.</p>
+        {err && <div className="sm:col-span-2"><Alert kind="error">{err}</Alert></div>}
+      </div>}
+    </Modal>
+  </>
+}
+/** Pilih vendor dari Master Vendor; vendor Deactive tidak ditampilkan. allowCreate = vendor baru langsung tersimpan ke Master Vendor. */
+export function VendorPicker({ value, label, onChange, invalid, id, allowCreate = false }: { value: string | null; label?: string; onChange: (c: Vendor | null) => void; invalid?: boolean; id?: string; allowCreate?: boolean }) {
+  const cache = useRef(new Map<string, Vendor>())
+  const [draft, setDraft] = useState<null | { name: string; code: string; address: string; contact: string; country: string; phone: string; email: string }>(null)
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
+  const search = useCallback(async (q: string): Promise<Option[]> => {
+    let r = sb().from('vendors').select('*').eq('active', true).order('name').limit(30)   // vendor Deactive tidak ditampilkan
+    const s = searchTerm(q); if (s) r = r.or(`name.ilike.*${s}*,code.ilike.*${s}*,contact.ilike.*${s}*`)
+    const rows = await must<Vendor[]>(r)
+    rows.forEach((c) => cache.current.set(c.id, c))
+    return rows.map((c) => ({ value: c.id, label: c.name, sub: [c.contact && `PIC ${c.contact}`, c.country, c.code].filter(Boolean).join(' · ') || undefined }))
+  }, [])
+  const save = async () => {
+    if (!draft) return
+    if (!draft.name.trim()) return setErr('Nama vendor wajib diisi.')
+    setBusy(true); setErr(null)
+    try {
+      const cid = await rpc<string>('vendor_quick_create', { p: draft })
+      const c = await must<Vendor>(sb().from('vendors').select('*').eq('id', cid).single())
+      cache.current.set(c.id, c); onChange(c); setDraft(null)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const set = (k: string, v: string) => setDraft((d) => (d ? { ...d, [k]: v } : d))
+  return <>
+    <AsyncCombobox id={id} value={value} label={label} invalid={invalid} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)}
+      placeholder="Cari vendor…" emptyHint={allowCreate ? 'Ketik nama vendor untuk menambahkannya.' : 'Vendor tidak ditemukan. Master Vendor dikelola Maintenance Manager.'}
+      onCreate={allowCreate ? (q) => { setErr(null); setDraft({ name: q, code: '', address: '', contact: '', country: 'Indonesia', phone: '', email: '' }) } : undefined}
+      createLabel={(q) => `Tambah vendor baru "${q}"`} />
+    <Modal open={!!draft} onClose={() => setDraft(null)} title="Vendor baru" size="lg"
+      footer={<><Button v="secondary" onClick={() => setDraft(null)}>Batal</Button><Button busy={busy} onClick={() => void save()}>Simpan ke Master Vendor</Button></>}>
+      {draft && <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nama perusahaan" required className="sm:col-span-2">{(f) => <input id={f} className="input" value={draft.name} onChange={(e) => set('name', e.target.value)} />}</Field>
+        <Field label="Nama PIC">{(f) => <input id={f} className="input" value={draft.contact} onChange={(e) => set('contact', e.target.value)} />}</Field>
+        <Field label="Kode">{(f) => <input id={f} className="input uppercase" value={draft.code} onChange={(e) => set('code', e.target.value)} />}</Field>
+        <Field label="Alamat" hint="Satu baris alamat per baris (tercetak pada PO/RO)." className="sm:col-span-2">{(f) => <textarea id={f} className="input min-h-20" value={draft.address} onChange={(e) => set('address', e.target.value)} />}</Field>
+        <Field label="Negara">{(f) => <input id={f} className="input" value={draft.country} onChange={(e) => set('country', e.target.value)} />}</Field>
+        <Field label="Telepon">{(f) => <input id={f} className="input" value={draft.phone} onChange={(e) => set('phone', e.target.value)} />}</Field>
+        <Field label="Email">{(f) => <input id={f} type="email" className="input" value={draft.email} onChange={(e) => set('email', e.target.value)} />}</Field>
+        <p className="text-xs text-ink-500 sm:col-span-2">Vendor otomatis tersimpan di Master Vendor dan tercatat di audit trail. Bila nama yang sama sudah ada, data yang sudah ada yang dipakai.</p>
         {err && <div className="sm:col-span-2"><Alert kind="error">{err}</Alert></div>}
       </div>}
     </Modal>
