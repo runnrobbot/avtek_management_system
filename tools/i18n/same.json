@@ -636,7 +636,6 @@
 "NOT_FOUND",
 "[AVIMS] halaman gagal ditampilkan",
 "Internal Error",
-"MT.<SERI>.0001/MM/YY",
 "PO.0001/MM/YY",
 "RO.0001/MM/YY",
 "RN.SS.0001/MM/YY",
@@ -649,5 +648,6 @@
 "JO.INT.0001/DD/MM/YY",
 "DO.0001/MM/YY",
 "SO.0001/MM/YY",
-"SUP / BRK / PRP"
+"SUP / BRK / PRP",
+"MT.0001/MM/YY/<SERI>"
 ]

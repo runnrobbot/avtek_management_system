@@ -20,7 +20,7 @@ interface NewPn { pn: string; description: string; uom: string; category: MatCat
 interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; supplier: string; remarks: string; avail?: number }
 const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' })
 const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', supplier: '', remarks: '' })
-// Seri pada nomor MT: MT.<SERI>.0001/MM/YY. SUP = stok (Store); BRK, PRP, dst. = unit repair Produksi. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
+// Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>. SUP = stok (Store); BRK, PRP, dst. = unit repair Produksi. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: 'SUP', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: 'SUP', RQ: '' }
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
@@ -86,7 +86,7 @@ export default function MtForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Nomor: MT.<SERI>.0001/MM/YY. SUP untuk stok Store; kode unit repair (mis. BRK) untuk Produksi.'}>{(id) => hasSeries
+            <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Nomor: MT.0001/MM/YY/<SERI>. SUP untuk stok Store; kode unit repair (mis. BRK) untuk Produksi.'}>{(id) => hasSeries
               ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="SUP / BRK / PRP" />}</Field>
             <Field label="Priority">{(id) => <select id={id} className="input" value={priority} onChange={(e) => setPriority(e.target.value as 'Normal')}><option>Normal</option><option>Urgent</option><option>AOG</option></select>}</Field>

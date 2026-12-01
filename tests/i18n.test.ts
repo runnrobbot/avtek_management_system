@@ -10,7 +10,7 @@ describe('Terjemahan EN', () => {
     expect(tr('  Simpan ')).toBe('  Save ')
     expect(tr('Monitoring Produksi')).toBe('Production Monitoring')
     expect(tr('PT. AIRFAST INDONESIA')).toBe('PT. AIRFAST INDONESIA')
-    expect(tr('MT.BRK.0001/05/26')).toBe('MT.BRK.0001/05/26')
+    expect(tr('MT.0001/05/26/BRK')).toBe('MT.0001/05/26/BRK')
   })
   it('pola dengan nilai dinamis (pesan dari server dan toast)', () => {
     expect(tr('Nomor JO 1001-05A26 sudah dipakai.')).toBe(EN['Nomor JO {0} sudah dipakai.' as keyof typeof EN].replace('{0}', '1001-05A26'))

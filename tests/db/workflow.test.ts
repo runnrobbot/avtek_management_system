@@ -209,7 +209,7 @@ describe('Material Ticket → PO → RN → stok', () => {
     id.mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo, priority: 'Urgent' },
       [{ part_number_id: id['M83248/1-012'], qty: 100, remarks: 'Perlu C of C' }, { part_number_id: id['AN737TW74'], qty: 4 }]])
     const m = await t.one<{ no: string; header_pn: string }>(u.production, 'select no, header_pn from public.material_tickets where id = $1', [id.mt])
-    expect(m.no).toMatch(/^MT\.BRK\.0001\/\d\d\/\d\d$/); expect(m.header_pn).toBe('2606672-4')
+    expect(m.no).toMatch(/^MT\.0001\/\d\d\/\d\d\/BRK$/); expect(m.header_pn).toBe('2606672-4')
     await fails(t.rpc(u.maintenance_manager, 'mt_decide', [id.mt, 'Approved', '']), /tidak sedang menunggu approval/)
     await fails(t.rpc(u.production, 'mt_stock_check', [id.mt, []]), /tidak berwenang/)
     await t.rpc(u.store, 'mt_stock_check', [id.mt, []])
@@ -226,7 +226,7 @@ describe('Material Ticket → PO → RN → stok', () => {
     id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', vat_rate: 11, currency: 'USD' },
       [{ mt_item_id: id.mi1, qty: 100, unit_price: 2.5 }, { mt_item_id: id.mi2, qty: 4, unit_price: 10 }]])
     const po = await t.one<{ no: string; internal_ref: string }>(u.purchasing, 'select no, internal_ref from public.purchase_orders where id = $1', [id.po])
-    expect(po.no).toMatch(/^PO\.0001\/\d\d\/\d\d$/); expect(po.internal_ref).toMatch(/MT\.BRK\./)
+    expect(po.no).toMatch(/^PO\.0001\/\d\d\/\d\d$/); expect(po.internal_ref).toMatch(/\/BRK\b/)
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /melebihi kebutuhan/)
     await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
   })

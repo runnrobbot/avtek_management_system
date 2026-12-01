@@ -12,7 +12,7 @@ beforeAll(async () => {
   const [pn] = await t.as<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, category, uom) values ('101-4083-1', 'KIT- ATTACH BOLT', 'CONSUMABLE', 'KIT') returning id`)
   id.pn = pn.id
   const mt = await t.rpc<string>(u.store, 'mt_create', [{ source: 'FLOATING', unit_code: 'SUP' }, [{ part_number_id: id.pn, qty: 2 }]])
-  expect((await t.one<{ no: string }>(u.store, 'select no from public.material_tickets where id = $1', [mt])).no).toMatch(/^MT\.SUP\.\d{4}\/\d\d\/\d\d$/)   // MT stok: seri SUP
+  expect((await t.one<{ no: string }>(u.store, 'select no from public.material_tickets where id = $1', [mt])).no).toMatch(/^MT\.\d{4}\/\d\d\/\d\d\/SUP$/)   // MT stok: seri SUP
   await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
   const [mi] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [mt])
   id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', buyer: 'FRM' }, [{ mt_item_id: mi.id, qty: 2 }]])
