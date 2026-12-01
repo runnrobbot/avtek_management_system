@@ -118,7 +118,7 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
   it('nomor manual, Prepared By manual, PT penerbit, dan customer baru dari form quotation', async () => {
     const item = [{ part_number_id: id['M83248/1-012'], qty: 1, unit_price: 1 }]
     await fails(t.rpc(u.sales, 'quotation_save', [null, { type: 'SQ', customer_id: id.mil, subject: 'x', issuer: QH.issuer }, item]), /Prepared By wajib/)
-    await fails(t.rpc(u.store, 'customer_quick_create', [{ name: 'PT. BARU' }]), /tidak berwenang/)
+    await fails(t.rpc(u.production, 'customer_quick_create', [{ name: 'PT. BARU' }]), /tidak berwenang/)
     const nc = await t.rpc<string>(u.sales, 'customer_quick_create', [{ name: 'PT. Airfast Indonesia', address: 'Tangerang', contact: 'Bapak Donny', country: 'Indonesia' }])
     expect(await t.rpc<string>(u.sales, 'customer_quick_create', [{ name: ' pt. airfast indonesia ' }])).toBe(nc)
     expect(await t.one(u.sales, 'select category, country, contact from public.customers where id = $1', [nc])).toEqual({ category: null, country: 'Indonesia', contact: 'Bapak Donny' })
@@ -412,6 +412,15 @@ describe('Progres produksi dari RQ/SQ dan JO', () => {
 })
 
 describe('Skenario demo Pak Donny', () => {
+  it('Store menambah customer baru dari RN US; tersimpan di Master Customer dan dipakai komponen', async () => {
+    const nc = await t.rpc<string>(u.store, 'customer_quick_create', [{ name: 'PT. Customer Dari Store', contact: 'Ibu Rina', country: 'Indonesia' }])
+    expect(await t.rpc<string>(u.store, 'customer_quick_create', [{ name: ' pt. customer dari store ' }])).toBe(nc)   // nama sama → data lama
+    const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: nc }, [{ part_number_id: id['2606672-4'], sn: 'CUST-ST-1', qty: 1 }]])
+    expect(await t.one(u.store, 'select customer_id from public.receiving_notices where id = $1', [rn])).toEqual({ customer_id: nc })
+    expect(await t.one(u.ppic_workshop, 'select customer_name from public.us_components where rn_id = $1', [rn])).toEqual({ customer_name: 'PT. Customer Dari Store' })
+    const a = await t.one<{ n: number }>(u.maintenance_manager, `select count(*)::int as n from public.audit_log where doc_type = 'customer' and doc_id = $1`, [nc])
+    expect(a.n).toBeGreaterThan(0)
+  })
   it('MT berisi PN baru diketik → PENDING; stock check menunggu Engineering; setelah didaftarkan baris tersambung ke Master PN', async () => {
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'PRP', jo_id: id.jo },
       [{ part_number_id: id['M83248/1-012'], qty: 1 }, { new_pn: { pn: 'BDP-NEW-1', description: 'BLADE DAMPER PAD', uom: 'ea' }, qty: 2 }]])

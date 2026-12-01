@@ -1383,5 +1383,6 @@
 "Dashboard, Audit Trail, dan Profil selalu tersedia. Akses Maintenance Manager tidak dapat diubah. Setiap perubahan tercatat di audit trail.": "Dashboard, Audit Trail, and Profile are always available. Maintenance Manager access cannot be changed. Every change is recorded in the audit trail.",
 "DO material tidak mengurangi stok. Material harus sudah dikeluarkan melalui Pick List.": "A material DO does not reduce stock. Material must already have been issued through a Pick List.",
 "Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.": "Hold items are not counted as available stock until Store decides Accepted or Rejected.",
-"Posting bersifat final dan langsung menambah stok melalui ledger (OPENING). Pastikan angka berasal dari hasil stock opname yang sah. Saldo awal diposting Store tanpa approval.": "Posting is final and immediately adds stock through the ledger (OPENING). Make sure the figures come from a valid stock count. Opening balances are posted by Store without approval."
+"Posting bersifat final dan langsung menambah stok melalui ledger (OPENING). Pastikan angka berasal dari hasil stock opname yang sah. Saldo awal diposting Store tanpa approval.": "Posting is final and immediately adds stock through the ledger (OPENING). Make sure the figures come from a valid stock count. Opening balances are posted by Store without approval.",
+"Satu baris alamat per baris (tercetak pada quotation dan Delivery Order).": "One address line per row (printed on quotations and Delivery Orders)."
 }

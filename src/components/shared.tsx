@@ -114,7 +114,7 @@ export function CustomerPicker({ value, label, onChange, invalid, id, allowCreat
         <Field label="Nama perusahaan" required className="sm:col-span-2">{(f) => <input id={f} className="input" value={draft.name} onChange={(e) => set('name', e.target.value)} />}</Field>
         <Field label="Nama PIC">{(f) => <input id={f} className="input" value={draft.contact} onChange={(e) => set('contact', e.target.value)} />}</Field>
         <Field label="Kode">{(f) => <input id={f} className="input uppercase" value={draft.code} onChange={(e) => set('code', e.target.value)} />}</Field>
-        <Field label="Alamat" hint="Satu baris alamat per baris (tercetak pada quotation)." className="sm:col-span-2">{(f) => <textarea id={f} className="input min-h-20" value={draft.address} onChange={(e) => set('address', e.target.value)} />}</Field>
+        <Field label="Alamat" hint="Satu baris alamat per baris (tercetak pada quotation dan Delivery Order)." className="sm:col-span-2">{(f) => <textarea id={f} className="input min-h-20" value={draft.address} onChange={(e) => set('address', e.target.value)} />}</Field>
         <Field label="Negara">{(f) => <input id={f} className="input" value={draft.country} onChange={(e) => set('country', e.target.value)} />}</Field>
         <Field label="Telepon">{(f) => <input id={f} className="input" value={draft.phone} onChange={(e) => set('phone', e.target.value)} />}</Field>
         <Field label="Email">{(f) => <input id={f} type="email" className="input" value={draft.email} onChange={(e) => set('email', e.target.value)} />}</Field>
