@@ -13,6 +13,7 @@ _prototype/
 _ref/
 *.zip
 *.pdf
+*.docx
 tools/ui-check/out/
 
 tools/proposal/dist/
