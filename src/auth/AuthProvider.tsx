@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js'
 import { sb } from '@/lib/supabase'
 import { toDbError } from '@/services/db'
+import { onDbChange, startRealtime, stopRealtime } from '@/lib/realtime'
 import type { Profile, Role } from '@/lib/types'
 import type { PageAccess } from '@/lib/roles'
 
@@ -47,6 +48,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const acc = (data as Profile | null)?.active ? await sb().rpc('my_access') : null
     setPages(acc && !acc.error && acc.data && typeof acc.data === 'object' ? acc.data as PageAccess : null)
   }, [])
+
+  // realtime: perubahan role/aktivasi akun sendiri (atau akses halaman) langsung berlaku tanpa refresh
+  useEffect(() => {
+    if (!session) { stopRealtime(); return }
+    startRealtime()
+    const off = onDbChange((t) => { if (t.has('profiles') || t.has('role_access')) void loadProfile(session) })
+    // akses halaman per divisi hanya terbaca MM lewat realtime; divisi lain memuat ulang saat jendela kembali aktif & berkala
+    const onFocus = () => { if (document.visibilityState === 'visible') void loadProfile(session) }
+    document.addEventListener('visibilitychange', onFocus)
+    const iv = setInterval(onFocus, 60_000)
+    return () => { off(); document.removeEventListener('visibilitychange', onFocus); clearInterval(iv) }
+  }, [session, loadProfile])
 
   useEffect(() => {
     let alive = true

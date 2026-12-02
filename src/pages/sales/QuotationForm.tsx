@@ -26,7 +26,7 @@ const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom:
 
 export default function QuotationForm() {
   const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
-  const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id])
+  const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id], { live: false })
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', shop: 'Workshop' as ShopLine, reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })

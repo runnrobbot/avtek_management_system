@@ -24,7 +24,7 @@ export function PrintButton({ kind, id, label = 'Preview & Cetak' }: { kind: Doc
 }
 
 export function PrintPreview({ kind, id, onClose }: { kind: DocKind; id: string; onClose: () => void }) {
-  const { data: doc, error, loading, reload } = useAsync(() => buildDoc(kind, id), [kind, id])
+  const { data: doc, error, loading, reload } = useAsync(() => buildDoc(kind, id), [kind, id], { live: false })
   const [printing, setPrinting] = useState<DocBuild | null>(null)
   useEffect(() => { if (printing) printDoc(printing, () => setPrinting(null)) }, [printing])
   return (

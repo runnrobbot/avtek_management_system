@@ -103,7 +103,7 @@ function JoForm() {
       must<RnComp[]>(sb().from('us_components').select('id, rn_item_id, description, pn, sn, customer_name, customer_wo, scope, jo_id, status, manufacturer').eq('rn_id', rnId)),
     ])
     return { items, comps }
-  }, [rnId])
+  }, [rnId], { live: false })
   const rn = rns.data?.find((r) => r.id === rnId) ?? null
   const item = rnData.data?.items.find((i) => i.id === itemId) ?? null
   const comp = item ? rnData.data?.comps.find((c) => c.rn_item_id === item.id) ?? null : null

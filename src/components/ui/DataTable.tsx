@@ -105,7 +105,7 @@ export function FilterSelect({ value, onChange, options, label }: { value: strin
 export const Toolbar = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-2 border-b border-ink-100 p-3">{children}</div>
 
 /** Status tabel server-side: pencarian (debounce), filter, sort, pagination — semuanya diteruskan ke query Supabase. */
-export function useServerTable<T>(base: Omit<PageQuery, 'page' | 'pageSize' | 'search' | 'order'> & { defaultSort: Sort; pageSize?: number }, deps: unknown[] = []) {
+export function useServerTable<T>(base: Omit<PageQuery, 'page' | 'pageSize' | 'search' | 'order'> & { defaultSort: Sort; pageSize?: number; live?: boolean | string[] }, deps: unknown[] = []) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<Sort>(base.defaultSort)
@@ -113,6 +113,7 @@ export function useServerTable<T>(base: Omit<PageQuery, 'page' | 'pageSize' | 's
   const pageSize = base.pageSize ?? 20
   const key = JSON.stringify([base.eq, base.inValues, base.gte, base.lte, base.gt, ...deps])
   useEffect(() => { setPage(1) }, [q, key])
-  const res = useAsync(() => listPage<T>({ ...base, page, pageSize, search: q, order: sort }), [page, q, sort.col, sort.asc, key])
+  // realtime: daftar dimuat ulang bila tabelnya (atau tabel item/view terkait) berubah
+  const res = useAsync(() => listPage<T>({ ...base, page, pageSize, search: q, order: sort }), [page, q, sort.col, sort.asc, key], { live: base.live ?? true })
   return { ...res, rows: res.data?.rows, count: res.data?.count ?? 0, search, setSearch, page, setPage, sort, setSort, pageSize }
 }
