@@ -168,6 +168,39 @@ describe('US Component → JO', () => {
   })
 })
 
+describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+    for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
+      const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
+      expect(h.customer_id).toBe(id.cust)
+      expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+    }
+  })
+})
+
+describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+    for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
+      const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
+      expect(h.customer_id).toBe(id.cust)
+      expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+    }
+  })
+})
+
+describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+    for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
+      const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
+      expect(h.customer_id).toBe(id.cust)
+      expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+    }
+  })
+})
+
 describe('JO sebelum approval customer (dikonfirmasi)', () => {
   it('PPIC dapat menerbitkan JO dari RQ yang belum disetujui dan belum diteruskan', async () => {
     const rq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Inspection', shop: 'Hangar' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1 }]])
