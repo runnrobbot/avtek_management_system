@@ -89,7 +89,7 @@ export interface MtItem {
 export interface PurchaseOrder {
   id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
   currency: string; print_currency: string | null; fx_rate: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
-  cancel_reason: string; created_at: string
+  cancel_reason: string; created_at: string; vendor_id: string | null
   freight_cost: number; duty_tax: number; exim_currency: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
@@ -102,7 +102,7 @@ export interface PoItem {
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
   method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
-  currency: string; print_currency: string | null; fx_rate: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
+  vendor_id: string | null; currency: string; print_currency: string | null; fx_rate: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string

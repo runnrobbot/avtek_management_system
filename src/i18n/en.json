@@ -1418,5 +1418,9 @@
 "Vendor ditambahkan oleh Maintenance Manager atau Purchasing (dari form PO/RO).": "Vendors are added by the Maintenance Manager or Purchasing (from the PO/RO form).",
 "Vendor otomatis tersimpan di Master Vendor dan tercatat di audit trail. Bila nama yang sama sudah ada, data yang sudah ada yang dipakai.": "The vendor is saved automatically to the Vendor Master and recorded in the audit trail. If the same name already exists, the existing record is used.",
 "Vendor tidak akan muncul lagi pada pilihan vendor di Purchase Order, Repair Order, dan halaman lain. Dokumen lama tetap tersimpan.": "The vendor will no longer appear in vendor choices on Purchase Orders, Repair Orders, and other pages. Existing documents are kept.",
-"Vendor tidak ditemukan. Master Vendor dikelola Maintenance Manager.": "Vendor not found. The Vendor Master is managed by the Maintenance Manager."
+"Vendor tidak ditemukan. Master Vendor dikelola Maintenance Manager.": "Vendor not found. The Vendor Master is managed by the Maintenance Manager.",
+"Rekap dokumen vendor": "Vendor document recap",
+"Belum ada.": "None yet.",
+"Vendor tidak ditemukan di Master Vendor.": "Vendor not found in the Vendor Master.",
+"Vendor {0} berstatus Deactive.": "Vendor {0} is Deactive."
 }

@@ -117,7 +117,7 @@ function RoForm() {
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, harga ≥ 0 wajib.`)
     if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     try {
-      const id = await rpc<string>('ro_create', { p: { ...h, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments), us_component_id: comp?.id ?? null }, p_items: lines })
+      const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments), us_component_id: comp?.id ?? null }, p_items: lines })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }

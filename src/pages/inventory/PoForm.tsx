@@ -58,7 +58,7 @@ export default function PoForm() {
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
     try {
       const id = await rpc<string>('po_create', {
-        p: { ...h, vendor_lines: h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) },
+        p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) },
         p_items: [...ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time }))],
       })
       await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })

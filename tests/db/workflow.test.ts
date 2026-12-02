@@ -453,7 +453,12 @@ describe('Skenario demo Pak Donny', () => {
     await fails(t.rpc(u.store, 'mt_create', [{ source: 'RQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /tidak dapat menerbitkan/)
   })
   it('RO mencatat No. EO; penerimaan RO memakai seri RN/RO; Exim mencatat Freight Cost & Duty Tax', async () => {
-    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Plating Vendor', eo_no: ' EO-045/11/26 ', scope: 'Plating Hub' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 10 }]])
+    const ven = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Plating Vendor', address: 'Bekasi', contact: 'Pak Ari' }])
+    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_id: ven, vendor_name: 'Plating Vendor', eo_no: ' EO-045/11/26 ', scope: 'Plating Hub' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 10 }]])
+    expect(await t.one(u.purchasing, 'select vendor_id from public.repair_orders where id = $1', [ro])).toEqual({ vendor_id: ven })   // tertaut ke Master Vendor
+    await t.as(u.maintenance_manager, 'update public.vendors set active = false where id = $1', [ven])
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_id: ven, vendor_name: 'Plating Vendor' }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /Deactive/)
+    await t.as(u.maintenance_manager, 'update public.vendors set active = true where id = $1', [ven])
     expect((await t.one<{ eo_no: string }>(u.purchasing, 'select eo_no from public.repair_orders where id = $1', [ro])).eo_no).toBe('EO-045/11/26')
     const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [ro])
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri.id, qty: 1 }]])

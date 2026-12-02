@@ -1,12 +1,15 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { useAsync } from '@/hooks/useAsync'
+import { fmtDate, fmtMoney } from '@/lib/format'
 import { Pencil, Plus, Power, Warehouse } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { sb } from '@/lib/supabase'
-import { toDbError } from '@/services/db'
-import { canDo } from '@/lib/roles'
+import { must, toDbError } from '@/services/db'
+import { canDo, canRead } from '@/lib/roles'
 import type { Vendor } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components/ui/primitives'
+import { Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
@@ -47,6 +50,22 @@ function VendorForm({ initial, onSaved, onClose }: { initial?: Vendor; onSaved: 
   )
 }
 
+interface DocRow { id: string; no: string; date: string; status: string; currency: string | null; total?: number | null }
+/** Rekap PO dan RO yang tertaut ke vendor (hanya untuk divisi yang boleh melihat PO/RO). */
+function VendorDocs({ vendorId }: { vendorId: string }) {
+  const { role, pages } = useAuth()
+  const po = canRead(role, 'po', pages); const ro = canRead(role, 'ro', pages)
+  const { data, error, loading, reload } = useAsync(async () => ({
+    pos: po ? await must<DocRow[]>(sb().from('purchase_orders').select('id, no, date:po_date, status, currency').eq('vendor_id', vendorId).order('created_at', { ascending: false }).limit(50)) : [],
+    ros: ro ? await must<DocRow[]>(sb().from('repair_orders').select('id, no, date:ro_date, status, currency').eq('vendor_id', vendorId).order('created_at', { ascending: false }).limit(50)) : [],
+  }), [vendorId, po, ro])
+  if (!po && !ro) return null
+  const list = (title: string, rows: DocRow[], to: string) => <div><p className="mb-1 text-xs font-semibold text-ink-700">{title} ({rows.length})</p>
+    {rows.length === 0 ? <p className="text-[13px] text-ink-500">Belum ada.</p> : <ul className="divide-y divide-ink-100 rounded-lg border border-ink-200">{rows.map((r) => <li key={r.id}><Link to={`${to}/${r.id}`} className="flex items-center gap-3 px-3 py-2 text-[13px] hover:bg-ink-50"><span className="font-mono font-semibold">{r.no}</span><span className="text-xs text-ink-500">{fmtDate(r.date)}</span><Badge className="ml-auto">{r.status}</Badge>{r.total != null && <span className="tabular text-xs">{fmtMoney(Number(r.total), r.currency || 'IDR')}</span>}</Link></li>)}</ul>}</div>
+  return <div className="space-y-3"><p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Rekap dokumen vendor</p>
+    {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : <>{po && list('Purchase Order', data!.pos, '/purchasing/po')}{ro && list('Repair Order', data!.ros, '/purchasing/ro')}</>}</div>
+}
+
 export default function Vendors() {
   const { role } = useAuth(); const toast = useToast()
   const [st, setSt] = useState(''); const [edit, setEdit] = useState<Vendor | 'new' | null>(null); const [view, setView] = useState<Vendor | null>(null)
@@ -84,6 +103,7 @@ export default function Vendors() {
         {view && <div className="space-y-4">
           <KVGrid><KV k="Nama PIC" v={view.contact} /><KV k="Kode" v={view.code} /><KV k="Negara" v={view.country} /><KV k="Telepon" v={view.phone} /><KV k="Email" v={view.email} /><KV k="Status" v={<StatusBadge active={view.active} />} /></KVGrid>
           <div><p className="text-xs font-semibold text-ink-700">Alamat</p><p className="whitespace-pre-line text-[13px] text-ink-700">{view.address || '-'}</p></div>
+          <VendorDocs vendorId={view.id} />
           <AttachmentsPanel docType="vendor" docId={view.id} canUpload={can} />
           <AuditTrail docType="vendor" docId={view.id} />
         </div>}
