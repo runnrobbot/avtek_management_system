@@ -56,7 +56,8 @@ function VendorDocs({ vendorId }: { vendorId: string }) {
   const { role, pages } = useAuth()
   const po = canRead(role, 'po', pages); const ro = canRead(role, 'ro', pages)
   const { data, error, loading, reload } = useAsync(async () => ({
-    pos: po ? await must<DocRow[]>(sb().from('purchase_orders').select('id, no, date:po_date, status, currency').eq('vendor_id', vendorId).order('created_at', { ascending: false }).limit(50)) : [],
+    // PO yang memuat item dari vendor ini (vendor dapat berbeda per item)
+    pos: po ? await must<{ po_id: string }[]>(sb().from('po_items').select('po_id').eq('vendor_id', vendorId).limit(500)).then((r) => { const ids = [...new Set(r.map((x) => x.po_id))]; return ids.length ? must<DocRow[]>(sb().from('purchase_orders').select('id, no, date:po_date, status, currency').in('id', ids).order('created_at', { ascending: false }).limit(50)) : [] }) : [],
     ros: ro ? await must<DocRow[]>(sb().from('repair_orders').select('id, no, date:ro_date, status, currency').eq('vendor_id', vendorId).order('created_at', { ascending: false }).limit(50)) : [],
   }), [vendorId, po, ro])
   if (!po && !ro) return null

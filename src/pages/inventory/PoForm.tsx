@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-/** Satu baris PO. vendor = null → vendor utama (header). Baris dari item MT yang sama dapat dipecah ke beberapa vendor. */
+/** Satu baris PO. vendor = null → vendor utama. Satu PO dapat berisi material dari beberapa vendor; baris item MT yang sama dapat dipecah ke beberapa vendor. */
 interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null }
 let seq = 0
 const MAIN = 'main'
@@ -52,7 +52,7 @@ export default function PoForm() {
   }, [])
   const used = [...mtLines.filter((l) => l.use).map((l) => ({ qty: l.qty, unit_price: l.unit_price }))]
   const tot = poTotals(used, h.vat_rate, h.other_amount)
-  // pengelompokan per vendor: tiap kelompok menjadi satu PO
+  // ringkasan vendor dalam PO ini
   const groups = [...new Map(mtLines.filter((l) => l.use).map((l) => [vkey(l), l.vendor] as const)).entries()]
   const groupName = (k: string, v: Vendor | null) => k === MAIN ? (h.vendor_name.trim() || 'Vendor utama') : v!.name
   const submit = () => act.run(async () => {
@@ -66,28 +66,19 @@ export default function PoForm() {
     const badMt = ml.find((l) => !(l.qty > 0) || l.qty > purchaseNeed(l.item) || l.unit_price < 0)
     if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
-    // satu PO per vendor; header (buyer, terms, currency, Vat, dst.) sama untuk semua PO
-    const made: { id: string; vendor: string }[] = []
+    // satu PO; vendor disimpan per item (item tanpa vendor memakai vendor utama)
     try {
-      for (const [k, v] of groups) {
-        const gl = ml.filter((l) => vkey(l) === k)
-        const name = k === MAIN ? h.vendor_name.trim() : v!.name
-        const id = await rpc<string>('po_create', {
-          p: { ...h, vendor_name: name, vendor_id: k === MAIN ? vendor?.id ?? null : v!.id,
-            vendor_lines: k === MAIN ? h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) : vendorLines(v!),
-            comments: commentsTouched ? h.comments : commentsFor(mts.filter((m) => gl.some((l) => l.mt.id === m.id)), gl),
-            other_amount: groups.length > 1 && k !== groups[0][0] ? 0 : h.other_amount },
-          p_items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time })),
-        })
-        made.push({ id, vendor: name })
-        await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
-        const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
-      }
-      if (made.length === 1) { toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${made[0].id}`) }
-      else { toast('success', `${made.length} Purchase Order diterbitkan (satu per vendor): ${made.map((m) => m.vendor).join(', ')}.`); nav('/purchasing/po') }
-    } catch (e) {
-      setErr(made.length ? `${(e as Error).message} PO yang sudah terbit untuk: ${made.map((m) => m.vendor).join(', ')}. Periksa daftar PO sebelum mencoba lagi.` : (e as Error).message)
-    }
+      const multi = groups.length > 1; const allOwn = ml.every((l) => !!l.vendor)
+      const id = await rpc<string>('po_create', {
+        p: { ...h, vendor_name: allOwn ? '' : h.vendor_name, vendor_id: allOwn ? null : vendor?.id ?? null,
+          vendor_lines: h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) },
+        p_items: ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time,
+          vendor_id: l.vendor?.id ?? null, vendor_name: l.vendor?.name ?? '' })),
+      })
+      await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
+      const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
+      toast('success', multi ? `Purchase Order diterbitkan dengan ${groups.length} vendor.` : 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${id}`)
+    } catch (e) { setErr((e as Error).message) }
   })
   const setML = (i: number, p: Partial<MtLine>) => setMtLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   // pecah baris ke vendor lain: salinan baris dengan qty sisa (0 bila sudah habis), vendor dipilih kemudian
@@ -113,7 +104,7 @@ export default function PoForm() {
                       <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
-                      <Field label="Vendor item ini" hint={l.vendor ? 'Dibuat sebagai PO terpisah untuk vendor ini.' : 'Kosong = vendor utama di bawah.'} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
+                      <Field label="Vendor item ini" hint={l.vendor ? 'Item ini dibeli dari vendor ini.' : 'Kosong = vendor utama di bawah.'} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
                       <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-4">
                         <Button size="sm" v="ghost" icon={Split} disabled={!l.use} onClick={() => splitML(i)}>Pecah ke vendor lain</Button>
                         {mtLines.filter((y) => y.item.id === l.item.id).length > 1 && <Button size="sm" v="ghost" icon={Trash2} onClick={() => removeML(i)}>Hapus baris</Button>}
@@ -124,10 +115,10 @@ export default function PoForm() {
             ))}
           </div>
         </Card>
-        {groups.length > 1 && <Alert kind="info" title={`Akan terbit ${groups.length} Purchase Order (satu per vendor)`}>
+        {groups.length > 1 && <Alert kind="info" title={`PO ini berisi material dari ${groups.length} vendor`}>
           <ul className="mt-1 list-disc pl-5">{groups.map(([k, v]) => { const gl = mtLines.filter((l) => l.use && vkey(l) === k); return <li key={k}><b>{groupName(k, v)}</b>: {gl.length} item · {fmtMoney(gl.reduce((n, l) => n + l.qty * l.unit_price, 0), h.currency)} (sebelum Vat)</li> })}</ul>
-          <p className="mt-1">Buyer, pengiriman, currency, Vat, dan Attn sama untuk semua PO. Other (potongan) hanya dikenakan pada PO pertama.</p></Alert>}
-        <Card title="Vendor utama & pengiriman" subtitle="Vendor utama dipakai untuk item yang tidak memilih vendor lain. Pilih dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah.">
+          <p className="mt-1">Nama vendor tercetak pada tiap baris item. Header PO memakai vendor utama, atau "Multi vendor" bila semua item memilih vendor.</p></Alert>}
+        <Card title="Vendor utama & pengiriman" subtitle="Vendor utama dipakai untuk item yang tidak memilih vendor lain (boleh kosong bila semua item memilih vendor). Pilih dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Master Vendor" className="sm:col-span-2 lg:col-span-4" hint="Cari dari Master Vendor. Bila belum ada, ketik namanya lalu pilih “Tambah vendor baru”.">{(id) => <VendorPicker id={id} allowCreate value={vendor?.id ?? null} label={vendor?.name} onChange={(v) => { setVendor(v); if (v) setH((x) => ({ ...x, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') })) }} />}</Field>
             <Field label="Vendor" required={mtLines.some((l) => l.use && !l.vendor)} className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.vendor_name} onChange={(e) => setH({ ...h, vendor_name: e.target.value })} />}</Field>

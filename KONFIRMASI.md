@@ -55,7 +55,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
   - MT: `MT.0001/MM/YY/<SERI>` (seri paling akhir). Seri SUP untuk stok (Store); BRK, PRP, dst. untuk unit repair Produksi.
   - PO `PO.0001/MM/YY`, RO `RO.0001/MM/YY`, DO `DO.0001/MM/YY`, PDR `PDR.0001/MM/YY`, Saldo awal `SO.0001/MM/YY`.
   - Pick List `PL.0001/MM/YY`, Material Return `PL.R.0001/MM/YY`.
-  - RN dari PO `RN.SS.0001/MM/YY`, dari RO `RN.RO.0001/MM/YY`, barang customer `RN.US.0001/MM/YY`.
+  - RN dari PO `RN.0001/MM/YY/SS`, dari RO `RN.0001/MM/YY/RO`, barang customer `RN.0001/MM/YY/US` (kode sumber di akhir).
   - JO `JO.<jenis>.0001/DD/MM/YY`.
   - RQ dan SQ tetap mengikuti nomor Sales (`RQ.n/YYYY`, `SQ.001/YYYY`).
 - Pemohon wajib memilih seri MT sebelum nomor dibuat. Seri diatur Maintenance Manager di menu Penomoran.

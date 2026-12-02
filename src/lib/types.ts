@@ -98,6 +98,7 @@ export interface PurchaseOrder {
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
   unit_price: number; qty_received: number; mt_id: string | null; mt_item_id: string | null
+  vendor_id: string | null; vendor_name: string
 }
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string

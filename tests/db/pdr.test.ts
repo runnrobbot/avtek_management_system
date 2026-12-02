@@ -18,7 +18,7 @@ beforeAll(async () => {
   id.po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Textron Aviation', buyer: 'FRM' }, [{ mt_item_id: mi.id, qty: 2 }]])
   const [pi] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])
   id.rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: pi.id, qty: 1, sn: '' }]])
-  expect((await t.one<{ no: string }>(u.store, 'select no from public.receiving_notices where id = $1', [id.rn])).no).toMatch(/^RN\.SS\.\d{4}\/\d\d\/\d\d$/)
+  expect((await t.one<{ no: string }>(u.store, 'select no from public.receiving_notices where id = $1', [id.rn])).no).toMatch(/^RN\.\d{4}\/\d\d\/\d\d\/SS$/)
   const [ri] = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [id.rn])
   id.ri = ri.id
   const [pi2] = await t.as<{ id: string }>(u.store, 'select id from public.po_items where po_id = $1', [id.po])

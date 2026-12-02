@@ -47,7 +47,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
       const pc = printCurrency(o.currency, o.print_currency, o.fx_rate)
       const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: pc.cur,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: convert(i.unit_price, pc) })), commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], internalRef: o.internal_ref, other: convert(o.other_amount, pc), vatRate: o.vat_rate })
+        items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: convert(i.unit_price, pc) })), commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], internalRef: o.internal_ref, other: convert(o.other_amount, pc), vatRate: o.vat_rate })
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), pages: gridPages(PO_SPEC, bound, pages), draft: o.status === 'Cancelled',
         note: pc.converted ? `Other mengurangi total sebelum Vat. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Other mengurangi total sebelum Vat.' }
     }

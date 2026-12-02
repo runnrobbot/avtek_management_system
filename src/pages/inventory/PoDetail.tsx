@@ -41,6 +41,7 @@ export default function PoDetail() {
   const cols: Column<PoLine>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'vendor', header: 'Vendor', cell: (i) => i.vendor_name || '-' },
     { key: 'mt', header: 'Ref MT', cell: (i) => i.mt_id ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${i.mt_id}`}>{i.material_tickets?.no}</Link> : <span className="text-ink-400">tanpa MT</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'cond', header: 'Cond / lead', cell: (i) => `${i.condition} · ${i.lead_time || '-'}` },

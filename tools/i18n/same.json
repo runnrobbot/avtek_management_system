@@ -649,5 +649,9 @@
 "DO.0001/MM/YY",
 "SO.0001/MM/YY",
 "SUP / BRK / PRP",
-"MT.0001/MM/YY/<SERI>"
+"MT.0001/MM/YY/<SERI>",
+"RN.0001/MM/YY/SS",
+"RN.0001/MM/YY/RO",
+"RN.0001/MM/YY/US",
+"Multi vendor"
 ]

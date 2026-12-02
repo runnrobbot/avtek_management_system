@@ -87,6 +87,11 @@ type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn
 
 /* JO diterbitkan dari RN (penerimaan barang/pesawat customer). Data yang sama diambil otomatis dari RN:
    customer, part, P/N, S/N, qty, Customer RO/WO, dan scope komponen. JO tidak terkait RQ. */
+/** Main work JO dibatasi 1000 kata (juga dicek di database). */
+const MAX_WORDS = 1000
+const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0)
+const limitWords = (t: string) => { const m = t.match(/\S+\s*/g); return m && m.length > MAX_WORDS ? m.slice(0, MAX_WORDS).join('').trimEnd() : t }
+
 function JoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { role } = useAuth()
   const rns = useAsync(() => must<RnHead[]>(sb().from('receiving_notices').select('id, no, rn_date, supplier, customer_id, your_ref, your_ref_date').eq('source', 'US').order('created_at', { ascending: false }).limit(300)), [])
@@ -138,6 +143,7 @@ function JoForm() {
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
     if (!rnId && !cust) return setErr('JO tanpa RN wajib memilih customer.')
     if (!f.ecd || !f.main_work.trim()) return setErr('ECD dan Main work wajib diisi.')
+    if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     try {
       const id = await rpc<string>('jo_create', { p: { ...f, ...part, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: !rnId ? cust?.id ?? null : null } })
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
@@ -178,7 +184,7 @@ function JoForm() {
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NIL" />}</Field>
             <Field label="W.O">{(id) => <input id={id} className="input" value={f.wo} onChange={(e) => setF({ ...f, wo: e.target.value })} />}</Field>
-            <Field label="Main work" required className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-20" value={f.main_work} onChange={(e) => setF({ ...f, main_work: e.target.value })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
+            <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
             <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NIL" />}</Field>
           </div>
         </Card>

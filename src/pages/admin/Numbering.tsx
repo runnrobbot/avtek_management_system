@@ -11,7 +11,7 @@ import { useToast } from '@/components/ui/overlay'
 
 const DOCS = [
   ['MT', 'Material Ticket (AT-011R1)', 'MT.0001/MM/YY/<SERI>'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
-  ['RN-SS', 'Receiving Notice dari PO (AT-008R1)', 'RN.SS.0001/MM/YY'], ['RN-RO', 'Receiving Notice dari RO (AT-008R1)', 'RN.RO.0001/MM/YY'], ['RN-US', 'Receiving Notice US (AT-008R1)', 'RN.US.0001/MM/YY'], ['PDR', 'Production Defect Report (AT-059R1)', 'PDR.0001/MM/YY'],
+  ['RN-SS', 'Receiving Notice dari PO (AT-008R1)', 'RN.0001/MM/YY/SS'], ['RN-RO', 'Receiving Notice dari RO (AT-008R1)', 'RN.0001/MM/YY/RO'], ['RN-US', 'Receiving Notice US (AT-008R1)', 'RN.0001/MM/YY/US'], ['PDR', 'Production Defect Report (AT-059R1)', 'PDR.0001/MM/YY'],
   ['JO-CS', 'Job Order Civil Caplist (AT-009)', 'JO.CS.0001/DD/MM/YY'], ['JO-MC', 'Job Order Militer Caplist/No Cap (AT-009)', 'JO.MC.0001/DD/MM/YY'],
   ['JO-CN', 'Job Order Civil No Cap (AT-009)', 'JO.CN.0001/DD/MM/YY'], ['JO-INT', 'Job Order Internal (AT-009)', 'JO.INT.0001/DD/MM/YY'],
   ['PL', 'Pick List / Return (AT-074)', 'PL.0001/MM/YY · return PL.R.0001/MM/YY'], ['DO', 'Delivery Order (AT-031)', 'DO.0001/MM/YY'], ['RQ', 'Repair Quotation', 'RQ.<n>/YYYY'], ['SQ', 'Sales Quotation', 'SQ.001/YYYY'], ['SO', 'Saldo awal', 'SO.0001/MM/YY'],
@@ -49,7 +49,7 @@ export default function Numbering() {
     <>
       <PageHeader title="Penomoran Dokumen" crumbs={[{ label: 'Administrasi' }, { label: 'Penomoran' }]} subtitle="Nomor diberikan otomatis oleh sistem saat dokumen dibuat (tanpa duplikasi) dan mulai dari 1 lagi setiap tahun." />
       <PageBody>
-        <Alert kind="warn" title="Melanjutkan nomor dari pencatatan manual">Saat go-live, isi nomor terakhir yang sudah dipakai di Excel agar nomor sistem melanjutkannya. Nomor tidak dapat dimundurkan. Format: kode dokumen di depan, nomor urut 4 digit, lalu bulan/tahun (mis. PO.0001/12/26, RN.SS.0001/12/26). Seri MT di akhir: MT.0001/12/26/SUP.</Alert>
+        <Alert kind="warn" title="Melanjutkan nomor dari pencatatan manual">Saat go-live, isi nomor terakhir yang sudah dipakai di Excel agar nomor sistem melanjutkannya. Nomor tidak dapat dimundurkan. Format: kode dokumen di depan, nomor urut 4 digit, lalu bulan/tahun (mis. PO.0001/12/26). Kode seri di akhir: MT.0001/12/26/SUP, RN.0001/12/26/SS.</Alert>
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Tetapkan nomor terakhir">
             <div className="grid gap-3 sm:grid-cols-3">
