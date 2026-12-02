@@ -263,6 +263,19 @@ describe('Material Ticket → PO → RN → stok', () => {
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /melebihi kebutuhan/)
     await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
   })
+  it('satu MT dibeli dari beberapa vendor: tiap vendor satu PO; qty item dapat dipecah; total tidak melebihi kebutuhan', async () => {
+    const mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
+      [{ part_number_id: id['M83248/1-012'], qty: 10 }, { part_number_id: id['AN737TW74'], qty: 6 }]])
+    await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    const [a1, a2] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
+    const va = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Vendor A Multi' }])
+    const vb = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Vendor B Multi' }])
+    const pa = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_id: va, vendor_name: 'Vendor A Multi' }, [{ mt_item_id: a1.id, qty: 10, unit_price: 1 }, { mt_item_id: a2.id, qty: 4, unit_price: 2 }]])
+    const pb = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_id: vb, vendor_name: 'Vendor B Multi' }, [{ mt_item_id: a2.id, qty: 2, unit_price: 3 }]])
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_id: vb, vendor_name: 'Vendor B Multi' }, [{ mt_item_id: a2.id, qty: 1 }]]), /melebihi kebutuhan/)
+    expect(await t.as(u.purchasing, 'select vendor_id from public.purchase_orders where id in ($1, $2) order by no', [pa, pb])).toEqual([{ vendor_id: va }, { vendor_id: vb }])
+    expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '10.000' }, { qty_ordered: '6.000' }])
+  })
   it('RN tidak boleh melebihi outstanding PO (termasuk barang yang masih diinspeksi)', async () => {
     const pis = await t.as<{ id: string; pn: string }>(u.store, 'select id, pn from public.po_items where po_id = $1 order by line_no', [id.po])
     id.pi1 = pis[0].id; id.pi2 = pis[1].id

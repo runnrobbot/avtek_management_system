@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, Send, X } from 'lucide-react'
+import { ArrowLeft, Send, Split, Trash2, X } from 'lucide-react'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
@@ -16,7 +16,11 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-interface MtLine { mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean }
+/** Satu baris PO. vendor = null → vendor utama (header). Baris dari item MT yang sama dapat dipecah ke beberapa vendor. */
+interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null }
+let seq = 0
+const MAIN = 'main'
+const vkey = (l: MtLine) => l.vendor?.id ?? MAIN
 const commentsFor = (mts: MaterialTicket[], lines: MtLine[]) => mts.map((m) => [
   `MT ${m.no} (${m.source})`, `Priority: ${m.priority}${m.ecd ? ' · ECD: ' + m.ecd : ''}`,
   ...lines.filter((l) => l.mt.id === m.id && l.use && l.item.remarks).map((l) => `${l.item.pn}: ${l.item.remarks}`)].join('\n')).join('\n')
@@ -36,7 +40,7 @@ export default function PoForm() {
     const items = await must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', mtId).order('line_no'))
     const open = items.filter((i) => purchaseNeed(i) > 0)
     if (!open.length) { setErr(`MT ${m.no} tidak memiliki kebutuhan pembelian yang belum dipesan.`); return }
-    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ mt: m, item: i, qty: purchaseNeed(i), unit_price: 0, condition: 'NEW', lead_time: '', use: true }))])
+    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null }))])
   }, [mts])
   useEffect(() => { const id = sp.get('mt'); if (id) void addMt(id).catch((e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -48,25 +52,47 @@ export default function PoForm() {
   }, [])
   const used = [...mtLines.filter((l) => l.use).map((l) => ({ qty: l.qty, unit_price: l.unit_price }))]
   const tot = poTotals(used, h.vat_rate, h.other_amount)
+  // pengelompokan per vendor: tiap kelompok menjadi satu PO
+  const groups = [...new Map(mtLines.filter((l) => l.use).map((l) => [vkey(l), l.vendor] as const)).entries()]
+  const groupName = (k: string, v: Vendor | null) => k === MAIN ? (h.vendor_name.trim() || 'Vendor utama') : v!.name
   const submit = () => act.run(async () => {
     setErr(null)
-    if (!h.vendor_name.trim()) return setErr('Vendor wajib diisi.')
     const ml = mtLines.filter((l) => l.use)
     if (!ml.length) return setErr('PO minimal berisi satu item dari Material Ticket yang disetujui.')
+    if (ml.some((l) => !l.vendor) && !h.vendor_name.trim()) return setErr('Vendor utama wajib diisi untuk item yang tidak memilih vendor lain.')
+    const sumBy = new Map<string, number>(); ml.forEach((l) => sumBy.set(l.item.id, (sumBy.get(l.item.id) ?? 0) + l.qty))
+    const over = ml.find((l) => (sumBy.get(l.item.id) ?? 0) > purchaseNeed(l.item))
+    if (over) return setErr(`${over.item.pn}: total qty semua vendor (${fmtQty(sumBy.get(over.item.id) ?? 0)}) melebihi kebutuhan pembelian (${fmtQty(purchaseNeed(over.item))}).`)
     const badMt = ml.find((l) => !(l.qty > 0) || l.qty > purchaseNeed(l.item) || l.unit_price < 0)
     if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
+    // satu PO per vendor; header (buyer, terms, currency, Vat, dst.) sama untuk semua PO
+    const made: { id: string; vendor: string }[] = []
     try {
-      const id = await rpc<string>('po_create', {
-        p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) },
-        p_items: [...ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time }))],
-      })
-      await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
-      const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
-      toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${id}`)
-    } catch (e) { setErr((e as Error).message) }
+      for (const [k, v] of groups) {
+        const gl = ml.filter((l) => vkey(l) === k)
+        const name = k === MAIN ? h.vendor_name.trim() : v!.name
+        const id = await rpc<string>('po_create', {
+          p: { ...h, vendor_name: name, vendor_id: k === MAIN ? vendor?.id ?? null : v!.id,
+            vendor_lines: k === MAIN ? h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) : vendorLines(v!),
+            comments: commentsTouched ? h.comments : commentsFor(mts.filter((m) => gl.some((l) => l.mt.id === m.id)), gl),
+            other_amount: groups.length > 1 && k !== groups[0][0] ? 0 : h.other_amount },
+          p_items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time })),
+        })
+        made.push({ id, vendor: name })
+        await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
+        const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
+      }
+      if (made.length === 1) { toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${made[0].id}`) }
+      else { toast('success', `${made.length} Purchase Order diterbitkan (satu per vendor): ${made.map((m) => m.vendor).join(', ')}.`); nav('/purchasing/po') }
+    } catch (e) {
+      setErr(made.length ? `${(e as Error).message} PO yang sudah terbit untuk: ${made.map((m) => m.vendor).join(', ')}. Periksa daftar PO sebelum mencoba lagi.` : (e as Error).message)
+    }
   })
   const setML = (i: number, p: Partial<MtLine>) => setMtLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  // pecah baris ke vendor lain: salinan baris dengan qty sisa (0 bila sudah habis), vendor dipilih kemudian
+  const splitML = (i: number) => setMtLines((x) => { const l = x[i]; const usedQty = x.filter((y) => y.item.id === l.item.id).reduce((n, y) => n + y.qty, 0); const rest = Math.max(0, purchaseNeed(l.item) - usedQty); return [...x.slice(0, i + 1), { ...l, key: ++seq, qty: rest, vendor: null, unit_price: 0 }, ...x.slice(i + 1)] })
+  const removeML = (i: number) => setMtLines((x) => x.filter((_, k) => k !== i))
   return (
     <>
       <PageHeader title="Buat Purchase Order (AT-069)" crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
@@ -80,23 +106,31 @@ export default function PoForm() {
                   <button className="ml-auto rounded p-1 text-ink-400 hover:text-signal-500" onClick={() => { setMts(mts.filter((x) => x.id !== m.id)); setMtLines(mtLines.filter((l) => l.mt.id !== m.id)) }} aria-label="Lepas MT"><X size={15} /></button></div>
                 <div className="divide-y divide-ink-100">
                   {mtLines.map((l, i) => l.mt.id === m.id && (
-                    <div key={l.item.id} className="grid items-end gap-2 p-3 sm:grid-cols-6 lg:grid-cols-12">
+                    <div key={l.key} className="grid items-end gap-2 p-3 sm:grid-cols-6 lg:grid-cols-12">
                       <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setML(i, { use: e.target.checked })} />
                         <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · kebutuhan {fmtQty(purchaseNeed(l.item))} {l.item.uom}</span></span></label>
                       <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} max={purchaseNeed(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
                       <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
+                      <Field label="Vendor item ini" hint={l.vendor ? 'Dibuat sebagai PO terpisah untuk vendor ini.' : 'Kosong = vendor utama di bawah.'} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
+                      <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-4">
+                        <Button size="sm" v="ghost" icon={Split} disabled={!l.use} onClick={() => splitML(i)}>Pecah ke vendor lain</Button>
+                        {mtLines.filter((y) => y.item.id === l.item.id).length > 1 && <Button size="sm" v="ghost" icon={Trash2} onClick={() => removeML(i)}>Hapus baris</Button>}
+                      </div>
                     </div>))}
                 </div>
               </div>
             ))}
           </div>
         </Card>
-        <Card title="Vendor & pengiriman" subtitle="Pilih vendor dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah. Vendor baru dapat langsung ditambahkan.">
+        {groups.length > 1 && <Alert kind="info" title={`Akan terbit ${groups.length} Purchase Order (satu per vendor)`}>
+          <ul className="mt-1 list-disc pl-5">{groups.map(([k, v]) => { const gl = mtLines.filter((l) => l.use && vkey(l) === k); return <li key={k}><b>{groupName(k, v)}</b>: {gl.length} item · {fmtMoney(gl.reduce((n, l) => n + l.qty * l.unit_price, 0), h.currency)} (sebelum Vat)</li> })}</ul>
+          <p className="mt-1">Buyer, pengiriman, currency, Vat, dan Attn sama untuk semua PO. Other (potongan) hanya dikenakan pada PO pertama.</p></Alert>}
+        <Card title="Vendor utama & pengiriman" subtitle="Vendor utama dipakai untuk item yang tidak memilih vendor lain. Pilih dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Master Vendor" className="sm:col-span-2 lg:col-span-4" hint="Cari dari Master Vendor. Bila belum ada, ketik namanya lalu pilih “Tambah vendor baru”.">{(id) => <VendorPicker id={id} allowCreate value={vendor?.id ?? null} label={vendor?.name} onChange={(v) => { setVendor(v); if (v) setH((x) => ({ ...x, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') })) }} />}</Field>
-            <Field label="Vendor" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.vendor_name} onChange={(e) => setH({ ...h, vendor_name: e.target.value })} />}</Field>
+            <Field label="Vendor" required={mtLines.some((l) => l.use && !l.vendor)} className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.vendor_name} onChange={(e) => setH({ ...h, vendor_name: e.target.value })} />}</Field>
             <Field label="Reff" className="sm:col-span-2">{(id) => <input id={id} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
             <Field label="Alamat vendor (dicetak, maks. 5 baris)" className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-20" value={h.vendor_lines} onChange={(e) => setH({ ...h, vendor_lines: e.target.value })} placeholder={'Nama vendor\nAlamat\nKota, Negara\nAttn : ...'} />}</Field>
             <Field label="Buyer">{(id) => <input id={id} className="input" value={h.buyer} onChange={(e) => setH({ ...h, buyer: e.target.value })} />}</Field>

@@ -1445,5 +1445,20 @@
 "Sudah memiliki JO": "Already has a JO",
 "Tanggal RN": "RN date",
 "Tidak tercatat": "Not recorded",
-"Your Ref (WO customer)": "Your Ref (customer WO)"
+"Your Ref (WO customer)": "Your Ref (customer WO)",
+"(sebelum Vat)": "(before Vat)",
+"{0} PO yang sudah terbit untuk: {1}. Periksa daftar PO sebelum mencoba lagi.": "{0} POs already issued for: {1}. Check the PO list before trying again.",
+"{0} Purchase Order diterbitkan (satu per vendor): {1}.": "{0} Purchase Orders issued (one per vendor): {1}.",
+"{0}: total qty semua vendor ({1}) melebihi kebutuhan pembelian ({2}).": "{0}: total qty across vendors ({1}) exceeds the purchase need ({2}).",
+"Akan terbit {0} Purchase Order (satu per vendor)": "{0} Purchase Orders will be issued (one per vendor)",
+"Buyer, pengiriman, currency, Vat, dan Attn sama untuk semua PO. Other (potongan) hanya dikenakan pada PO pertama.": "Buyer, shipping, currency, Vat, and Attn are the same for every PO. Other (deduction) applies to the first PO only.",
+"Dibuat sebagai PO terpisah untuk vendor ini.": "Issued as a separate PO for this vendor.",
+"item ·": "item ·",
+"Kosong = vendor utama di bawah.": "Empty = main vendor below.",
+"Pecah ke vendor lain": "Split to another vendor",
+"Vendor item ini": "Vendor for this item",
+"Vendor utama": "Main vendor",
+"Vendor utama & pengiriman": "Main vendor & shipping",
+"Vendor utama dipakai untuk item yang tidak memilih vendor lain. Pilih dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah.": "The main vendor is used for items without another vendor. Choose from the Vendor Master; name and address fill in automatically and can still be edited.",
+"Vendor utama wajib diisi untuk item yang tidak memilih vendor lain.": "The main vendor is required for items without another vendor."
 }
