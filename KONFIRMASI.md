@@ -105,6 +105,21 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 - Release komponen (8130-3/CRS) di luar lingkup sistem. MM hanya menandatangani MT. DO US Component tidak menunggu dokumen release.
 - Hasil U/S dan RAI wajib disertai catatan.
 
+## C2. Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)
+
+Sumber: `ISIAN FIELD SESUAI DENGAN FORM.xlsx`. Semua opsional, tidak tampil di PDF/form, dapat dilengkapi kapan saja, dan tercatat di audit trail.
+
+| Dokumen | Isian tambahan |
+|---|---|
+| RQ / SQ | Reff. (WO/PO) Customer (kolom Reference), Date Approved (saat approval customer) |
+| RN | Manufacture, Reason Customer, Location, Location Rack, Condition, Expired Date, Project Name |
+| JO | Caplist / No Caplist, Manual, Shop, Scope, Mhrs Plan, Mhrs Actual, Progress; isian form A/C Reg., MSN, A/C Hours |
+| MT | SQ Number |
+| PDR | Number Pick List |
+| PO | SQ No., Project Name, Kode Project, PIB / CN, Biaya PH & Storage |
+| RO | RQ No., PIB / CN, Biaya PH & Storage |
+
+RQ menampilkan RO yang merujuknya; SQ menampilkan PO dan MT yang merujuknya (nomor dan status, tanpa harga).
 ## D. Kesesuaian form cetak
 
 Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung dengan cetakan Excel asli, jadi bisa ada selisih kecil pada ukuran kolom atau huruf.

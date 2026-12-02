@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ExtraFieldsPanel } from '@/components/ExtraFieldsPanel'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Ban, FileWarning, Pencil, PenLine, Plus, Save } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -282,6 +283,8 @@ function PdrDetail() {
             {signRow('additional', d.add_name, d.add_signature, d.add_date && fmtDate(d.add_date))}
           </div>
         </Card>
+        <ExtraFieldsPanel canEdit={canDo(role, 'pdr.manage')} onSaved={reload} values={d} save={(v) => ({ fn: 'pdr_set_extra', args: { p_id: d.id, p: v } })}
+          fields={[{ key: 'pick_list_no', label: 'Number Pick List', hint: 'Nomor Pick List terkait, mis. PL.0014/02/26.' }]} />
         <AttachmentsPanel docType="pdr" docId={d.id} canUpload={canDo(role, 'pdr.manage')} />
         <AuditTrail docType="pdr" docId={d.id} />
       </PageBody>

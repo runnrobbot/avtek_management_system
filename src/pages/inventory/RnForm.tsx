@@ -16,8 +16,8 @@ import { CustomerPicker, PnPicker } from '@/components/shared'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number }
-interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; reason: string }
-const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', reason: '' })
+interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; reason: string; location: string; location_rack: string; project_name: string }
+const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', reason: '', location: '', location_rack: '', project_name: '' })
 
 export default function RnForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session } = useAuth()
@@ -79,7 +79,11 @@ export default function RnForm() {
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform }
             : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer, reason: l.reason }),
       })
+      // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date, Project Name
+      const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
+        .filter((x) => Object.entries(x).some(([key, v]) => key !== 'line_no' && String(v ?? '').trim() !== ''))
       let upErr = ''
+      if (extra.length) await rpc('rn_items_set_extra', { p_rn_id: id, p_lines: extra }).catch((e: Error) => { upErr += ` Isian tambahan: ${e.message}` })
       for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
       toast(upErr ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}` : src === 'US' ? 'RN dicatat; komponen masuk US Component Monitoring.' : 'RN dibuat; item menunggu inspeksi.')
       nav(`/receiving/${id}`)
@@ -116,6 +120,11 @@ export default function RnForm() {
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
                 <Field label="Reason customer" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.reason} onChange={(e) => setL(i, { reason: e.target.value })} />}</Field>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
+                <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
+                <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>
+                <Field label="Condition" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="mis. U/S, AR" />}</Field>
+                <Field label="Expired Date" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
               </> : <>
                 <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
                 <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
@@ -126,6 +135,9 @@ export default function RnForm() {
                   <Field label="Kondisi" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="NEW" />}</Field>
                   <Field label="Shelf life" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.shelf_life} onChange={(e) => setL(i, { shelf_life: e.target.value })} />}</Field>
                   <Field label="Expiry" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
+                  {src === 'PO' && <><Field label="Project Name" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.project_name} onChange={(e) => setL(i, { project_name: e.target.value })} />}</Field>
+                  <Field label="Location" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} />}</Field>
+                  <Field label="Location Rack" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} />}</Field></>}
                 </>}
                 <div className="flex justify-end gap-1 lg:col-span-1">
                   <Button v="ghost" size="sm" icon={Copy} title="Pecah baris (mis. beberapa S/N)" onClick={() => setLines([...lines.slice(0, i + 1), { ...l, qty: 0, sn: '' }, ...lines.slice(i + 1)])} aria-label="Pecah baris" />

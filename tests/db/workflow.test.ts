@@ -536,6 +536,30 @@ describe('Skenario demo Pak Donny', () => {
   })
 })
 
+describe('Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)', () => {
+  it('RN: Location, Rack, Condition, Expired Date, Project Name per item oleh Store', async () => {
+    await fails(t.rpc(u.ppic_workshop, 'rn_items_set_extra', [id.rnUs, []]), /tidak berwenang/)
+    await t.rpc(u.store, 'rn_items_set_extra', [id.rnUs, [{ line_no: 1, location: 'Gudang A', location_rack: 'R-03', condition: 'U/S', expiry_date: '2027-01-31', project_name: 'Prop Sinar' }]])
+    expect(await t.one(u.store, 'select location, location_rack, condition, expiry_date::text, project_name from public.rn_items where rn_id = $1 and line_no = 1', [id.rnUs]))
+      .toEqual({ location: 'Gudang A', location_rack: 'R-03', condition: 'U/S', expiry_date: '2027-01-31', project_name: 'Prop Sinar' })
+  })
+  it('JO: A/C Reg, MSN, A/C Hours, Caplist, Manual, Shop, Scope, Mhrs, Progress oleh PPIC', async () => {
+    await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { capability: 'X' }]), /tidak valid/)
+    await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { mh_plan: -1 }]), /negatif/)
+    await t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { ac_reg: 'PK-ABC', msn: '1234', ac_hours: '1500 FH', capability: 'Caplist', manual_ref: 'CMM 32-40', shop_name: 'Brake', scope: 'Overhaul', mh_plan: '12.5', mh_actual: 4, progress: 'Stripping' }])
+    expect(await t.one(u.ppic_workshop, 'select ac_reg, capability, mh_plan::text, progress from public.job_orders where id = $1', [id.jo])).toEqual({ ac_reg: 'PK-ABC', capability: 'Caplist', mh_plan: '12.50', progress: 'Stripping' })
+  })
+  it('MT: referensi SQ; PO: SQ No., project, PIB/CN, PH & Storage; RO: RQ No.', async () => {
+    await t.rpc(u.production, 'mt_set_extra', [id.mt, { sq_id: id.sq }]).catch((e: Error) => { if (!/berstatus/.test(e.message)) throw e })
+    await fails(t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.rq }]), /SQ yang dirujuk/)
+    await t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.sq, project_name: 'Prop Sinar', project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000' }])
+    expect(await t.one(u.purchasing, 'select sq_id, project_code, pib_cn, ph_storage_cost::text from public.purchase_orders where id = $1', [id.po])).toEqual({ sq_id: id.sq, project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000.00' })
+    await t.rpc(u.purchasing, 'po_ro_set_extra', ['ro', id.ro, { rq_id: id.rq, pib_cn: 'CN-1' }])
+    expect(await t.one(u.purchasing, 'select rq_id, pib_cn from public.repair_orders where id = $1', [id.ro])).toEqual({ rq_id: id.rq, pib_cn: 'CN-1' })
+    await fails(t.rpc(u.store, 'po_ro_set_extra', ['ro', id.ro, {}]), /tidak berwenang/)
+  })
+})
+
 describe('RQ.459: WORK PACKAGE, judul kelompok, Remarks, catatan panjang', () => {
   it('RQ menyimpan WORK PACKAGE (kunci dikenal saja), judul kelompok, Remarks, dan catatan tanpa batas baris', async () => {
     const notes = Array.from({ length: 40 }, (_, i) => `${i + 1}. Catatan nomor ${i + 1} yang cukup panjang untuk diuji penyimpanannya.`)

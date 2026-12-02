@@ -16,9 +16,10 @@ import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
+import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
 
-interface Data { m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[] }
+interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[] }
 async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean): Promise<Data> {
   const m = await must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', id).single())
   const [items, jo, q, pls, pos] = await Promise.all([
@@ -28,7 +29,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean
     readPl ? must<PickList[]>(sb().from('pick_lists').select('*').eq('mt_id', id).order('created_at')) : [],
     readPo ? must<Data['pos']>(sb().from('po_items').select('po_id, purchase_orders(no, status)').eq('mt_id', id)) : [],
   ])
-  return { m, items, jo, q, pls, pos }
+  return { m, items, jo, q, pls, pos, sqNo: await quotationNo('SQ', m.sq_id) }
 }
 
 const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
@@ -43,7 +44,7 @@ export default function MtDetail() {
   const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[] })
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
-  const { m, items, jo, q, pls, pos } = data
+  const { m, items, jo, q, pls, pos, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id }) : 0] as const)))
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
@@ -116,6 +117,8 @@ export default function MtDetail() {
             {pos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada PO.</p> : <ul className="divide-y divide-ink-100">{[...new Map(pos.map((p) => [p.po_id, p])).values()].map((p) => <li key={p.po_id}><Link to={`/purchasing/po/${p.po_id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.purchase_orders?.no ?? '-'}</DocNo><Badge>{p.purchase_orders?.status ?? '-'}</Badge></Link></li>)}</ul>}
           </Card>}
         </div>
+        <ExtraFieldsPanel canEdit={(isRequester || canDo(role, 'mt.approve')) && m.stage !== 'Closed' && m.stage !== 'Cancelled'} onSaved={reload} values={m}
+          save={(v) => ({ fn: 'mt_set_extra', args: { p_id: m.id, p: v } })} fields={[{ key: 'sq_id', label: 'SQ Number', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Referensi bila material dibeli untuk pesanan Sales (SQ).' }]} />
         <AttachmentsPanel docType="mt" docId={m.id} canUpload={canDo(role, 'mt.create') || canDo(role, 'mt.approve')} />
         <AuditTrail docType="mt" docId={m.id} />
       </PageBody>

@@ -18,6 +18,7 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, CustomerPicker, DocNo } from '@/components/shared'
 import { ProductionProgress } from '@/components/ProductionProgress'
+import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { PrintButton } from '@/print/PrintPreview'
 
@@ -83,7 +84,15 @@ function JoList() {
 
 type RnHead = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'customer_id' | 'your_ref' | 'your_ref_date'>
 type RnLine = Pick<RnItem, 'id' | 'line_no' | 'pn' | 'description' | 'sn' | 'qty' | 'uom'>
-type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer'>
+type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer' | 'capability' | 'manual_ref' | 'shop' | 'mh_plan' | 'mh_actual'>
+/** ADD. ISIAN FIELD JO (tidak dicetak). */
+const JO_EXTRA: ExtraField[] = [
+  { key: 'capability', label: 'Caplist / No Caplist', type: 'select', options: ['Caplist', 'No Caplist'] }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
+  { key: 'shop_name', label: 'Shop' }, { key: 'scope', label: 'Scope' },
+  { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
+  { key: 'progress', label: 'Progress', type: 'textarea' },
+]
+const capOf = (c: string | undefined) => (c === 'Capable' ? 'Caplist' : c === 'No Cap' ? 'No Caplist' : '')
 
 /* JO diterbitkan dari RN (penerimaan barang/pesawat customer). Data yang sama diambil otomatis dari RN:
    customer, part, P/N, S/N, qty, Customer RO/WO, dan scope komponen. JO tidak terkait RQ. */
@@ -100,12 +109,14 @@ function JoForm() {
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
   const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
   const [err, setErr] = useState<string | null>(null)
+  const [ac, setAc] = useState({ ac_reg: '', msn: '', ac_hours: '' })
+  const [ex, setEx] = useState<Record<string, string>>({ capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '', progress: '' })
   // item & komponen RN terpilih
   const rnData = useAsync(async () => {
     if (!rnId) return null
     const [items, comps] = await Promise.all([
       must<RnLine[]>(sb().from('rn_items').select('id, line_no, pn, description, sn, qty, uom').eq('rn_id', rnId).order('line_no')),
-      must<RnComp[]>(sb().from('us_components').select('id, rn_item_id, description, pn, sn, customer_name, customer_wo, scope, jo_id, status, manufacturer').eq('rn_id', rnId)),
+      must<RnComp[]>(sb().from('us_components').select('id, rn_item_id, description, pn, sn, customer_name, customer_wo, scope, jo_id, status, manufacturer, capability, manual_ref, shop, mh_plan, mh_actual').eq('rn_id', rnId)),
     ])
     return { items, comps }
   }, [rnId], { live: false })
@@ -132,6 +143,8 @@ function JoForm() {
     if (!item) return
     setPart({ part_description: comp?.description || item.description, pn: comp?.pn || item.pn, sn: comp?.sn || item.sn })
     setF((x) => ({ ...x, qty_text: `${fmtQty(item.qty)} ${item.uom}`, main_work: x.main_work || comp?.scope || '' }))
+    if (comp) setEx((x) => ({ ...x, capability: x.capability || capOf(comp.capability), manual_ref: x.manual_ref || comp.manual_ref, shop_name: x.shop_name || comp.shop, scope: x.scope || comp.scope,
+      mh_plan: x.mh_plan || (comp.mh_plan ? String(comp.mh_plan) : ''), mh_actual: x.mh_actual || (comp.mh_actual ? String(comp.mh_actual) : '') }))
   }, [rn, item, comp])
   const pickRn = (id: string) => { setRnId(id); setItemId(''); setPart({ part_description: '', pn: '', sn: '' }) }
 
@@ -146,6 +159,8 @@ function JoForm() {
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     try {
       const id = await rpc<string>('jo_create', { p: { ...f, ...part, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: !rnId ? cust?.id ?? null : null } })
+      const extra = Object.fromEntries(Object.entries({ ...ac, ...ex }).filter(([, v]) => v.trim() !== ''))
+      if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -184,9 +199,18 @@ function JoForm() {
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NIL" />}</Field>
             <Field label="W.O">{(id) => <input id={id} className="input" value={f.wo} onChange={(e) => setF({ ...f, wo: e.target.value })} />}</Field>
+            <Field label="A/C Reg.">{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
+            <Field label="MSN">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
+            <Field label="A/C Hours">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
             <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NIL" />}</Field>
           </div>
+        </Card>
+        <Card title="Isian tambahan" subtitle="Opsional dan tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{JO_EXTRA.map((x) => <Field key={x.key} label={x.label} hint={x.hint} className={x.type === 'textarea' ? 'sm:col-span-2 lg:col-span-4' : undefined}>{(id) =>
+            x.type === 'select' ? <select id={id} className="input" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })}><option value="">—</option>{x.options!.map((o) => <option key={o}>{o}</option>)}</select>
+            : x.type === 'textarea' ? <textarea id={id} className="input min-h-16" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })} />
+            : <input id={id} type={x.type === 'number' ? 'number' : 'text'} min={0} step="any" className="input" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })} />}</Field>)}</div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} disabled={!canDo(role, 'jo.create')} onClick={() => void submit()}>Terbitkan JO</Button></div>
@@ -223,6 +247,8 @@ function JoDetail() {
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>
+        <ExtraFieldsPanel canEdit={canDo(role, 'jo.create')} onSaved={reload} values={j} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: v } })}
+          fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...JO_EXTRA]} />
         <ProductionProgress kind="jo" id={j.id} />
         <MaterialUsage joId={j.id} />
         <RelatedPdr by="jo" id={j.id} />

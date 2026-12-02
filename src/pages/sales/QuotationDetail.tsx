@@ -30,7 +30,8 @@ async function load(id: string) {
     must<JobOrder[]>(sb().from('job_orders').select('*').eq('quotation_id', id)),
     must<MaterialTicket[]>(sb().from('material_tickets').select('*').eq('quotation_id', id)),
   ])
-  return { q, items, fwd, reqs, jos, mts }
+  const linked = await rpc<{ doc: 'po' | 'ro' | 'mt'; id: string; no: string; status: string; doc_date: string }[]>('quotation_linked_docs', { p_id: id }).catch(() => [])
+  return { q, items, fwd, reqs, jos, mts, linked }
 }
 
 export default function QuotationDetail() {
@@ -42,7 +43,7 @@ export default function QuotationDetail() {
   const [link, setLink] = useState<QuotationItem | null>(null); const [linkPn, setLinkPn] = useState<PartNumber | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Quotation tidak ditemukan.')} retry={reload} /></PageBody>
-  const { q, items, reqs, jos, mts } = data
+  const { q, items, reqs, jos, mts, linked } = data
   const sales = canDo(role, 'quotation.manage')
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setLink(null); setSignOpen(false); reload() } catch (e) { toast('error', (e as Error).message) } })
   const openSign = () => { setSigner(q.customer_signer_name || q.attention); setCsig(q.customer_signature) }
@@ -108,7 +109,8 @@ export default function QuotationDetail() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Dokumen lanjutan">
             <div className="space-y-3 text-[13px]">
-              {jos.length === 0 && mts.length === 0 && <p className="text-ink-500">Belum ada Material Ticket dari quotation ini.</p>}
+              {jos.length === 0 && mts.length === 0 && linked.length === 0 && <p className="text-ink-500">Belum ada dokumen yang merujuk quotation ini.</p>}
+              {linked.map((d) => <p key={d.doc + d.id}>{d.doc === 'po' ? 'Purchase Order' : d.doc === 'ro' ? 'Repair Order' : 'Material Ticket'} <span className="font-mono font-semibold">{d.no}</span> <Badge>{d.status}</Badge> <span className="text-xs text-ink-500">{fmtDate(d.doc_date)}</span></p>)}
               {jos.map((j) => <p key={j.id}>Job Order <Link className="font-mono text-brand-600 hover:underline" to={`/jo/${j.id}`}>{j.jo_no}</Link></p>)}
               {mts.map((m) => <p key={m.id}>Material Ticket <Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link> <Badge>{m.stage}</Badge></p>)}
             </div>

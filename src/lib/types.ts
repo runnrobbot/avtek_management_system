@@ -51,12 +51,14 @@ export interface Pdr {
   qa_name: string; qa_signature: string | null; qa_date: string | null                                        // (24)–(25)
   add_name: string; add_signature: string | null; add_date: string | null                                     // (26)–(27)
   cancel_reason: string; created_at: string; updated_at: string
+  /** Isian tambahan (tidak dicetak). */ pick_list_no: string
 }
 export interface JobOrder {
   id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
   jo_type: JoType | null; rn_id: string | null
+  /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string
 }
 /** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
 export type JoType = 'CS' | 'MC' | 'CN' | 'INT'
@@ -78,6 +80,7 @@ export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'
   ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
+  /** Isian tambahan (tidak dicetak). */ sq_id: string | null
 }
 export interface MtItem {
   id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
@@ -94,6 +97,7 @@ export interface PurchaseOrder {
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   ship_attn: string; signer_name: string; signer_title: string
+  /** Isian tambahan (tidak dicetak). */ sq_id: string | null; project_name: string; project_code: string; pib_cn: string; ph_storage_cost: number
 }
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
@@ -108,6 +112,7 @@ export interface RepairOrder {
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   signer_name: string; signer_title: string
+  /** Isian tambahan (tidak dicetak). */ rq_id: string | null; pib_cn: string; ph_storage_cost: number
 }
 export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number }
 
@@ -123,6 +128,7 @@ export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean
   po_item_id: string | null; ro_item_id: string | null; batch_lot: string; condition: string; shelf_life: string; expiry_date: string | null
   inspection_status: InspectionStatus; inspection_note: string; inspected_at: string | null
+  /** Isian tambahan (tidak dicetak). */ location: string; location_rack: string; project_name: string
 }
 
 export type LotStatus = 'Available' | 'Hold' | 'Rejected'

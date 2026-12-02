@@ -17,6 +17,7 @@ import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { EximPanel } from '@/components/EximPanel'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
+import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
 type PoLine = PoItem & { material_tickets: { no: string } | null }
@@ -25,7 +26,8 @@ async function load(id: string) {
   const items = await must<PoLine[]>(sb().from('po_items').select('*, material_tickets(no)').eq('po_id', id).order('line_no'))
   const rnItems = items.length ? await must<RnItem[]>(sb().from('rn_items').select('*').in('po_item_id', items.map((i) => i.id))) : []
   const rns = rnItems.length ? await must<ReceivingNotice[]>(sb().from('receiving_notices').select('*').in('id', [...new Set(rnItems.map((r) => r.rn_id))]).order('created_at')) : []
-  return { o, items, rnItems, rns }
+  const sqNo = await quotationNo('SQ', o.sq_id)
+  return { o, items, rnItems, rns, sqNo }
 }
 
 export default function PoDetail() {
@@ -34,7 +36,7 @@ export default function PoDetail() {
   const [cancel, setCancel] = useState(false); const [note, setNote] = useState(false)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { o, items, rnItems, rns } = data
+  const { o, items, rnItems, rns, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCancel(false); setNote(false); reload() } catch (e) { toast('error', (e as Error).message) } })
   const tot = poTotals(items, o.vat_rate, o.other_amount)
   const open = o.status === 'Issued' || o.status === 'Partially Received'
@@ -84,6 +86,11 @@ export default function PoDetail() {
           fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
         <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
+        <ExtraFieldsPanel canEdit={canDo(role, 'po.create')} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
+          { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Agar dari SQ terlihat PO apa saja yang sudah dibeli.' },
+          { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },
+          { key: 'pib_cn', label: 'PIB / CN' }, { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
+        ]} />
         <Card title="Receiving Notice" pad={false}>
           {rns.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada penerimaan.</p> : <ul className="divide-y divide-ink-100">{rns.map((r) => <li key={r.id}><Link to={`/receiving/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{r.no}</DocNo><Badge>{r.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(r.rn_date)}</span></Link></li>)}</ul>}
         </Card>

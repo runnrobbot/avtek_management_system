@@ -33,6 +33,7 @@ export default function RnDetail() {
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
+  const [ex, setEx] = useState<{ item: RnItem; v: Record<string, string> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
   const { r, items, comps, pdrs } = data
@@ -54,6 +55,7 @@ export default function RnDetail() {
     { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },
+    { key: 'loc', header: 'Location / Rack', cell: (i) => <span className="text-xs text-ink-600">{[i.location, i.location_rack].filter(Boolean).join(' · ') || '-'}{i.project_name && <span className="block">Project: {i.project_name}</span>}{canDo(role, 'rn.create') && <button type="button" className="ml-1 text-brand-600 hover:underline" onClick={() => setEx({ item: i, v: { location: i.location, location_rack: i.location_rack, condition: i.condition, expiry_date: i.expiry_date ?? '', project_name: i.project_name } })}>Ubah</button>}</span> },
     { key: 'int', header: 'Internal (tidak dicetak)', cell: (i) => <span className="text-xs text-ink-600">{[i.batch_lot && `Lot ${i.batch_lot}`, i.condition, i.shelf_life && `SL ${i.shelf_life}`, i.expiry_date && `Exp ${fmtDate(i.expiry_date)}`].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'ins', header: 'Inspeksi', cell: (i) => <><StatusBadge value={i.inspection_status} />{i.inspection_note && <span className="block text-xs text-ink-500">{i.inspection_note}</span>}{i.inspected_at && <span className="block text-[11px] text-ink-400">{fmtDateTime(i.inspected_at)}</span>}</> },
     ...(can ? [{ key: 'act', header: 'Aksi', cell: actions }] : []),
@@ -93,6 +95,16 @@ export default function RnDetail() {
             <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
             <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}
           <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+        </div>}
+      </Modal>
+      <Modal open={!!ex} onClose={() => setEx(null)} title={`Isian tambahan ${ex?.item.pn ?? ''}`}
+        footer={<><Button v="secondary" onClick={() => setEx(null)}>Batal</Button><Button busy={act.busy} onClick={() => ex && void act.run(async () => {
+          try { await rpc('rn_items_set_extra', { p_rn_id: r.id, p_lines: [{ id: ex.item.id, ...ex.v }] }); toast('success', 'Isian tambahan disimpan.'); setEx(null); reload() } catch (e) { toast('error', (e as Error).message) }
+        })}>Simpan</Button></>}>
+        {ex && <div className="grid gap-3 sm:grid-cols-2">
+          <p className="text-[13px] text-ink-500 sm:col-span-2">Opsional dan tidak tercetak pada form AT-008R1.</p>
+          {([['location', 'Location', 'text'], ['location_rack', 'Location Rack', 'text'], ['condition', 'Condition', 'text'], ['expiry_date', 'Expired Date', 'date'], ['project_name', 'Project Name', 'text']] as const).map(([key, label, type]) =>
+            <Field key={key} label={label}>{(id) => <input id={id} type={type} className="input" value={ex.v[key]} onChange={(e) => setEx({ ...ex, v: { ...ex.v, [key]: e.target.value } })} />}</Field>)}
         </div>}
       </Modal>
     </>
