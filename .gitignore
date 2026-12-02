@@ -15,6 +15,7 @@ _ref/
 *.pdf
 *.docx
 *.md
+*.xlsx
 tools/ui-check/out/
 
 tools/i18n/strings.json
