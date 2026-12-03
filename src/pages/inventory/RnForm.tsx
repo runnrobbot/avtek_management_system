@@ -94,7 +94,7 @@ export default function RnForm() {
       <PageHeader title="Buat Receiving Notice (AT-008R1)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         <Card>
-          <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Kembali dari RO' }, { value: 'US', label: 'US Component (customer)' }]} />
+          <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Berdasarkan RO' }, { value: 'US', label: 'US Component (customer)' }]} />
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {src === 'PO' && <Field label="Purchase Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={po?.id ?? null} label={po?.no} search={searchPo} onChange={(o) => o ? void loadPo(o.value).catch((e: Error) => setErr(e.message)) : (setPo(null), setLines([]))} placeholder="Cari PO outstanding…" />}</Field>}
             {src === 'RO' && <Field label="Repair Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={ro?.id ?? null} label={ro?.no} search={searchRo} onChange={(o) => o ? void loadRo(o.value).catch((e: Error) => setErr(e.message)) : (setRo(null), setLines([]))} placeholder="Cari RO aktif…" />}</Field>}
