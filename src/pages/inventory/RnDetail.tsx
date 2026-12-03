@@ -69,7 +69,7 @@ export default function RnDetail() {
   ]
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">RN {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Receiving Notice {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} /></>} />
       <PageBody>
         {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.</Alert>}

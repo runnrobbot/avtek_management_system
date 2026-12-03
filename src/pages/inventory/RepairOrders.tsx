@@ -195,7 +195,7 @@ function RoDetail() {
   ]
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: r.no }]} subtitle={r.vendor_name}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Repair Order {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: r.no }]} subtitle={r.vendor_name}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/ro')}>Daftar</Button><PrintButton kind="ro" id={r.id} />
           {canDo(role, 'rn.create') && (r.status === 'Issued' || r.status === 'Partially Received') && <Button icon={PackageCheck} onClick={() => nav(`/receiving/new?source=RO&ro=${r.id}`)}>Terima kembali (RN)</Button>}</>} />
       <PageBody>

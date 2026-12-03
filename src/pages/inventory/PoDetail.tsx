@@ -54,7 +54,7 @@ export default function PoDetail() {
   ]
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{o.no}<StatusBadge value={o.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: o.no }]} subtitle={o.vendor_name}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Purchase Order {o.no}<StatusBadge value={o.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: o.no }]} subtitle={o.vendor_name}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/po')}>Daftar</Button>
           <PrintButton kind="po" id={o.id} />

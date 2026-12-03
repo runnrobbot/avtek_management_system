@@ -230,7 +230,7 @@ function JoDetail() {
   const { j, rn } = data
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">JO {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Job Order {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/jo')}>Daftar</Button><PrintButton kind="jo" id={j.id} />
           {canDo(role, 'mt.create') && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup JO</Button>}</>} />

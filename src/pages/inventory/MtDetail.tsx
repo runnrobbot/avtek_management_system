@@ -81,7 +81,7 @@ export default function MtDetail() {
   const isRequester = session?.user.id === m.requested_by
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">MT {m.no}<StatusBadge value={m.stage} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket', to: '/mt' }, { label: m.no }]}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Material Ticket {m.no}<StatusBadge value={m.stage} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket', to: '/mt' }, { label: m.no }]}
         subtitle={`${MT_SOURCE_LABEL[m.source]} · ${m.requested_by_name}`}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/mt')}>Daftar</Button>

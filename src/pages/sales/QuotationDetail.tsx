@@ -69,7 +69,7 @@ export default function QuotationDetail() {
   ]
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{q.no}<StatusBadge value={q.status} /></span>} crumbs={[{ label: 'Sales' }, { label: q.type, to: `/sales/${q.type.toLowerCase()}` }, { label: q.no }]}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{q.type === 'RQ' ? 'Repair Quotation' : 'Sales Quotation'} {q.no}<StatusBadge value={q.status} /></span>} crumbs={[{ label: 'Sales' }, { label: q.type, to: `/sales/${q.type.toLowerCase()}` }, { label: q.no }]}
         subtitle={`${q.customer_snapshot.name} · ${q.subject}`}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav(`/sales/${q.type.toLowerCase()}`)}>Daftar</Button>

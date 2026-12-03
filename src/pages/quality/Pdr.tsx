@@ -250,7 +250,7 @@ function PdrDetail() {
   )
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">PDR {d.no}<StatusBadge value={d.status} /></span>} crumbs={[{ label: 'Quality System' }, { label: 'PDR', to: '/pdr' }, { label: d.no }]} subtitle={`${d.pn} · ${d.part_name}`}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Product Discrepancy Report {d.no}<StatusBadge value={d.status} /></span>} crumbs={[{ label: 'Quality System' }, { label: 'PDR', to: '/pdr' }, { label: d.no }]} subtitle={`${d.pn} · ${d.part_name}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/pdr')}>Daftar</Button><PrintButton kind="pdr" id={d.id} />
           {editable && <Button v="secondary" icon={Pencil} onClick={() => nav(`/pdr/${d.id}/edit`)}>Ubah</Button>}
           {open && canDo(role, 'pdr.cancel') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}</>} />

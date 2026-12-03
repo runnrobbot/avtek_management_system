@@ -158,7 +158,7 @@ function DoDetail() {
   ]
   return (
     <>
-      <PageHeader title={`DO ${d.no}`} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={`${d.kind} · ${d.deliver_to.split('\n')[0]}`}
+      <PageHeader title={`Delivery Order ${d.no}`} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={`${d.kind} · ${d.deliver_to.split('\n')[0]}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} /></>} />
       <PageBody>
         <Card title="Header (AT-031)">
