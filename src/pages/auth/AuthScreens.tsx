@@ -103,7 +103,7 @@ function Frame({ children }: { children: ReactNode }) {
             className="absolute inset-x-0 top-[10%] bottom-[16%] flex flex-col items-center justify-center px-14 text-center">
             <AvimsLogo className="h-12 w-auto text-white sm:h-14 lg:h-20 xl:h-24" title="AVIMS" />
             <span className="mt-4 h-0.5 w-12 rounded bg-brand-500 lg:mt-5" aria-hidden="true" />
-            <p className="mt-3 font-display text-[12px] font-medium uppercase leading-relaxed tracking-[0.22em] text-white/90 sm:text-[13px] lg:mt-4 lg:text-sm lg:tracking-[0.26em]">
+            <p className="mt-3 font-display text-[14px] font-semibold uppercase leading-relaxed tracking-[0.2em] text-white sm:text-[16px] lg:mt-5 lg:text-lg lg:tracking-[0.24em] xl:text-xl">
               AVTEK Integrated<br />Management System
             </p>
           </motion.div>
