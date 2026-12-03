@@ -74,9 +74,11 @@ export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pag
   const v = pages?.[d]
   return typeof v === 'boolean' ? v : READ[d].includes(role)
 }
-export const canDo = (role: Role | null | undefined, a: Action) => !!role && (ACT[a] as Role[]).includes(role)
+/** Maintenance Manager berakses penuh (admin): semua aksi diizinkan, sama dengan _require() di database. */
+export const canDo = (role: Role | null | undefined, a: Action) => !!role && (role === 'maintenance_manager' || (ACT[a] as Role[]).includes(role))
 
 // Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).
 export const MT_SOURCE_BY_ROLE: Partial<Record<Role, MtSource[]>> = {
   ppic_workshop: ['PPIC_WORKSHOP', 'RQ', 'SQ'], ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION'], store: ['FLOATING', 'SQ'],
+  maintenance_manager: ['FLOATING', 'PRODUCTION', 'PPIC_WORKSHOP', 'PPIC_HANGAR', 'SQ', 'RQ'],
 }

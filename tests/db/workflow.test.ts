@@ -146,12 +146,24 @@ describe('US Component → JO', () => {
     id.rnUs = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust, your_ref: 'WO/IN513', docs_received: { po: true, tag: true } },
       [{ part_number_id: id['2606672-4'], sn: 'BC1047', qty: 1, manufacturer: 'BENDIX', reason: 'DT PIN OUT OFF LIMIT' }]])
     const rn = await t.one<{ no: string; status: string }>(u.store, 'select no, status from public.receiving_notices where id = $1', [id.rnUs])
-    expect(rn.no).toMatch(/^RN\.0001\/\d\d\/\d\d\/US$/); expect(rn.status).toBe('Recorded')
+    expect(rn.no).toMatch(/^RN\.0001\/\d\d\/\d\d\/US$/); expect(rn.status).toBe('Pending Inspection')   // US juga diinspeksi Store
     const c = await t.one<{ id: string; status: string; docs_attached: string[]; civ_mil: string }>(u.ppic_workshop, 'select id, status, docs_attached, civ_mil from public.us_components')
     expect(c.status).toBe('At Store'); expect(c.docs_attached).toEqual(['PO/RO/WO', 'Unserviceable Tag']); expect(c.civ_mil).toBe('Civil'); id.comp = c.id
     expect((await t.sql('select count(*)::int n from public.stock_lots'))[0].n).toBe(0)
     const it0 = await t.one<{ pn: string; description: string; part_number_id: string }>(u.store, 'select pn, description, part_number_id from public.rn_items where rn_id = $1', [id.rnUs])
     expect(it0).toEqual({ pn: '2606672-4', description: 'BRAKE ASSY', part_number_id: id['2606672-4'] })
+  })
+  it('RN US diinspeksi Store / Material Inspector: PDR menahan Accept, tanpa stok, status komponen tercatat', async () => {
+    const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ part_number_id: id['2606672-4'], sn: 'INS-US-1', qty: 1 }]])
+    const it1 = await t.one<{ id: string; inspection_status: string }>(u.store, 'select id, inspection_status from public.rn_items where rn_id = $1', [rn])
+    expect(it1.inspection_status).toBe('Pending')
+    const pdr = await t.rpc<string>(u.store, 'pdr_save', [null, { rn_item_id: it1.id, description: 'Tag tidak lengkap' }])
+    await fails(t.rpc(u.store, 'rn_inspect', [it1.id, 'Accepted', '', 'Gudang US', 'R-1']), /PDR yang masih Open/)
+    await t.rpc(u.store, 'pdr_cancel', [pdr, 'Dokumen sudah lengkap'])
+    await t.rpc(u.store, 'rn_inspect', [it1.id, 'Accepted', '', 'Gudang US', 'R-1'])
+    expect(await t.one(u.store, 'select status from public.receiving_notices where id = $1', [rn])).toEqual({ status: 'Completed' })
+    expect(await t.one(u.ppic_workshop, 'select location, location_rack from public.us_components where rn_id = $1', [rn])).toEqual({ location: 'Gudang US', location_rack: 'R-1' })
+    expect((await t.sql('select count(*)::int n from public.stock_lots'))[0].n).toBe(0)   // barang customer bukan stok
   })
   it('RN US Component menolak PN yang diketik manual (wajib dari Master PN)', async () => {
     await fails(t.rpc(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ pn: 'TYPED-1', description: 'X', qty: 1 }]]), /Master Part Number/)
@@ -533,6 +545,20 @@ describe('Skenario demo Pak Donny', () => {
     await t.rpc(u.maintenance_manager, 'admin_set_counter', [`RN-RO:${y}`, 5])
     const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', rn_id: id.rnUs, main_work: 'Internal' }])
     expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.INT\.0041\//)
+  })
+})
+
+describe('Maintenance Manager berakses penuh (admin)', () => {
+  it('MM dapat menambah Master PN, posting saldo awal stok, dan menerbitkan dokumen divisi lain', async () => {
+    const pn = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('MM-ADMIN-1', 'PN oleh MM', 'EA', 'CONSUMABLE') returning id`)
+    const so = await t.rpc<string>(u.maintenance_manager, 'stock_opening_create', [{ reference: 'SO MM' }, [{ part_number_id: pn.id, qty: 5, status: 'Available' }]])
+    expect(so).toBeTruthy()
+    expect(Number((await t.one<{ q: string }>(u.maintenance_manager, 'select coalesce(sum(qty), 0)::text q from public.stock_lots where part_number_id = $1', [pn.id])).q)).toBe(5)
+    const mt = await t.rpc<string>(u.maintenance_manager, 'mt_create', [{ source: 'FLOATING', unit_code: 'SUP' }, [{ part_number_id: pn.id, qty: 1 }]])
+    await t.rpc(u.maintenance_manager, 'mt_stock_check', [mt, []])
+    const rn = await t.rpc<string>(u.maintenance_manager, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ part_number_id: pn.id, sn: 'MM-1', qty: 1 }]])
+    expect(rn).toBeTruthy()
+    await fails(t.rpc(u.production, 'stock_opening_create', [{ reference: 'x' }, [{ part_number_id: pn.id, qty: 1 }]]), /tidak berwenang/)   // divisi lain tetap dibatasi
   })
 })
 

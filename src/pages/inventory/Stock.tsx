@@ -1,21 +1,21 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, Boxes } from 'lucide-react'
+import { ArrowLeft, Boxes, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
-import { canRead } from '@/lib/roles'
+import { canDo, canRead } from '@/lib/roles'
 import { cx, fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
 import type { LedgerRow, PartNumber, StockLot, StockSummary } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Badge, Card, EmptyState, ErrorState, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { CATEGORIES } from '@/pages/master/PartNumbers'
 import { docLink } from './Ledger'
 
 function Summary() {
-  const nav = useNavigate(); const [sp] = useSearchParams()
+  const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
   const [f, setF] = useState<'all' | 'available' | 'hold' | 'expired'>((sp.get('f') as 'hold') ?? 'available'); const [cat, setCat] = useState('')
   const gt = f === 'available' ? 'qty_available' : f === 'hold' ? 'qty_hold' : f === 'expired' ? 'qty_expired' : null
   const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:part_number_id', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
@@ -32,7 +32,8 @@ function Summary() {
   ]
   return (
     <>
-      <PageHeader title="Inventory Stock" crumbs={[{ label: 'Inventory' }, { label: 'Stock' }]} subtitle="Saldo dihitung dari lot stok yang hanya berubah melalui transaksi bereferensi (Stock Ledger). Available = status Available dan belum kedaluwarsa; Hold dan Expired tidak dapat dikeluarkan." />
+      <PageHeader title="Inventory Stock" crumbs={[{ label: 'Inventory' }, { label: 'Stock' }]} subtitle="Saldo dihitung dari lot stok yang hanya berubah melalui transaksi bereferensi (Stock Ledger). Available = status Available dan belum kedaluwarsa; Hold dan Expired tidak dapat dikeluarkan."
+        actions={canDo(role, 'so.create') && <Button icon={Plus} onClick={() => nav('/stock/opening')}>Tambah stok (saldo awal)</Button>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar><Tabs value={f} onChange={setF} tabs={[{ value: 'available', label: 'Ada stok tersedia' }, { value: 'hold', label: 'Hold' }, { value: 'expired', label: 'Expired' }, { value: 'all', label: 'Semua PN' }]} /></Toolbar>

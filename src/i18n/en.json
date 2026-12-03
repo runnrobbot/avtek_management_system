@@ -1509,5 +1509,9 @@
 "Kode Project": "Project Code",
 "Isian tambahan: {0}": "Additional fields: {0}",
 "JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).": "A JO must reference an RN (the US RN from when the customer's goods/aircraft were received).",
-"Wajib: RN US saat komponen/pesawat customer diterima.": "Required: the US RN from when the customer's component/aircraft was received."
+"Wajib: RN US saat komponen/pesawat customer diterima.": "Required: the US RN from when the customer's component/aircraft was received.",
+"Barang/pesawat customer lolos inspeksi penerimaan. Tidak menambah stok; status tercatat di US Component.": "The customer's goods/aircraft passed receiving inspection. Stock is not increased; the status is recorded on the US Component.",
+"Barang customer ditahan untuk pemeriksaan lanjutan (mis. dokumen/kondisi). Keputusan lanjutan hanya dapat dilakukan satu kali.": "The customer's goods are held for further checks (e.g. documents/condition). The follow-up decision can be made only once.",
+"Barang customer ditolak saat inspeksi penerimaan. Buat PDR bila perlu konfirmasi ke customer.": "The customer's goods were rejected at receiving inspection. Create a PDR if confirmation with the customer is needed.",
+"Tambah stok (saldo awal)": "Add stock (opening balance)"
 }

@@ -15,6 +15,12 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 
+/** Barang customer (US): hasil inspeksi dicatat pada US Component, tidak menambah stok. */
+const DECISION_INFO_US: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
+  Accepted: 'Barang/pesawat customer lolos inspeksi penerimaan. Tidak menambah stok; status tercatat di US Component.',
+  Hold: 'Barang customer ditahan untuk pemeriksaan lanjutan (mis. dokumen/kondisi). Keputusan lanjutan hanya dapat dilakukan satu kali.',
+  Rejected: 'Barang customer ditolak saat inspeksi penerimaan. Buat PDR bila perlu konfirmasi ke customer.',
+}
 const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
   Accepted: 'Barang masuk stok tersedia (Available), tercatat di Stock Ledger, dan menambah qty diterima pada PO/MT.',
   Hold: 'Barang disimpan sebagai lot Hold — tidak dihitung sebagai stok tersedia. Keputusan lanjutan (Accepted/Rejected) hanya dapat dilakukan satu kali.',
@@ -38,7 +44,8 @@ export default function RnDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
   const { r, items, comps, pdrs } = data
   const pdrOf = (i: RnItem) => pdrs.find((p) => p.rn_item_id === i.id)
-  const can = canDo(role, 'rn.inspect') && r.source !== 'US'
+  // semua sumber RN (PO, RO, US) diinspeksi Store / Material Inspector
+  const can = canDo(role, 'rn.inspect') && r.status !== 'Recorded'
   const open = (item: RnItem, d: 'Accepted' | 'Hold' | 'Rejected') => { setIns({ item, d }); setF({ note: '', store: '', rack: '' }) }
   const go = () => ins && act.run(async () => {
     try { await rpc('rn_inspect', { p_item_id: ins.item.id, p_decision: ins.d, p_note: f.note, p_store: f.store, p_rack: f.rack }); toast('success', `${ins.item.pn}: ${ins.d}.`); setIns(null); reload() }
@@ -90,7 +97,7 @@ export default function RnDetail() {
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}
         footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
         {ins && <div className="space-y-3">
-          <Alert kind={ins.d === 'Accepted' ? 'success' : ins.d === 'Hold' ? 'warn' : 'error'}>{DECISION_INFO[ins.d]}</Alert>
+          <Alert kind={ins.d === 'Accepted' ? 'success' : ins.d === 'Hold' ? 'warn' : 'error'}>{(r.source === 'US' ? DECISION_INFO_US : DECISION_INFO)[ins.d]}</Alert>
           {ins.d !== 'Rejected' && <div className="grid grid-cols-2 gap-3">
             <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
             <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}

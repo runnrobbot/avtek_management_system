@@ -46,6 +46,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
   - Produksi: MT dan Pick List.
   - Purchasing: PO, RO, Exim, rekap stok.
 - Maintenance Manager mengatur akses halaman tiap divisi (saklar on/off).
+- Maintenance Manager berakses penuh (admin): dapat menerbitkan semua dokumen, mengelola master data, dan menambah stok (saldo awal).
 - Quality tidak masuk alur transaksi. Quality hanya memakai rekap input/output dan register Quality System (masa berlaku sertifikat).
 
 ### Penomoran dan form
@@ -95,6 +96,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 - Hold dilepas oleh Store. Over-delivery ditolak. Kekurangan kirim dicatat sebagai Missing Item.
 - Penerimaan RO tidak menambah stok.
 - Saldo awal / stock opname diposting Store tanpa approval.
+- Semua RN (dari PO, RO, dan barang customer US) diinspeksi Store / Material Inspector (Accepted / Hold / Rejected). Inspeksi RN US tidak menambah stok.
 - PDR menempel pada RN, dibuat saat penerimaan bermasalah (selisih qty, PN/SN tidak sesuai, cacat). Selama PDR Open, item tidak bisa di-Accept dan tidak masuk stok.
 - PDR diisi dan ditandatangani Store, termasuk blok 24 yang menutup PDR. Quality hanya melihat.
 
