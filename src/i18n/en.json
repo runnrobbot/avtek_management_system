@@ -1507,5 +1507,7 @@
 "Project: {0}": "Project: {0}",
 "Biaya PH & Storage": "PH & Storage Cost",
 "Kode Project": "Project Code",
-"Isian tambahan: {0}": "Additional fields: {0}"
+"Isian tambahan: {0}": "Additional fields: {0}",
+"JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).": "A JO must reference an RN (the US RN from when the customer's goods/aircraft were received).",
+"Wajib: RN US saat komponen/pesawat customer diterima.": "Required: the US RN from when the customer's component/aircraft was received."
 }

@@ -12,7 +12,6 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 
 | # | Pertanyaan | Yang berlaku sekarang |
 |---|---|---|
-| 1 | Apakah JO Internal (INT) boleh tanpa RN? | Boleh. Semua JO lain wajib merujuk RN. Bila INT juga harus wajib RN, perubahannya satu baris di `jo_create`. |
 | 2 | Apakah Purchasing perlu melihat daftar "DO ke vendor" di halaman RO? | Hanya Maintenance Manager yang melihatnya, karena akses DO terbatas untuk Store, PPIC, Sales, dan MM. |
 
 ## B. Menunggu keputusan AVTEK
@@ -78,7 +77,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
 - Setiap JO wajib merujuk RN:
   - JO Hangar memakai RN saat pesawat/komponen masuk hangar.
   - JO Workshop memakai RN US saat komponen diterima.
-  - Pengecualian JO Internal ada di bagian A no. 1.
+  - JO Internal (INT) juga wajib merujuk RN.
 - JO boleh terbit sebelum approval customer. Tidak setiap JO memiliki MT.
 - Dari JO Bizhub dan Hangar terlihat apa yang dikerjakan (US Component, MT, Pick List, PO, RO, PDR, DO). Ringkasan semua JO ada di Monitoring Produksi.
 

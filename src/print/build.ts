@@ -93,7 +93,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'pdr': {
       const d = await one<Pdr>('pdrs', id)
       return { title: `Product Discrepancy Report ${d.no}`, code: FORM_CODE.pdr, fileName: file('AT-059R1', d.no), draft: d.status === 'Cancelled',
-        pages: [plainPage('PDR', createElement(PDRDoc, { d }))], note: 'Form AT-059R1 tidak memiliki kolom nomor; nomor PDR hanya referensi sistem dan tidak dicetak.' }
+        pages: [plainPage('PDR', createElement(PDRDoc, { d }))] }
     }
   }
 }

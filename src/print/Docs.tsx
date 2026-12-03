@@ -48,7 +48,7 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
         <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<div style={{ height: 36 }} /><div style={{ height: 16, fontWeight: 700 }}>{d.storeKeeper}</div><div>(Stock Keeper)</div></td>
         <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
       </tr></tbody></table>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, paddingTop: 4 }}><span>Form AT-011R1</span><span>{pages > 1 ? `Page ${page + 1}/${pages} · ` : ''}Distribution: Original PPIC, Yellow copy Production, Blue Work Package</span></div>
+      {pages > 1 && <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 10, paddingTop: 4 }}>Page {page + 1}/{pages}</div>}
     </div>
   )
 }
@@ -75,22 +75,24 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
         <div style={{ width: 200 }}>RECEIVED BY<div style={{ height: 44 }} /><div style={{ borderBottom: '1px solid #000' }} /><div style={{ fontSize: 10, marginTop: 2 }}>{d.receivedBy}</div></div>
         <div style={{ width: 200 }}>PERSON ON DUTY<div style={{ height: 44 }} /><div style={{ borderBottom: '1px solid #000' }} /><div style={{ fontSize: 10, marginTop: 2 }}>{d.onDuty}</div></div>
       </div>}
-      <div style={{ fontSize: 10, marginTop: 16, display: 'flex', justifyContent: 'space-between' }}><span>Form AT-074</span>{pages > 1 && <span>Page {page + 1}/{pages}</span>}</div>
+      {pages > 1 && <div style={{ fontSize: 10, marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>Page {page + 1}/{pages}</div>}
     </div>
   )
 }
 
 /* ---------- kertas A4 ---------- */
-export function Paper({ page, preview, idx, total, draft }: { page: DocPage; preview?: boolean; idx: number; total: number; draft?: boolean }) {
+export function Paper({ page, preview, idx, total, draft, code }: { page: DocPage; preview?: boolean; idx: number; total: number; draft?: boolean; code?: string }) {
   const m = page.margins
   return (
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
       <div style={{ zoom: page.zoom }}>{page.node}</div>
+      {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
+      {code && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4, textAlign: 'left' }}>Form {code}</div>}
       {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}
       {preview && total > 1 && <div style={{ position: 'absolute', right: 8, bottom: 4, fontSize: 10, color: '#94a3b8' }}>Halaman {idx + 1}/{total}</div>}
     </section>
   )
 }
 export function Pages({ doc, preview }: { doc: DocBuild; preview?: boolean }) {
-  return <>{doc.pages.map((p, i) => <div key={i} style={{ marginBottom: preview ? 16 : 0 }}><Paper page={p} preview={preview} idx={i} total={doc.pages.length} draft={doc.draft} /></div>)}</>
+  return <>{doc.pages.map((p, i) => <div key={i} style={{ marginBottom: preview ? 16 : 0 }}><Paper page={p} preview={preview} idx={i} total={doc.pages.length} draft={doc.draft} code={/^AT-/.test(doc.code) ? doc.code : undefined} /></div>)}</>
 }

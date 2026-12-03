@@ -104,7 +104,7 @@ describe('PDR AT-059R1', () => {
   it('semua blok form tercetak dengan nilai, label, dan nomor form; nomor PDR sistem tidak dicetak', () => {
     const h = renderToStaticMarkup(createElement(PDRDoc, { d }))
     for (const s of ['PRODUCT DISCREPANCY REPORT', 'PART REQUISITION NUMBER(6)', 'SUPLIER NAME (7)', 'TOTAL REJECTED (11)', 'AREA (13)', 'DESCRIPTION OF DISCREPANCY', 'RETEST', '(17)', 'ROUTING TO', '(22)',
-      'LOGISTIC IN CHARGE', 'TEST AND INSPECTION RESULT', 'DISPOSITION', 'CORRECTIVE ACTION', 'QUALITY AND SAFETY', '(24)', 'STAMP, NAME & SIGNATURE', 'APPROVAL (26)', '(27)', 'Form No. AT – 059R1 (Juny 05, 2024)',
+      'LOGISTIC IN CHARGE', 'TEST AND INSPECTION RESULT', 'DISPOSITION', 'CORRECTIVE ACTION', 'QUALITY AND SAFETY', '(24)', 'STAMP, NAME & SIGNATURE', 'APPROVAL (26)', '(27)',
       '1001-05A26', 'BRAKE ASSY', '2606672-4', 'BC1047', '0006/01/26/MT/BRK', 'PO.002.01.2026', 'Pin out of limit', 'Engineering', 'Measured 0.52 mm', 'Return to vendor', 'Vendor notified', 'QSM', '21 November 2026'])
       expect(h).toContain(s.replace('&', '&amp;'))
     expect(h).not.toContain('001/11/26/PDR')

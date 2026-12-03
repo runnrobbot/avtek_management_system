@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty, today } from '@/lib/format'
 import { JO_TYPES } from '@/lib/types'
-import type { Customer, JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 
 const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
 import { StatusPage } from '@/components/ui/StatusPage'
@@ -16,7 +16,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail, CustomerPicker, DocNo } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
 import { RelatedPdr } from '@/components/RelatedPdr'
@@ -105,7 +105,6 @@ function JoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { role } = useAuth()
   const rns = useAsync(() => must<RnHead[]>(sb().from('receiving_notices').select('id, no, rn_date, supplier, customer_id, your_ref, your_ref_date').eq('source', 'US').order('created_at', { ascending: false }).limit(300)), [])
   const [rnId, setRnId] = useState(''); const [itemId, setItemId] = useState('')
-  const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
   const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
   const [err, setErr] = useState<string | null>(null)
@@ -124,8 +123,9 @@ function JoForm() {
   const item = rnData.data?.items.find((i) => i.id === itemId) ?? null
   const comp = item ? rnData.data?.comps.find((c) => c.rn_item_id === item.id) ?? null : null
   const compFree = comp && !comp.jo_id && comp.status !== 'Delivered' ? comp : null
-  const rnRequired = role === 'ppic_hangar' || f.jo_type !== 'INT'
-  const customerName = comp?.customer_name || rn?.supplier || cust?.name || ''
+  // RN wajib untuk semua jenis JO, termasuk JO Internal (dikonfirmasi)
+  const rnRequired = true
+  const customerName = comp?.customer_name || rn?.supplier || ''
 
   // dari halaman US Component: ?us=<id> → RN & item komponen terpilih otomatis
   useEffect(() => {
@@ -151,14 +151,13 @@ function JoForm() {
   const submit = () => act.run(async () => {
     setErr(null)
     if (!f.jo_type) return setErr('Pilih jenis JO terlebih dahulu.')
-    if (rnRequired && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN saat komponen customer diterima (RN US). Hanya JO Internal yang boleh tanpa RN.')
+    if (rnRequired && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).')
     if (rnId && (rnData.data?.items.length ?? 0) > 1 && !itemId) return setErr('Pilih item / komponen RN yang dikerjakan JO ini.')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
-    if (!rnId && !cust) return setErr('JO tanpa RN wajib memilih customer.')
     if (!f.ecd || !f.main_work.trim()) return setErr('ECD dan Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, ...part, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: !rnId ? cust?.id ?? null : null } })
+      const id = await rpc<string>('jo_create', { p: { ...f, ...part, us_component_id: compFree?.id ?? null, rn_id: rnId || null } })
       const extra = Object.fromEntries(Object.entries({ ...ac, ...ex }).filter(([, v]) => v.trim() !== ''))
       if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
@@ -171,7 +170,7 @@ function JoForm() {
         {!canDo(role, 'jo.create') && <Alert kind="warn">JO diterbitkan oleh PPIC Workshop / PPIC Hangar.</Alert>}
         <Card title="Referensi RN" subtitle="Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="RN (Receiving Notice)" required={rnRequired} hint={rns.error ? rns.error.message : rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen customer diterima. JO Internal boleh tanpa RN.') : 'Opsional untuk JO Internal.'}>{(id) =>
+            <Field label="RN (Receiving Notice)" required={rnRequired} hint={rns.error ? rns.error.message : rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen/pesawat customer diterima.') : 'Opsional untuk JO Internal.'}>{(id) =>
               <select id={id} className="input" value={rnId} onChange={(e) => pickRn(e.target.value)}><option value="">{rns.loading ? 'Memuat RN…' : rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>
             {rnId && <Field label="Item / komponen RN" required={(rnData.data?.items.length ?? 0) > 1}>{(id) =>
               <select id={id} className="input" value={itemId} onChange={(e) => setItemId(e.target.value)} disabled={!rnData.data}><option value="">{rnData.loading ? 'Memuat item…' : 'Pilih item…'}</option>
@@ -184,7 +183,6 @@ function JoForm() {
             <div><p className="text-[11px] uppercase text-ink-500">Komponen</p><p>{comp ? (comp.jo_id ? 'Sudah memiliki JO' : comp.status) : item ? 'Tidak tercatat' : '-'}</p></div>
           </div>}
           {comp?.jo_id && <div className="mt-3"><Alert kind="warn" title="Komponen sudah memiliki JO">Pilih item lain, atau buka <Link className="font-medium text-brand-600 hover:underline" to={`/jo/${comp.jo_id}`}>JO yang sudah ada</Link>.</Alert></div>}
-          {!rnId && <div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Customer" required hint="JO tanpa RN (Internal): pilih customer dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => setCust(c ? { id: c.id, name: c.name } : null)} />}</Field></div>}
         </Card>
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

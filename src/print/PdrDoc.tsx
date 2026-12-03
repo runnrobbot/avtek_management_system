@@ -87,7 +87,6 @@ export function PDRDoc({ d }: { d: Pdr }) {
           </tr>
         </tbody>
       </table>
-      <div style={{ fontSize: FS, paddingTop: 4, paddingLeft: 14 }}>Form No. AT – 059R1 (Juny 05, 2024)</div>
     </div>
   )
 }
