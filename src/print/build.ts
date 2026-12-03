@@ -84,11 +84,11 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'pl': {
       const p = await one<PickList>('pick_lists', id); const it = await many<PickListItem>('pick_list_items', 'pick_list_id', id)
       const jo = p.jo_id ? await one<JobOrder>('job_orders', p.jo_id) : null
-      const d: PLPrint = { name: p.name, jo: jo?.jo_no ?? '', date: p.pl_date, wo: p.wo, takeAt: p.take_at, returnAt: p.return_at, cats: p.categories, receivedBy: p.received_by_name, onDuty: p.on_duty_name,
+      const d: PLPrint = { no: p.no, name: p.name, jo: jo?.jo_no ?? '', date: p.pl_date, wo: p.wo, takeAt: p.take_at, returnAt: p.return_at, cats: p.categories, receivedBy: p.received_by_name, onDuty: p.on_duty_name,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / PL_ROWS))
       return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: FORM_CODE.pl, fileName: file('AT-074', p.no),
-        pages: Array.from({ length: n }, (_, k) => plainPage('PL', createElement(PLDoc, { d, page: k, pages: n }))), note: 'Form AT-074 tidak memiliki kolom nomor dokumen; nomor PL hanya referensi sistem.' }
+        pages: Array.from({ length: n }, (_, k) => plainPage('PL', createElement(PLDoc, { d, page: k, pages: n }))) }
     }
     case 'pdr': {
       const d = await one<Pdr>('pdrs', id)

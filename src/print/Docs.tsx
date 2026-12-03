@@ -62,7 +62,9 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
   const fld = (l: string, v: string) => <div style={{ display: 'flex', gap: 6, padding: '3px 0', fontSize: 12 }}><span style={{ width: 70 }}>{l}</span><span>:</span><b>{v}</b></div>
   return (
     <div style={{ width: 640, fontFamily: F, color: '#000', border: bd, padding: '18px 26px 22px' }}>
-      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, margin: '4px 0 14px' }}>PICK LIST</div>
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, margin: '4px 0 6px' }}>PICK LIST</div>
+      {/* (15) PICK LIST NO. — nomor otomatis sistem, mis. PL.0001/12/26 (material return: PL.R.0001/12/26) */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 12, marginBottom: 10 }}><span>PICK LIST NO.</span><span>:</span><b style={{ fontFamily: 'Consolas, monospace' }}>{d.no}</b></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 30 }}>{fld('NAME', d.name)}{fld('J.O', d.jo)}{fld('DATE', fdate(d.date, 'dd mmmm yyyy'))}{fld('W.O', d.wo)}{fld('TAKE AT', d.takeAt)}{fld('RETURN AT', d.returnAt)}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', margin: '16px 0 12px', fontSize: 11 }}>{CATS.map((c) => <div key={c} style={{ textAlign: 'center' }}><div style={{ fontSize: 14, height: 18 }}>{d.cats.includes(c) ? '☑' : '☐'}</div>{c}</div>)}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
