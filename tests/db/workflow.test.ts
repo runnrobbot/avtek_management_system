@@ -8,6 +8,8 @@ const u = {} as Record<Role | 'pending', string>
 const QH = { prepared_by_name: 'Doti Tri Prasetio', prepared_by_title: 'Account Manager', issuer: { name: 'PT. Avtek Transutama', address: 'Jakarta', phone: '021', email: 'sales@avtektransutama.com' } }
 const id = {} as Record<string, string>
 const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
+/** Inspeksi Store: semua item RN Pending → Accepted (JO hanya dari item RN yang Accepted). */
+const acceptRn = async (rn: string) => { for (const r of await t.as<{ id: string }>(u.store, `select id from public.rn_items where rn_id = $1 and inspection_status = 'Pending'`, [rn])) await t.rpc(u.store, 'rn_inspect', [r.id, 'Accepted', '', '', '']) }
 
 beforeAll(async () => {
   t = await TestDb.create()
@@ -152,6 +154,7 @@ describe('US Component → JO', () => {
     expect((await t.sql('select count(*)::int n from public.stock_lots'))[0].n).toBe(0)
     const it0 = await t.one<{ pn: string; description: string; part_number_id: string }>(u.store, 'select pn, description, part_number_id from public.rn_items where rn_id = $1', [id.rnUs])
     expect(it0).toEqual({ pn: '2606672-4', description: 'BRAKE ASSY', part_number_id: id['2606672-4'] })
+    await acceptRn(id.rnUs)
   })
   it('RN US diinspeksi Store / Material Inspector: PDR menahan Accept, tanpa stok, status komponen tercatat', async () => {
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ part_number_id: id['2606672-4'], sn: 'INS-US-1', qty: 1 }]])
@@ -228,6 +231,7 @@ describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', customer_id: id.cust, main_work: 'Inspection' }]), /JO wajib merujuk RN/)   // INT juga wajib RN
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', customer_id: id.mil, main_work: 'Inspection 100 FH' }]), /JO wajib merujuk RN/)   // Workshop juga wajib RN
     const rnMil = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.mil }, [{ part_number_id: id['2606672-4'], sn: 'AX-2301', qty: 1 }]])
+    await acceptRn(rnMil)
     const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', rn_id: rnMil, main_work: 'Inspection 100 FH', part_description: 'CN-235', sn: 'AX-2301' }])
     const j = await t.one<{ quotation_id: string | null; customer_id: string; civ_mil: string; part_description: string; sn: string; shop: string }>(u.ppic_hangar,
       'select quotation_id, customer_id, civ_mil, part_description, sn, shop from public.job_orders where id = $1', [jo])
@@ -237,6 +241,9 @@ describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
   })
   it('tanpa RQ dengan US Component: customer dan part diambil dari komponen', async () => {
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ part_number_id: id['2606672-4'], sn: 'NORQ-1', qty: 1 }]])
+    const c0 = await t.one<{ id: string }>(u.store, 'select id from public.us_components where rn_id = $1', [rn])
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'CS', ecd: '2026-12-31', us_component_id: c0.id, main_work: 'Repair' }]), /belum lolos inspeksi/)   // JO setelah inspeksi
+    await acceptRn(rn)
     const c = await t.one<{ id: string }>(u.store, 'select id from public.us_components where rn_id = $1', [rn])
     const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CS', ecd: '2026-12-31', us_component_id: c.id, customer_id: id.mil, main_work: 'Repair' }])
     const j = await t.one<{ customer_id: string; pn: string; sn: string; qty_text: string }>(u.ppic_workshop, 'select customer_id, pn, sn, qty_text from public.job_orders where id = $1', [jo])
@@ -405,6 +412,7 @@ describe('US Component: RO, SVC, release, Delivery', () => {
   })
   it('U/S wajib catatan dan tidak dapat dikirim sebagai serviceable', async () => {
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.mil }, [{ part_number_id: id['2606672-4'], sn: 'S1', qty: 1 }]])
+    await acceptRn(rn)
     const c = await t.one<{ id: string; civ_mil: string }>(u.store, 'select c.id, c.civ_mil from public.us_components c where rn_id = $1', [rn])
     expect(c.civ_mil).toBe('Military')
     await fails(t.rpc(u.engineering, 'us_set_svc', [c.id, 'SVC', '', null]), /belum memiliki Job Order/)

@@ -1513,5 +1513,11 @@
 "Barang/pesawat customer lolos inspeksi penerimaan. Tidak menambah stok; status tercatat di US Component.": "The customer's goods/aircraft passed receiving inspection. Stock is not increased; the status is recorded on the US Component.",
 "Barang customer ditahan untuk pemeriksaan lanjutan (mis. dokumen/kondisi). Keputusan lanjutan hanya dapat dilakukan satu kali.": "The customer's goods are held for further checks (e.g. documents/condition). The follow-up decision can be made only once.",
 "Barang customer ditolak saat inspeksi penerimaan. Buat PDR bila perlu konfirmasi ke customer.": "The customer's goods were rejected at receiving inspection. Create a PDR if confirmation with the customer is needed.",
-"Tambah stok (saldo awal)": "Add stock (opening balance)"
+"Tambah stok (saldo awal)": "Add stock (opening balance)",
+"Komponen {0} belum lolos inspeksi penerimaan Store (item RN harus Accepted).": "Component {0} has not passed Store receiving inspection (the RN item must be Accepted).",
+"RN {0} belum lolos inspeksi penerimaan Store (minimal satu item Accepted).": "RN {0} has not passed Store receiving inspection (at least one item must be Accepted).",
+"RN belum lolos inspeksi": "RN has not passed inspection",
+"JO dapat diterbitkan setelah Store / Material Inspector meng-Accept item RN ini.": "The JO can be issued after Store / Material Inspector accepts this RN item.",
+"Item RN belum lolos inspeksi Store (harus Accepted).": "The RN item has not passed Store inspection (must be Accepted).",
+"(inspeksi: {0})": "(inspection: {0})"
 }
