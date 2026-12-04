@@ -6,13 +6,24 @@ Catatan keputusan bisnis untuk AVTEK Integrated Management System. Dokumen ini m
 - **Bagian B** berisi topik yang masih menunggu keputusan AVTEK, beserta aturan yang berlaku sementara di sistem.
 - **Bagian C** berisi aturan yang sudah dikonfirmasi.
 
-Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilaku itu dapat diubah setelah ada keputusan.
+Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "Yang berlaku sekarang"). Perilaku itu dapat diubah setelah ada keputusan.
 
 ## A. Pertanyaan yang belum dijawab
 
 | # | Pertanyaan | Yang berlaku sekarang |
 |---|---|---|
-| 2 | Apakah Purchasing perlu melihat daftar "DO ke vendor" di halaman RO? | Hanya Maintenance Manager yang melihatnya, karena akses DO terbatas untuk Store, PPIC, Sales, dan MM. |
+| 1 | Bila Maintenance Manager menerbitkan JO, jalurnya otomatis Workshop. Apakah JO dari MM perlu bisa memilih jalur Workshop atau Hangar? (ditunda oleh Firman) | Jalur JO dari MM = Workshop. JO Hangar dibuat PPIC Hangar. |
+| 2 | Apakah Purchasing perlu melihat daftar "DO ke vendor" di halaman RO? | Hanya Maintenance Manager yang melihatnya (akses DO: Store, PPIC, Sales, MM). |
+| 3 | PO multi vendor: apakah nama vendor cukup tercetak di baris item, atau AVTEK perlu satu cetakan PO terpisah per vendor? | Satu PO; nama vendor tercetak di baris item bila berbeda dari vendor header. Header "Multi vendor" bila semua item memilih vendor. |
+| 4 | PO: isian form Discount, Shipping Cost, Bank Fee, Hazmat Fee, dan Tick Box (sheet PO, file ISIAN) belum ada. Bila ditambahkan, bagaimana rumus Grand Total? | Baru ada Other (potongan) dan Vat: Total = (Sub Total − Other) + Vat. |
+| 5 | JO: pilihan Caplist / No Caplist cukup dua, atau perlu pilihan militer (contoh "Cap/NoCap Militer")? | Dua pilihan: Caplist, No Caplist. Militer/sipil mengikuti jenis JO (MC/CS/CN). |
+| 6 | Expired Date pada RN US (barang customer) hanya catatan. Sudah sesuai? | RN US: catatan saja, tidak memengaruhi apa pun. RN PO: expiry tetap dipakai untuk stok kedaluwarsa. |
+| 7 | Posisi PICK LIST NO. pada cetak AT-074 (kanan atas, di bawah judul) sudah sesuai form asli? | Kanan atas, di bawah judul "PICK LIST". |
+| 8 | Material Return memakai nomor PL.R.0001/MM/YY (berbagi counter dengan Pick List). Sudah sesuai? | PL.R.0001/MM/YY. |
+| 9 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | Tidak diubah. |
+| 10 | Nomor dokumen memakai tahun 2 digit (/26), termasuk PO dan RO yang sebelumnya 4 digit. Sudah sesuai? | Tahun 2 digit untuk semua dokumen. |
+| 11 | Bila PO dipecah per item ke beberapa vendor, Other (potongan) dikenakan sekali pada PO. Perlu bisa diisi per vendor? | Satu nilai Other per PO. |
+| 12 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
 
 ## B. Menunggu keputusan AVTEK
 
@@ -79,6 +90,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem. Perilak
   - JO Hangar memakai RN saat pesawat/komponen masuk hangar.
   - JO Workshop memakai RN US saat komponen diterima.
   - JO Internal (INT) juga wajib merujuk RN.
+- JO hanya dapat diterbitkan setelah item RN US lolos inspeksi Store / Material Inspector (Accepted). RN US lama berstatus N/A tetap dapat dipakai.
 - JO boleh terbit sebelum approval customer. Tidak setiap JO memiliki MT.
 - Dari JO Bizhub dan Hangar terlihat apa yang dikerjakan (US Component, MT, Pick List, PO, RO, PDR, DO). Ringkasan semua JO ada di Monitoring Produksi.
 
