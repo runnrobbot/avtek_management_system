@@ -43,7 +43,8 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 ## C. Aturan yang sudah dikonfirmasi
 
 ### Master data dan akses
-- Master PN dibuat dan diubah hanya oleh Engineering. Tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN.
+
+- Master PN dibuat dan diubah oleh Engineering (Maintenance Manager sebagai admin juga dapat). Tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN.
 - PN baru dapat diketik langsung di baris MT. Baris itu berstatus PENDING sampai Engineering mendaftarkannya, dan stock check Store menunggu verifikasi tersebut.
 - Kategori material: ROTABLE (Type ROT), CONSUMABLE (Type CON), RAW MATERIAL, CHEMICAL, TOOLS.
 - Master Customer dan Master Vendor / Supplier dikelola Maintenance Manager (status Active/Deactive) dan terbaca semua divisi. Customer baru dapat ditambahkan Sales (quotation) dan Store (RN US); vendor baru dapat ditambahkan Purchasing dan MM (PO/RO).
@@ -61,6 +62,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 - Quality tidak masuk alur transaksi. Quality hanya memakai rekap input/output dan register Quality System (masa berlaku sertifikat).
 
 ### Penomoran dan form
+
 - Nomor form: RN AT-008R1, PDR AT-059R1, JO AT-009, MT AT-011R1, Pick List AT-074, PO AT-069, RO AT-107, DO AT-031. RQ dan SQ adalah form Sales, tanpa nomor AT.
 - Semua nomor dokumen otomatis dan reset ke 0 tiap tahun. Format: kode dokumen di depan, nomor urut 4 digit, pemisah garis miring.
   - MT: `MT.0001/MM/YY/<SERI>` (seri paling akhir). Seri SUP untuk stok (Store); BRK, PRP, dst. untuk unit repair Produksi.
@@ -75,11 +77,13 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 - RQ.431 hanya contoh format dari Sales.
 
 ### Sales
+
 - Civil/Military tidak ada di Quotation (cukup tujuan customer). Untuk JO/US, jenisnya mengikuti jenis JO.
 - Riwayat harga: menampilkan 8 penawaran terakhir untuk PN yang sama, dan harganya dapat langsung dipakai sebagai harga baru.
 - RQ/SQ tidak wajib untuk produksi. JO dapat terbit tanpa RQ (customer diambil dari US Component, RN, atau Master Customer). Bila ada RQ/SQ, progres produksinya terlihat dari halaman RQ/SQ.
 
 ### Job Order
+
 - Jenis JO:
   - CS = JO.Civil Caplist
   - MC = JO.Militer Caplist/No Cap
@@ -95,6 +99,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 - Dari JO Bizhub dan Hangar terlihat apa yang dikerjakan (US Component, MT, Pick List, PO, RO, PDR, DO). Ringkasan semua JO ada di Monitoring Produksi.
 
 ### Material Ticket, PO, RO
+
 - MT diterbitkan oleh PPIC Bizhub/Hangar, Produksi, dan Store.
   - SQ untuk pekerjaan hangar: MT dibuat PPIC Hangar.
   - SQ bukan hangar: MT dibuat Store.
@@ -105,6 +110,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 - Data Exim (AWB, Shipper, Freight Cost, Duty Tax) diisi personel Exim di Purchasing per PO/RO, tanpa nomor tersendiri. Dashboard Exim menampilkan seluruh item PO/RO sampai penerimaan RN.
 
 ### Penerimaan, stok, PDR
+
 - Hold dilepas oleh Store. Over-delivery ditolak. Kekurangan kirim dicatat sebagai Missing Item.
 - Penerimaan RO tidak menambah stok.
 - Saldo awal / stock opname diposting Store tanpa approval.
@@ -113,6 +119,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 - PDR diisi dan ditandatangani Store, termasuk blok 24 yang menutup PDR. Quality hanya melihat.
 
 ### Delivery dan US Component
+
 - DO tidak mengurangi stok. Stok keluar lewat Pick List.
 - DO ke vendor merujuk RO: tujuan (vendor), Our Ref (No. RO), dan item diambil dari RO. DO ke customer memakai US Component.
 - Release komponen (8130-3/CRS) di luar lingkup sistem. MM hanya menandatangani MT. DO US Component tidak menunggu dokumen release.
@@ -133,6 +140,7 @@ Sumber: `ISIAN FIELD SESUAI DENGAN FORM.xlsx`. Semua opsional, tidak tampil di P
 | RO | RQ No., PIB / CN, Biaya PH & Storage |
 
 RQ menampilkan RO yang merujuknya; SQ menampilkan PO dan MT yang merujuknya (nomor dan status, tanpa harga).
+
 ## D. Kesesuaian form cetak
 
 Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung dengan cetakan Excel asli, jadi bisa ada selisih kecil pada ukuran kolom atau huruf.
