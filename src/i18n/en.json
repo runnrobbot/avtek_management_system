@@ -1526,5 +1526,13 @@
 "Capability tidak valid (Cap Civil, Cap Military, atau No Cap).": "Invalid capability (Cap Civil, Cap Military, or No Cap).",
 "Jenis MT": "MT type",
 "Jenis MT wajib Stock atau Repair.": "MT type must be Stock or Repair.",
-"Kode unit 2–5 huruf, mis. PRP, BRK, AVI.": "Unit code of 2–5 letters, e.g. PRP, BRK, AVI."
+"Kode unit 2–5 huruf, mis. PRP, BRK, AVI.": "Unit code of 2–5 letters, e.g. PRP, BRK, AVI.",
+"{0} Purchase Order diterbitkan: {1}.": "{0} Purchase Orders issued: {1}.",
+"Akan terbit {0} PO terpisah, satu per vendor": "{0} separate POs will be issued, one per vendor",
+"Other (potongan) PO ini": "Other (deduction) for this PO",
+"Other (potongan) PO vendor utama": "Other (deduction) for the main vendor PO",
+"PO ke-{0}: vendor wajib diisi.": "PO {0}: vendor is required.",
+"PO minimal berisi satu vendor.": "A PO needs at least one vendor.",
+"Terbitkan {0} PO": "Issue {0} POs",
+"Tiap PO memiliki nomor sendiri, satu vendor, dan hanya item vendor tersebut. Isian pengiriman, Vat, dan currency di bawah dipakai untuk semua PO.": "Each PO has its own number, one vendor, and only that vendor's items. The shipping, Vat and currency fields below apply to all POs."
 }

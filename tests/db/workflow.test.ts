@@ -284,7 +284,7 @@ describe('Material Ticket → PO → RN → stok', () => {
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /melebihi kebutuhan/)
     await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
   })
-  it('satu PO berisi material dari beberapa vendor; qty item dapat dipecah; total tidak melebihi kebutuhan', async () => {
+  it('item dari vendor berbeda terbit sebagai PO terpisah per vendor; qty item dapat dipecah; total tidak melebihi kebutuhan', async () => {
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
       [{ part_number_id: id['M83248/1-012'], qty: 10 }, { part_number_id: id['AN737TW74'], qty: 6 }]])
     await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
@@ -292,12 +292,17 @@ describe('Material Ticket → PO → RN → stok', () => {
     const va = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Vendor A Multi' }])
     const vb = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Vendor B Multi' }])
     await fails(t.rpc(u.purchasing, 'po_create', [{}, [{ mt_item_id: a1.id, qty: 1 }]]), /Vendor wajib diisi/)
-    // satu PO, material dari dua vendor; qty item kedua dipecah ke vendor A dan B
-    const pa = await t.rpc<string>(u.purchasing, 'po_create', [{}, [{ mt_item_id: a1.id, qty: 10, unit_price: 1, vendor_id: va }, { mt_item_id: a2.id, qty: 4, unit_price: 2, vendor_id: va }, { mt_item_id: a2.id, qty: 2, unit_price: 3, vendor_id: vb }]])
+    // vendor berbeda = PO terpisah: tiap PO bernomor sendiri, satu vendor, hanya item vendor itu; qty item kedua dipecah ke vendor A dan B
+    await fails(t.rpc(u.purchasing, 'po_create_many', [[{ p: { vendor_id: va, vendor_name: 'Vendor A Multi' }, items: [{ mt_item_id: a1.id, qty: 10 }] }, { p: { vendor_id: vb, vendor_name: 'Vendor B Multi' }, items: [{ mt_item_id: a1.id, qty: 1 }] }]]), /melebihi kebutuhan/)
+    expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '0.000' }, { qty_ordered: '0.000' }])   // gagal = tidak ada PO yang terbit
+    const ids = await t.rpc<string[]>(u.purchasing, 'po_create_many', [[
+      { p: { vendor_id: va, vendor_name: 'Vendor A Multi' }, items: [{ mt_item_id: a1.id, qty: 10, unit_price: 1 }, { mt_item_id: a2.id, qty: 4, unit_price: 2 }] },
+      { p: { vendor_id: vb, vendor_name: 'Vendor B Multi' }, items: [{ mt_item_id: a2.id, qty: 2, unit_price: 3 }] }]])
+    expect(ids).toHaveLength(2)
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: a2.id, qty: 1 }]]), /melebihi kebutuhan/)
-    expect(await t.one(u.purchasing, 'select vendor_name from public.purchase_orders where id = $1', [pa])).toEqual({ vendor_name: 'Multi vendor' })
-    expect(await t.as(u.purchasing, 'select vendor_id, vendor_name from public.po_items where po_id = $1 order by line_no', [pa])).toEqual([
-      { vendor_id: va, vendor_name: 'Vendor A Multi' }, { vendor_id: va, vendor_name: 'Vendor A Multi' }, { vendor_id: vb, vendor_name: 'Vendor B Multi' }])
+    const pos = await t.as<{ no: string; vendor_id: string; vendor_name: string; items: number }>(u.purchasing, 'select o.no, o.vendor_id, o.vendor_name, (select count(*)::int from public.po_items i where i.po_id = o.id and i.vendor_id = o.vendor_id) as items from public.purchase_orders o where o.id = any($1::uuid[]) order by o.no', [ids])
+    expect(pos.map((x) => [x.vendor_id, x.vendor_name, x.items])).toEqual([[va, 'Vendor A Multi', 2], [vb, 'Vendor B Multi', 1]])
+    expect(new Set(pos.map((x) => x.no)).size).toBe(2)
     const pb = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_id: vb, vendor_name: 'Vendor B Multi' }, [{ mt_item_id: a1.id, qty: 0.001 }]]).catch((e: Error) => e.message)
     expect(String(pb)).toMatch(/melebihi kebutuhan/)
     expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '10.000' }, { qty_ordered: '6.000' }])

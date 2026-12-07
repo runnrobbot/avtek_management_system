@@ -16,11 +16,11 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-/** Satu baris PO. vendor = null → vendor utama. Satu PO dapat berisi material dari beberapa vendor; baris item MT yang sama dapat dipecah ke beberapa vendor. */
+/** Satu baris PO. vendor = null → vendor utama. Item dari vendor berbeda diterbitkan sebagai PO terpisah (satu PO per vendor); baris item MT yang sama dapat dipecah ke beberapa vendor. */
 interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null }
 let seq = 0
 const MAIN = 'main'
-const vkey = (l: MtLine) => l.vendor?.id ?? MAIN
+const vkey = (l: MtLine, main: Vendor | null) => (l.vendor && l.vendor.id !== main?.id ? l.vendor.id : MAIN)
 const commentsFor = (mts: MaterialTicket[], lines: MtLine[]) => mts.map((m) => [
   `MT ${m.no} (${m.source})`, `Priority: ${m.priority}${m.ecd ? ' · ECD: ' + m.ecd : ''}`,
   ...lines.filter((l) => l.mt.id === m.id && l.use && l.item.remarks).map((l) => `${l.item.pn}: ${l.item.remarks}`)].join('\n')).join('\n')
@@ -32,6 +32,7 @@ export default function PoForm() {
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, comments: '', internal_note: '' })
+  const [otherBy, setOtherBy] = useState<Record<string, number>>({})
   const [commentsTouched, setCommentsTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
   const addMt = useCallback(async (mtId: string) => {
     if (mts.some((m) => m.id === mtId)) return
@@ -50,11 +51,13 @@ export default function PoForm() {
     const s = searchTerm(q); if (s) r = r.ilike('no', `%${s}%`)
     return (await must<Pick<MaterialTicket, 'id' | 'no' | 'source' | 'requested_by_name'>[]>(r)).map((m) => ({ value: m.id, label: m.no, sub: `${m.source} · ${m.requested_by_name}` }))
   }, [])
-  const used = [...mtLines.filter((l) => l.use).map((l) => ({ qty: l.qty, unit_price: l.unit_price }))]
-  const tot = poTotals(used, h.vat_rate, h.other_amount)
-  // ringkasan vendor dalam PO ini
-  const groups = [...new Map(mtLines.filter((l) => l.use).map((l) => [vkey(l), l.vendor] as const)).entries()]
+  // satu PO per vendor: item vendor utama = satu PO, tiap vendor lain = PO sendiri
+  const groups = [...new Map(mtLines.filter((l) => l.use).map((l) => [vkey(l, vendor), l.vendor] as const)).entries()]
   const groupName = (k: string, v: Vendor | null) => k === MAIN ? (h.vendor_name.trim() || 'Vendor utama') : v!.name
+  const otherOf = (k: string) => (k === MAIN ? h.other_amount : otherBy[k] ?? 0)
+  const groupLines = (k: string) => mtLines.filter((l) => l.use && vkey(l, vendor) === k)
+  const used = [...mtLines.filter((l) => l.use).map((l) => ({ qty: l.qty, unit_price: l.unit_price }))]
+  const tot = poTotals(used, h.vat_rate, groups.reduce((n, [k]) => n + otherOf(k), 0))
   const submit = () => act.run(async () => {
     setErr(null)
     const ml = mtLines.filter((l) => l.use)
@@ -66,18 +69,27 @@ export default function PoForm() {
     const badMt = ml.find((l) => !(l.qty > 0) || l.qty > purchaseNeed(l.item) || l.unit_price < 0)
     if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
-    // satu PO; vendor disimpan per item (item tanpa vendor memakai vendor utama)
+    // satu PO per vendor: tiap PO punya nomor sendiri, satu vendor, dan hanya item vendor itu
     try {
-      const multi = groups.length > 1; const allOwn = ml.every((l) => !!l.vendor)
-      const id = await rpc<string>('po_create', {
-        p: { ...h, vendor_name: allOwn ? '' : h.vendor_name, vendor_id: allOwn ? null : vendor?.id ?? null,
-          vendor_lines: h.vendor_lines.split('\n').map((x) => x.trim()).filter(Boolean) },
-        p_items: ml.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time,
-          vendor_id: l.vendor?.id ?? null, vendor_name: l.vendor?.name ?? '' })),
+      const split = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean)
+      const p_groups = groups.map(([k, v]) => {
+        const gl = groupLines(k); const main = k === MAIN
+        return {
+          p: { ...h, vendor_name: main ? h.vendor_name : v!.name, vendor_id: main ? vendor?.id ?? null : v!.id,
+            vendor_lines: main ? split(h.vendor_lines) : vendorLines(v!), other_amount: otherOf(k),
+            comments: commentsTouched ? h.comments : commentsFor(mts.filter((m) => gl.some((l) => l.mt.id === m.id)), gl) },
+          items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time })),
+        }
       })
-      await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
-      const cp = currencyPayload(cv, h.currency); if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
-      toast('success', multi ? `Purchase Order diterbitkan dengan ${groups.length} vendor.` : 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${id}`)
+      const ids = await rpc<string[]>('po_create_many', { p_groups })
+      const cp = currencyPayload(cv, h.currency)
+      for (const id of ids) {
+        await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: pf })
+        if (cp.print_currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
+      }
+      if (ids.length === 1) { toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${ids[0]}`); return }
+      const nos = await must<{ no: string }[]>(sb().from('purchase_orders').select('no').in('id', ids).order('no'))
+      toast('success', `${ids.length} Purchase Order diterbitkan: ${nos.map((x) => x.no).join(', ')}.`); nav('/purchasing/po')
     } catch (e) { setErr((e as Error).message) }
   })
   const setML = (i: number, p: Partial<MtLine>) => setMtLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
@@ -115,9 +127,13 @@ export default function PoForm() {
             ))}
           </div>
         </Card>
-        {groups.length > 1 && <Alert kind="info" title={`PO ini berisi material dari ${groups.length} vendor`}>
-          <ul className="mt-1 list-disc pl-5">{groups.map(([k, v]) => { const gl = mtLines.filter((l) => l.use && vkey(l) === k); return <li key={k}><b>{groupName(k, v)}</b>: {gl.length} item · {fmtMoney(gl.reduce((n, l) => n + l.qty * l.unit_price, 0), h.currency)} (sebelum Vat)</li> })}</ul>
-          <p className="mt-1">Nama vendor tercetak pada tiap baris item. Header PO memakai vendor utama, atau "Multi vendor" bila semua item memilih vendor.</p></Alert>}
+        {groups.length > 1 && <Alert kind="info" title={`Akan terbit ${groups.length} PO terpisah, satu per vendor`}>
+          <p className="mt-1">Tiap PO memiliki nomor sendiri, satu vendor, dan hanya item vendor tersebut. Isian pengiriman, Vat, dan currency di bawah dipakai untuk semua PO.</p>
+          <div className="mt-2 space-y-2">{groups.map(([k, v]) => { const gl = groupLines(k); return (
+            <div key={k} className="grid items-end gap-2 sm:grid-cols-3">
+              <div className="sm:col-span-2"><b>{groupName(k, v)}</b>: {gl.length} item · {fmtMoney(gl.reduce((n, l) => n + l.qty * l.unit_price, 0), h.currency)} (sebelum Vat)</div>
+              {k !== MAIN && <Field label="Other (potongan) PO ini">{(id) => <MoneyInput id={id} value={otherBy[k] ?? 0} onChange={(n) => setOtherBy({ ...otherBy, [k]: n })} />}</Field>}
+            </div>) })}</div></Alert>}
         <Card title="Vendor utama & pengiriman" subtitle="Vendor utama dipakai untuk item yang tidak memilih vendor lain (boleh kosong bila semua item memilih vendor). Pilih dari Master Vendor; nama dan alamat terisi otomatis dan tetap dapat diubah.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Master Vendor" className="sm:col-span-2 lg:col-span-4" hint="Cari dari Master Vendor. Bila belum ada, ketik namanya lalu pilih “Tambah vendor baru”.">{(id) => <VendorPicker id={id} allowCreate value={vendor?.id ?? null} label={vendor?.name} onChange={(v) => { setVendor(v); if (v) setH((x) => ({ ...x, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') })) }} />}</Field>
@@ -132,7 +148,7 @@ export default function PoForm() {
             <Field label="Currency">{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label="Vat (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            <Field label="Other (potongan)" hint="Mengurangi total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>
+            <Field label={groups.length > 1 ? 'Other (potongan) PO vendor utama' : 'Other (potongan)'} hint="Mengurangi total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>
             <Field label="Comments or Special Instruction (dicetak)" hint="Terisi otomatis dari MT; dapat disunting." className="sm:col-span-2 lg:col-span-4">{(id) => <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={h.comments} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
             <Field label="(3) Attn — Ship To" hint="Nama penerima di gudang tujuan; kosongkan bila tidak ada." className="sm:col-span-2">{(id) => <input id={id} className="input" value={pf.ship_attn} onChange={(e) => setPf({ ...pf, ship_attn: e.target.value })} />}</Field>
             <Field label="Catatan internal (tidak dicetak)" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={h.internal_note} onChange={(e) => setH({ ...h, internal_note: e.target.value })} />}</Field>
@@ -145,7 +161,7 @@ export default function PoForm() {
           </dl>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan PO</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>{groups.length > 1 ? `Terbitkan ${groups.length} PO` : 'Terbitkan PO'}</Button></div>
       </PageBody>
     </>
   )

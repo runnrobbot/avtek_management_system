@@ -14,14 +14,12 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 |---|---|---|
 | 1 | Bila Maintenance Manager menerbitkan JO, jalurnya otomatis Workshop. Apakah JO dari MM perlu bisa memilih jalur Workshop atau Hangar? (ditunda oleh Firman) | Jalur JO dari MM = Workshop. JO Hangar dibuat PPIC Hangar. |
 | 2 | Apakah Purchasing perlu melihat daftar "DO ke vendor" di halaman RO? | Hanya Maintenance Manager yang melihatnya (akses DO: Store, PPIC, Sales, MM). |
-| 3 | PO multi vendor: apakah nama vendor cukup tercetak di baris item, atau AVTEK perlu satu cetakan PO terpisah per vendor? | Satu PO; nama vendor tercetak di baris item bila berbeda dari vendor header. Header "Multi vendor" bila semua item memilih vendor. |
 | 4 | PO: isian form Discount, Shipping Cost, Bank Fee, Hazmat Fee, dan Tick Box (sheet PO, file ISIAN) belum ada. Bila ditambahkan, bagaimana rumus Grand Total? | Baru ada Other (potongan) dan Vat: Total = (Sub Total − Other) + Vat. |
 | 5 | Expired Date pada RN US (barang customer) hanya catatan. Sudah sesuai? | RN US: catatan saja, tidak memengaruhi apa pun. RN PO: expiry tetap dipakai untuk stok kedaluwarsa. |
 | 6 | Posisi PICK LIST NO. pada cetak AT-074 (kanan atas, di bawah judul) sudah sesuai form asli? | Kanan atas, di bawah judul "PICK LIST". |
 | 7 | Material Return memakai nomor PL.R.0001/MM/YY (berbagi counter dengan Pick List). Sudah sesuai? | PL.R.0001/MM/YY. |
 | 8 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | Tidak diubah. |
 | 9 | Nomor dokumen memakai tahun 2 digit (/26), termasuk PO dan RO yang sebelumnya 4 digit. Sudah sesuai? | Tahun 2 digit untuk semua dokumen. |
-| 10 | Bila PO dipecah per item ke beberapa vendor, Other (potongan) dikenakan sekali pada PO. Perlu bisa diisi per vendor? | Satu nilai Other per PO. |
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
 
 | 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
@@ -48,6 +46,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 
 ### Master data dan akses
 
+- PO multi vendor: item dari vendor berbeda diterbitkan sebagai PO terpisah, satu PO per vendor dengan nomor sendiri dan hanya item vendor itu. Semua PO terbit dalam satu transaksi. Other (potongan) diisi per PO.
 - Master PN dibuat dan diubah oleh Engineering (Maintenance Manager sebagai admin juga dapat). Tipe RAW MATERIAL / CHEMICAL / TOOLS ditetapkan Engineering di Master PN.
 - PN baru dapat diketik langsung di baris MT. Baris itu berstatus PENDING sampai Engineering mendaftarkannya, dan stock check Store menunggu verifikasi tersebut.
 - Kategori material: ROTABLE (Type ROT), CONSUMABLE (Type CON), RAW MATERIAL, CHEMICAL, TOOLS.
