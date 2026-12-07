@@ -24,6 +24,11 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 10 | Bila PO dipecah per item ke beberapa vendor, Other (potongan) dikenakan sekali pada PO. Perlu bisa diisi per vendor? | Satu nilai Other per PO. |
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
 
+| 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
+| 13 | Capability pada JO INT (internal, tanpa customer pesawat): diisi otomatis dari Master PN atau selalu manual oleh PPIC? | Mengikuti aturan yang sama: CS/CN memakai Cap Civil, MC memakai Cap Military, selain itu diisi manual. |
+| 14 | Jenis MT bawaan per role: Store = Stock, role lain = Repair. Sudah sesuai? | Bawaan Store = Stock, lainnya = Repair; pengguna bisa mengganti saat membuat MT. |
+| 15 | Apakah MT Stock hanya boleh dibuat oleh role/sumber tertentu (misalnya Store saja)? | Semua role yang boleh membuat MT dapat memilih Stock atau Repair. |
+| 16 | Kode unit SUP sudah diganti jenis MT Stock. Apakah SUP masih perlu ada sebagai kode unit/seri? | MT lama ber-unit SUP otomatis menjadi Stock. SUP tidak lagi diisi otomatis. |
 ## B. Menunggu keputusan AVTEK
 
 | # | Topik | Yang berlaku sementara |
