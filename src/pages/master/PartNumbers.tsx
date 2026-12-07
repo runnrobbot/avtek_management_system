@@ -14,8 +14,10 @@ import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 
 export const CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 const typeOf = (c: MatCategory) => (c === 'ROTABLE' ? 'ROT' : c === 'CONSUMABLE' ? 'CON' : null)
-type Form = Pick<PartNumber, 'pn' | 'description' | 'alt_pn' | 'manufacturer' | 'uom' | 'category' | 'effectivity' | 'specification' | 'remarks' | 'active'>
-const EMPTY: Form = { pn: '', description: '', alt_pn: '', manufacturer: '', uom: 'EA', category: 'CONSUMABLE', effectivity: '', specification: '', remarks: '', active: true }
+/* UOM dan Specification tidak diisi di Master PN (revisi Pak Donny); UOM tersimpan bawaan EA. */
+type Form = Pick<PartNumber, 'pn' | 'description' | 'alt_pn' | 'manufacturer' | 'category' | 'effectivity' | 'remarks' | 'active' | 'cap_civil' | 'cap_military'>
+const EMPTY: Form = { pn: '', description: '', alt_pn: '', manufacturer: '', category: 'CONSUMABLE', effectivity: '', remarks: '', active: true, cap_civil: false, cap_military: false }
+const capText = (p: Pick<PartNumber, 'cap_civil' | 'cap_military'>) => [p.cap_civil && 'Cap Civil', p.cap_military && 'Cap Military'].filter(Boolean).join(' · ') || 'No Cap'
 
 function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: () => void; onClose: () => void }) {
   const toast = useToast()
@@ -27,7 +29,6 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
     const e: Record<string, string> = {}
     if (!f.pn.trim()) e.pn = 'Part Number wajib diisi.'
     if (!f.description.trim()) e.description = 'Description wajib diisi.'
-    if (!f.uom.trim()) e.uom = 'UOM wajib diisi.'
     setErr(e); if (Object.keys(e).length) return
     setBusy(true)
     const q = initial ? sb().from('part_numbers').update(f).eq('id', initial.id) : sb().from('part_numbers').insert(f)
@@ -45,10 +46,12 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
         <Field label="Description" required error={err.description} className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => set('description', e.target.value)} aria-invalid={!!err.description} />}</Field>
         <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => set('category', e.target.value as MatCategory)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
         <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan</span>}</div>}</Field>
-        <Field label="UOM" required error={err.uom}>{(id) => <input id={id} className="input uppercase" value={f.uom} onChange={(e) => set('uom', e.target.value)} />}</Field>
         <Field label="Manufacturer">{(id) => <input id={id} className="input" value={f.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />}</Field>
         <Field label="Effectivity">{(id) => <input id={id} className="input" value={f.effectivity} onChange={(e) => set('effectivity', e.target.value)} />}</Field>
-        <Field label="Specification">{(id) => <input id={id} className="input" value={f.specification} onChange={(e) => set('specification', e.target.value)} />}</Field>
+        <Field label="Capability" hint="Dipakai otomatis saat PPIC menerbitkan JO sipil / militer." className="sm:col-span-2">{() => <div className="flex flex-wrap gap-3">
+          <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_civil} onChange={(e) => set('cap_civil', e.target.checked)} />Cap Civil</label>
+          <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_military} onChange={(e) => set('cap_military', e.target.checked)} />Cap Military</label>
+        </div>}</Field>
         <Field label="Remarks" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={f.remarks} onChange={(e) => set('remarks', e.target.value)} />}</Field>
         {initial && <label className="flex items-center gap-2 text-[13px] sm:col-span-2"><input type="checkbox" className="size-4 accent-brand-500" checked={f.active} onChange={(e) => set('active', e.target.checked)} />Aktif (PN nonaktif tidak dapat dipilih pada transaksi baru)</label>}
       </div>
@@ -56,7 +59,8 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
   )
 }
 
-const HEAD = ['pn', 'description', 'category', 'uom', 'alt_pn', 'manufacturer', 'effectivity', 'specification', 'remarks'] as const
+const HEAD = ['pn', 'description', 'category', 'alt_pn', 'manufacturer', 'effectivity', 'remarks', 'cap_civil', 'cap_military'] as const
+const yes = (v: string) => /^(y|ya|yes|1|true|x|v)$/i.test(v.trim())
 function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [rows, setRows] = useState<Form[]>([]); const [problems, setProblems] = useState<string[]>([]); const [result, setResult] = useState<string[] | null>(null); const [busy, setBusy] = useState(false)
   const read = async (file: File) => {
@@ -71,7 +75,7 @@ function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       if (!CATEGORIES.includes(cat)) return p.push(`Baris ${i + 2}: kategori "${g('category')}" tidak valid.`)
       if (seen.has(g('pn').toUpperCase())) return p.push(`Baris ${i + 2}: PN ${g('pn')} duplikat di file.`)
       seen.add(g('pn').toUpperCase())
-      out.push({ ...EMPTY, pn: g('pn'), description: g('description'), category: cat, uom: g('uom') || 'EA', alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), specification: g('specification'), remarks: g('remarks') })
+      out.push({ ...EMPTY, pn: g('pn'), description: g('description'), category: cat, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), remarks: g('remarks'), cap_civil: yes(g('cap_civil')), cap_military: yes(g('cap_military')) })
     })
     setRows(out); setProblems(p); setResult(null)
   }
@@ -88,7 +92,7 @@ function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   return (
     <Modal open onClose={onClose} size="lg" title="Import Master Part Number (CSV)" footer={<><Button v="secondary" onClick={onClose}>Tutup</Button><Button busy={busy} disabled={!rows.length || !!result} onClick={run}>Impor {rows.length} PN</Button></>}>
       <div className="space-y-3 text-[13px]">
-        <p>Kolom: <code className="rounded bg-ink-100 px-1">{HEAD.join(', ')}</code>. Pemisah koma atau titik koma. PN yang sudah terdaftar dilewati dan dilaporkan.</p>
+        <p>Kolom: <code className="rounded bg-ink-100 px-1">{HEAD.join(', ')}</code>. Pemisah koma atau titik koma. cap_civil / cap_military diisi Y bila dicentang. PN yang sudah terdaftar dilewati dan dilaporkan.</p>
         <input type="file" accept=".csv,text/csv" className="input" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
         {problems.length > 0 && <Alert kind="warn" title={`${problems.length} baris dilewati`}><ul className="max-h-32 list-disc overflow-auto pl-5">{problems.slice(0, 50).map((x) => <li key={x}>{x}</li>)}</ul></Alert>}
         {rows.length > 0 && !result && <Alert kind="info">{rows.length} baris valid siap diimpor.</Alert>}
@@ -110,7 +114,7 @@ export default function PartNumbers() {
     { key: 'alt', header: 'Alt. PN', cell: (p) => <span className="font-mono text-[12px]">{p.alt_pn || '-'}</span> },
     { key: 'cat', header: 'Category', sortKey: 'category', cell: (p) => p.category },
     { key: 'type', header: 'Type', cell: (p) => p.type_code ?? <span className="text-ink-400">Belum ditetapkan</span> },
-    { key: 'uom', header: 'UOM', cell: (p) => p.uom },
+    { key: 'cap', header: 'Capability', cell: (p) => <span className="text-[12px]">{capText(p)}</span> },
     { key: 'st', header: 'Status', cell: (p) => <Badge>{p.active ? 'Active' : 'Inactive'}</Badge> },
   ]
   return (
@@ -135,7 +139,7 @@ export default function PartNumbers() {
       {imp && <ImportCsv onClose={() => setImp(false)} onDone={t.reload} />}
       <Drawer open={!!view} onClose={() => setView(null)} title={view ? `PN ${view.pn}` : ''} footer={can && view && <Button icon={Pencil} onClick={() => setEdit(view)}>Ubah</Button>}>
         {view && <div className="space-y-4">
-          <KVGrid><KV k="Description" v={view.description} /><KV k="Alt PN" v={view.alt_pn} mono /><KV k="Category" v={view.category} /><KV k="Type" v={view.type_code ?? 'Belum ditetapkan'} /><KV k="UOM" v={view.uom} /><KV k="Manufacturer" v={view.manufacturer} /><KV k="Effectivity" v={view.effectivity} /><KV k="Specification" v={view.specification} /><KV k="Status" v={<Badge>{view.active ? 'Active' : 'Inactive'}</Badge>} /></KVGrid>
+          <KVGrid><KV k="Description" v={view.description} /><KV k="Alt PN" v={view.alt_pn} mono /><KV k="Category" v={view.category} /><KV k="Type" v={view.type_code ?? 'Belum ditetapkan'} /><KV k="Manufacturer" v={view.manufacturer} /><KV k="Effectivity" v={view.effectivity} /><KV k="Capability" v={capText(view)} /><KV k="Status" v={<Badge>{view.active ? 'Active' : 'Inactive'}</Badge>} /></KVGrid>
           {view.remarks && <p className="text-[13px] text-ink-700">{view.remarks}</p>}
           <AttachmentsPanel docType="part_number" docId={view.id} canUpload={can} />
           <AuditTrail docType="part_number" docId={view.id} />

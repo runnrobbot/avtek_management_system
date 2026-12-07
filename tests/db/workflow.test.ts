@@ -580,6 +580,9 @@ describe('Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)', () => {
   it('JO: A/C Reg, MSN, A/C Hours, Caplist, Manual, Shop, Scope, Mhrs, Progress oleh PPIC', async () => {
     await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { capability: 'X' }]), /tidak valid/)
     await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { mh_plan: -1 }]), /negatif/)
+    await t.as(u.engineering, `update public.part_numbers set cap_civil = true where pn = '2606672-4'`)
+    expect(await t.one(u.ppic_workshop, `select cap_civil, cap_military from public.part_numbers where pn = '2606672-4'`)).toEqual({ cap_civil: true, cap_military: false })
+    await t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { capability: 'Cap Civil' }])
     await t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { ac_reg: 'PK-ABC', msn: '1234', ac_hours: '1500 FH', capability: 'Caplist', manual_ref: 'CMM 32-40', shop_name: 'Brake', scope: 'Overhaul', mh_plan: '12.5', mh_actual: 4, progress: 'Stripping' }])
     expect(await t.one(u.ppic_workshop, 'select ac_reg, capability, mh_plan::text, progress from public.job_orders where id = $1', [id.jo])).toEqual({ ac_reg: 'PK-ABC', capability: 'Caplist', mh_plan: '12.50', progress: 'Stripping' })
   })

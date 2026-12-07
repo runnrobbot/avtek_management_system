@@ -11,6 +11,7 @@ export interface Profile { id: string; email: string; full_name: string; title: 
 export interface PartNumber {
   id: string; pn: string; description: string; alt_pn: string; manufacturer: string; uom: string; category: MatCategory; type_code: string | null
   effectivity: string; specification: string; remarks: string; active: boolean; created_at: string; updated_at: string
+  /** Capability list: komponen dapat dikerjakan untuk customer sipil / militer. */ cap_civil: boolean; cap_military: boolean
 }
 export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
 

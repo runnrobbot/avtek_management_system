@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Lock, Plus, Send, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -83,16 +83,18 @@ function JoList() {
 }
 
 type RnHead = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'customer_id' | 'your_ref' | 'your_ref_date'>
-type RnLine = Pick<RnItem, 'id' | 'line_no' | 'pn' | 'description' | 'sn' | 'qty' | 'uom' | 'inspection_status'>
+type RnLine = Pick<RnItem, 'id' | 'line_no' | 'part_number_id' | 'pn' | 'description' | 'sn' | 'qty' | 'uom' | 'inspection_status'> & { part_numbers: { cap_civil: boolean; cap_military: boolean } | null }
 type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer' | 'capability' | 'manual_ref' | 'shop' | 'mh_plan' | 'mh_actual'>
 /** ADD. ISIAN FIELD JO (tidak dicetak). */
 const JO_EXTRA: ExtraField[] = [
-  { key: 'capability', label: 'Caplist / No Caplist', type: 'select', options: ['Caplist', 'No Caplist'] }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
+  { key: 'capability', label: 'Capability', type: 'select', options: ['Cap Civil', 'Cap Military', 'No Cap'], hint: 'Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.' }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
   { key: 'shop_name', label: 'Shop' }, { key: 'scope', label: 'Scope' },
   { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
   { key: 'progress', label: 'Progress', type: 'textarea' },
 ]
-const capOf = (c: string | undefined) => (c === 'Capable' ? 'Caplist' : c === 'No Cap' ? 'No Caplist' : '')
+/** Capability otomatis: JO sipil (CS/CN) → Cap Civil, JO militer (MC) → Cap Military, bila PN ditandai di Master PN. */
+const autoCap = (t: JoType | '', pn: { cap_civil: boolean; cap_military: boolean } | null | undefined) =>
+  !pn || !t ? '' : (t === 'CS' || t === 'CN') ? (pn.cap_civil ? 'Cap Civil' : '') : t === 'MC' ? (pn.cap_military ? 'Cap Military' : '') : ''
 
 /* JO diterbitkan dari RN (penerimaan barang/pesawat customer). Data yang sama diambil otomatis dari RN:
    customer, part, P/N, S/N, qty, Customer RO/WO, dan scope komponen. JO tidak terkait RQ. */
@@ -114,7 +116,7 @@ function JoForm() {
   const rnData = useAsync(async () => {
     if (!rnId) return null
     const [items, comps] = await Promise.all([
-      must<RnLine[]>(sb().from('rn_items').select('id, line_no, pn, description, sn, qty, uom, inspection_status').eq('rn_id', rnId).order('line_no')),
+      must<RnLine[]>(sb().from('rn_items').select('id, line_no, part_number_id, pn, description, sn, qty, uom, inspection_status, part_numbers(cap_civil, cap_military)').eq('rn_id', rnId).order('line_no')),
       must<RnComp[]>(sb().from('us_components').select('id, rn_item_id, description, pn, sn, customer_name, customer_wo, scope, jo_id, status, manufacturer, capability, manual_ref, shop, mh_plan, mh_actual').eq('rn_id', rnId)),
     ])
     return { items, comps }
@@ -144,9 +146,15 @@ function JoForm() {
     if (!item) return
     setPart({ part_description: comp?.description || item.description, pn: comp?.pn || item.pn, sn: comp?.sn || item.sn })
     setF((x) => ({ ...x, qty_text: `${fmtQty(item.qty)} ${item.uom}`, main_work: x.main_work || comp?.scope || '' }))
-    if (comp) setEx((x) => ({ ...x, capability: x.capability || capOf(comp.capability), manual_ref: x.manual_ref || comp.manual_ref, shop_name: x.shop_name || comp.shop, scope: x.scope || comp.scope,
+    if (comp) setEx((x) => ({ ...x, manual_ref: x.manual_ref || comp.manual_ref, shop_name: x.shop_name || comp.shop, scope: x.scope || comp.scope,
       mh_plan: x.mh_plan || (comp.mh_plan ? String(comp.mh_plan) : ''), mh_actual: x.mh_actual || (comp.mh_actual ? String(comp.mh_actual) : '') }))
   }, [rn, item, comp])
+  // Capability otomatis bila PN & jenis JO diketahui; pilihan manual PPIC tidak ditimpa
+  const lastAuto = useRef('')
+  useEffect(() => {
+    const v = autoCap(f.jo_type, item?.part_numbers)
+    setEx((x) => (x.capability === '' || x.capability === lastAuto.current ? { ...x, capability: v } : x)); lastAuto.current = v
+  }, [f.jo_type, item])
   const pickRn = (id: string) => { setRnId(id); setItemId(''); setPart({ part_description: '', pn: '', sn: '' }) }
 
   const submit = () => act.run(async () => {
