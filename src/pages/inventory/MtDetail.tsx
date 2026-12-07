@@ -102,7 +102,7 @@ export default function MtDetail() {
         <Card title="Header (AT-011R1)">
           <KVGrid>
             <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No" v={m.no} mono /><KV k="3. Priority" v={<Badge>{m.priority}</Badge>} /><KV k="4. JO" v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
-            <KV k="5. P/N" v={m.header_pn} mono /><KV k="6. S/N" v={m.header_sn} mono /><KV k="7. ECD" v={fmtDate(m.ecd)} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
+            <KV k="5. P/N" v={m.header_pn} mono /><KV k="6. S/N" v={m.header_sn} mono /><KV k="7. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Stock' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
             {m.quotation_id && <KV k="Quotation" v={q ? <Link className="text-brand-600 hover:underline" to={`/sales/q/${q.id}`}>{q.no}</Link> : 'Terhubung (tidak ada akses)'} />}
             <KV k="Stock check" v={fmtDateTime(m.checked_at)} /><KV k="Approved by" v={m.approved_by_name ? `${m.approved_by_name} · ${fmtDateTime(m.approved_at)}` : '-'} />
             {m.note && <KV k="Catatan" v={m.note} />}

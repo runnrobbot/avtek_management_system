@@ -257,6 +257,7 @@ describe('Material Ticket → PO → RN → stok', () => {
   it('sumber MT dibatasi per role', async () => {
     await fails(t.rpc(u.production, 'mt_create', [{ source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak dapat menerbitkan/)
     await fails(t.rpc(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'brk1' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Kode unit/)
+    await fails(t.rpc(u.production, 'mt_create', [{ source: 'PRODUCTION', mt_kind: 'X', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Stock atau Repair/)
   })
   it('Production membuat MT untuk JO; Store stock check; MM approve', async () => {
     id.mt = await t.rpc<string>(u.production, 'mt_create', [{ source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo, priority: 'Urgent' },

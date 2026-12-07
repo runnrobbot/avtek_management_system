@@ -66,7 +66,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 
 - Nomor form: RN AT-008R1, PDR AT-059R1, JO AT-009, MT AT-011R1, Pick List AT-074, PO AT-069, RO AT-107, DO AT-031. RQ dan SQ adalah form Sales, tanpa nomor AT.
 - Semua nomor dokumen otomatis dan reset ke 0 tiap tahun. Format: kode dokumen di depan, nomor urut 4 digit, pemisah garis miring.
-  - MT: `MT.0001/MM/YY/<SERI>` (seri paling akhir). Seri SUP untuk stok (Store); BRK, PRP, dst. untuk unit repair Produksi.
+  - MT memiliki jenis **Stock** dan **Repair**. Repair: `MT.0001/MM/YY/<SERI>`; Stock: `MT.SUP.0001/MM/YY/<SERI>`. Seri (PRP, BRK, AVI, ...) di akhir, satu counter MT.
   - PO `PO.0001/MM/YY`, RO `RO.0001/MM/YY`, DO `DO.0001/MM/YY`, PDR `PDR.0001/MM/YY`, Saldo awal `SO.0001/MM/YY`.
   - Pick List `PL.0001/MM/YY`, Material Return `PL.R.0001/MM/YY`.
   - RN dari PO `RN.0001/MM/YY/SS`, dari RO `RN.0001/MM/YY/RO`, barang customer `RN.0001/MM/YY/US` (kode sumber di akhir).

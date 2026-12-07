@@ -1523,5 +1523,8 @@
 "Dipakai otomatis saat PPIC menerbitkan JO sipil / militer.": "Used automatically when PPIC issues a civil / military JO.",
 "Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.": "Filled automatically from the PN Master by JO type; fill in manually if the PN is not marked.",
 ". Pemisah koma atau titik koma. cap_civil / cap_military diisi Y bila dicentang. PN yang sudah terdaftar dilewati dan dilaporkan.": ". Comma or semicolon separated. Fill cap_civil / cap_military with Y when ticked. PNs already registered are skipped and reported.",
-"Capability tidak valid (Cap Civil, Cap Military, atau No Cap).": "Invalid capability (Cap Civil, Cap Military, or No Cap)."
+"Capability tidak valid (Cap Civil, Cap Military, atau No Cap).": "Invalid capability (Cap Civil, Cap Military, or No Cap).",
+"Jenis MT": "MT type",
+"Jenis MT wajib Stock atau Repair.": "MT type must be Stock or Repair.",
+"Kode unit 2–5 huruf, mis. PRP, BRK, AVI.": "Unit code of 2–5 letters, e.g. PRP, BRK, AVI."
 }

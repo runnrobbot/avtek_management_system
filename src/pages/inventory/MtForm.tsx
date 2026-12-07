@@ -22,13 +22,14 @@ const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'EA', category: ''
 const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', supplier: '', remarks: '' })
 // Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>. SUP = stok (Store); BRK, PRP, dst. = unit repair Produksi. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
-const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: 'SUP', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: 'SUP', RQ: '' }
+const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: '', RQ: '' }
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 
 export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const sources = role ? MT_SOURCE_BY_ROLE[role] ?? [] : []
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
+  const [kind, setKind] = useState<'Stock' | 'Repair'>(role === 'store' ? 'Stock' : 'Repair')
   const [unit, setUnit] = useState(''); const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'AOG'>('Normal'); const [ecd, setEcd] = useState(''); const [note, setNote] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
@@ -41,7 +42,7 @@ export default function MtForm() {
     try { await rpc('pn_request_create', { p: pnReq }); toast('success', `PN ${pnReq.pn} diajukan ke Engineering. Setelah didaftarkan, PN dapat dipilih dari Master.`); setPnReq(null) }
     catch (e) { setPnErr((e as Error).message) }
   })
-  useEffect(() => { if (source && !hasSeries) setUnit(source === 'SQ' && role !== 'store' ? '' : UNIT_DEFAULT[source]) }, [source, hasSeries, role])
+  useEffect(() => { if (source && !hasSeries) setUnit(UNIT_DEFAULT[source]) }, [source, hasSeries])
   // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (PN di luar Master masuk sebagai PN baru / PENDING)
   useEffect(() => {
     const qid = sp.get('quotation'); if (!qid) return
@@ -73,7 +74,7 @@ export default function MtForm() {
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
     try {
-      const id = await rpc<string>('mt_create', { p: { source, unit_code: unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, priority, ecd: ecd || null, note },
+      const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, unit_code: unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, priority, ecd: ecd || null, note },
         p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id }), qty: l.qty, sn: l.sn, supplier: l.supplier, remarks: l.remarks })) })
       toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -86,9 +87,10 @@ export default function MtForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Nomor: MT.0001/MM/YY/<SERI>. SUP untuk stok Store; kode unit repair (mis. BRK) untuk Produksi.'}>{(id) => hasSeries
+            <Field label="Jenis MT" required hint={kind === 'Stock' ? 'Nomor: MT.SUP.0001/MM/YY/<SERI>' : 'Nomor: MT.0001/MM/YY/<SERI>'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as 'Stock' | 'Repair')}><option value="Repair">Repair</option><option value="Stock">Stock</option></select>}</Field>
+            <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Kode unit 2–5 huruf, mis. PRP, BRK, AVI.'}>{(id) => hasSeries
               ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
-              : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="SUP / BRK / PRP" />}</Field>
+              : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
             <Field label="Priority">{(id) => <select id={id} className="input" value={priority} onChange={(e) => setPriority(e.target.value as 'Normal')}><option>Normal</option><option>Urgent</option><option>AOG</option></select>}</Field>
             <Field label="ECD">{(id) => <input id={id} type="date" className="input" value={ecd} onChange={(e) => setEcd(e.target.value)} />}</Field>
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint="Hanya quotation yang disetujui customer." className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} value={quote?.id ?? null} label={quote?.no} onChange={(q) => { setQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}

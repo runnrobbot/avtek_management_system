@@ -82,6 +82,7 @@ export interface MaterialTicket {
   ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null
+  /** Jenis MT: Stock (MT.SUP.…) atau Repair (MT.…). */ mt_kind: 'Stock' | 'Repair'
 }
 export interface MtItem {
   id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
