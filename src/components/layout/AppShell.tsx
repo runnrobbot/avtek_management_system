@@ -17,7 +17,7 @@ function Brand({ compact }: { compact?: boolean }) {
       <AvimsLogo className={compact ? 'h-auto w-full' : 'h-9 w-auto self-start'} />
       <AnimatePresence initial={false}>
         {!compact && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
-          className="mt-2 block text-[12px] font-semibold uppercase leading-snug tracking-[0.14em] text-ink-300">AVTEK Integrated<br />Management System</motion.span>}
+          className="mt-2 block font-display text-[14px] font-semibold leading-snug tracking-[0.04em] text-ink-200">AVTEK Integrated<br />Management System</motion.span>}
       </AnimatePresence>
     </Link>
   )

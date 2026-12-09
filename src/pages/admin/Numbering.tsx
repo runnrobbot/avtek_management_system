@@ -49,7 +49,7 @@ export default function Numbering() {
     <>
       <PageHeader title="Penomoran Dokumen" crumbs={[{ label: 'Administrasi' }, { label: 'Penomoran' }]} subtitle="Nomor diberikan otomatis oleh sistem saat dokumen dibuat (tanpa duplikasi) dan mulai dari 1 lagi setiap tahun." />
       <PageBody>
-        <Alert kind="warn" title="Melanjutkan nomor dari pencatatan manual">Saat go-live, isi nomor terakhir yang sudah dipakai di Excel agar nomor sistem melanjutkannya. Nomor tidak dapat dimundurkan. Format: kode dokumen di depan, nomor urut 4 digit, lalu bulan/tahun (mis. PO.0001/12/26). Kode seri di akhir: MT.0001/12/26/SUP, RN.0001/12/26/SS.</Alert>
+        <Alert kind="warn" title="Melanjutkan nomor dari pencatatan manual">Saat go-live, isi nomor terakhir yang sudah dipakai di Excel agar nomor sistem melanjutkannya. Nomor tidak dapat dimundurkan. Format: kode dokumen di depan, nomor urut 4 digit, lalu bulan/tahun (mis. PO.0001/12/26). Kode seri di akhir: MT.0001/12/26/PRP (MT Stock: MT.SUP.0001/12/26/PRP), RN.0001/12/26/SS.</Alert>
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Tetapkan nomor terakhir">
             <div className="grid gap-3 sm:grid-cols-3">

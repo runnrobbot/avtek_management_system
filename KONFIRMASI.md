@@ -21,12 +21,9 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 8 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | Tidak diubah. |
 | 9 | Nomor dokumen memakai tahun 2 digit (/26), termasuk PO dan RO yang sebelumnya 4 digit. Sudah sesuai? | Tahun 2 digit untuk semua dokumen. |
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
-
 | 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
 | 13 | Capability pada JO INT (internal, tanpa customer pesawat): diisi otomatis dari Master PN atau selalu manual oleh PPIC? | Mengikuti aturan yang sama: CS/CN memakai Cap Civil, MC memakai Cap Military, selain itu diisi manual. |
-| 14 | Jenis MT bawaan per role: Store = Stock, role lain = Repair. Sudah sesuai? | Bawaan Store = Stock, lainnya = Repair; pengguna bisa mengganti saat membuat MT. |
-| 15 | Apakah MT Stock hanya boleh dibuat oleh role/sumber tertentu (misalnya Store saja)? | Semua role yang boleh membuat MT dapat memilih Stock atau Repair. |
-| 16 | Kode unit SUP sudah diganti jenis MT Stock. Apakah SUP masih perlu ada sebagai kode unit/seri? | MT lama ber-unit SUP otomatis menjadi Stock. SUP tidak lagi diisi otomatis. |
+
 ## B. Menunggu keputusan AVTEK
 
 | # | Topik | Yang berlaku sementara |
@@ -110,6 +107,10 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
   - SQ bukan hangar: MT dibuat Store.
 - Setiap MT wajib approval Maintenance Manager tanpa batas nilai. Approval biaya ada di manajemen.
 - Setiap PO wajib berasal dari MT.
+- Jenis MT (Stock atau Repair) wajib dipilih oleh semua role yang menerbitkan MT; tidak ada nilai bawaan. Stock = MT.SUP.0001/MM/YY/<SERI>, Repair = MT.0001/MM/YY/<SERI>.
+- MT Stock tidak dibatasi ke role tertentu; akses MT per divisi diatur Maintenance Manager.
+- Seri SUP tidak dipakai lagi sebagai kode unit. MT stok ditandai cukup lewat jenis Stock. MT lama ber-seri SUP tidak diubah.
+- PO multi vendor terbit sebagai PO terpisah per vendor. Currency, Vat, dan Other dapat berbeda per PO vendor.
 - Total PO = (Sub Total − Other) + Vat. Total RO = (Sub Total − Discount) + PPN.
 - EO (Engineering Order) dicatat sebagai No. EO pada RO, bukan dokumen terpisah.
 - Data Exim (AWB, Shipper, Freight Cost, Duty Tax) diisi personel Exim di Purchasing per PO/RO, tanpa nomor tersendiri. Dashboard Exim menampilkan seluruh item PO/RO sampai penerimaan RN.

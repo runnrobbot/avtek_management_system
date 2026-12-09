@@ -20,7 +20,7 @@ interface NewPn { pn: string; description: string; uom: string; category: MatCat
 interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; supplier: string; remarks: string; avail?: number }
 const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' })
 const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', supplier: '', remarks: '' })
-// Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>. SUP = stok (Store); BRK, PRP, dst. = unit repair Produksi. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
+// Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>, mis. BRK, PRP. MT stok ditandai lewat Jenis MT Stock (MT.SUP.…), bukan seri SUP. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: '', RQ: '' }
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
@@ -29,11 +29,12 @@ export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const sources = role ? MT_SOURCE_BY_ROLE[role] ?? [] : []
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
-  const [kind, setKind] = useState<'Stock' | 'Repair'>(role === 'store' ? 'Stock' : 'Repair')
+  // Jenis MT wajib dipilih oleh semua role; tidak ada nilai bawaan
+  const [kind, setKind] = useState<'Stock' | 'Repair' | ''>('')
   const [unit, setUnit] = useState(''); const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'AOG'>('Normal'); const [ecd, setEcd] = useState(''); const [note, setNote] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
-  const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).order('code')).catch(() => []), [])
+  const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).neq('code', 'SUP').order('code')).catch(() => []), [])
   const hasSeries = (series.data?.length ?? 0) > 0
   const [pnReq, setPnReq] = useState<null | { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }>(null)
   const [pnErr, setPnErr] = useState<string | null>(null)
@@ -69,7 +70,9 @@ export default function MtForm() {
   const submit = () => act.run(async () => {
     setErr(null)
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
+    if (!kind) return setErr('Pilih Jenis MT terlebih dahulu: Stock atau Repair.')
     if (!/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
+    if (unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT stok pilih Jenis MT Stock, lalu isi seri unitnya.')
     if ((source === 'SQ' || source === 'RQ') && !quote) return setErr(`Pilih ${source} yang sudah disetujui customer.`)
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
@@ -87,7 +90,7 @@ export default function MtForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Jenis MT" required hint={kind === 'Stock' ? 'Nomor: MT.SUP.0001/MM/YY/<SERI>' : 'Nomor: MT.0001/MM/YY/<SERI>'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as 'Stock' | 'Repair')}><option value="Repair">Repair</option><option value="Stock">Stock</option></select>}</Field>
+            <Field label="Jenis MT" required hint={kind === 'Stock' ? 'Nomor: MT.SUP.0001/MM/YY/<SERI>' : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as 'Stock' | 'Repair' | '')}><option value="">Pilih jenis MT…</option><option value="Stock">Stock</option><option value="Repair">Repair</option></select>}</Field>
             <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Kode unit 2–5 huruf, mis. PRP, BRK, AVI.'}>{(id) => hasSeries
               ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
@@ -130,7 +133,7 @@ export default function MtForm() {
           </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} disabled={!sources.length || (hasSeries && !unit)} onClick={() => void submit()}>Terbitkan MT</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} disabled={!sources.length || !kind || (hasSeries && !unit)} onClick={() => void submit()}>Terbitkan MT</Button></div>
       </PageBody>
       <Modal open={!!pnReq} onClose={() => setPnReq(null)} title="Ajukan PN baru ke Engineering"
         footer={<><Button v="secondary" onClick={() => setPnReq(null)}>Batal</Button><Button icon={FilePlus2} busy={act.busy} onClick={() => void submitPn()}>Ajukan</Button></>}>
