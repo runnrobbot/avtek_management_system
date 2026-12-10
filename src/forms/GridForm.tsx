@@ -12,6 +12,9 @@ export interface Spec {
   logo: string                         // nama gambar logo pada drawing (posisi diambil dari sana)
   textBoxes?: string[]                 // nama textbox yang dirender
   overlays?: Record<string, { from: string; to: string; font?: number; pad?: number; grow?: boolean }>   // area teks bebas (mis. Comments) pada koordinat sel; grow = baris terakhir area dipanjangkan bila teks tidak muat
+  tbAlign?: Record<string, 'left' | 'center' | 'right'>   // perataan textbox (default center)
+  tbBorder?: Record<string, 'left' | 'box'>   // garis textbox (pemisah kotak header seperti di Excel)
+  hr?: number[]                         // garis horizontal penuh di atas baris Excel ini (blok atas), mis. pemisah header dan judul
   fit?: string[]                       // sel teks panjang: dibungkus (maks. 3 baris) dan huruf dikecilkan agar muat di sel
   images?: Record<string, { from: string; to: string }>   // area gambar (mis. tanda tangan digital) pada koordinat sel; harus di blok bawah bila form memiliki item
 }
@@ -163,7 +166,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
           const base = parseFloat(String(st.fontSize)) || 14; let fs = base
           const lines = (f: number) => Math.ceil((txt.length * f * (st.fontWeight === 700 ? 0.6 : 0.55)) / Math.max(20, w))
           while (fs > base * 0.55 && lines(fs) * fs * 1.1 > h) fs -= 0.5
-          Object.assign(st, { fontSize: `${fs}px`, lineHeight: 1.1, whiteSpace: 'pre-wrap', wordBreak: 'break-all', overflow: 'hidden', overflowWrap: 'anywhere' })
+          Object.assign(st, { fontSize: `${fs}px`, lineHeight: 1.1, whiteSpace: 'pre-wrap', wordBreak: 'normal', overflow: 'hidden', overflowWrap: 'anywhere' })
         }
         if (txt.includes('\u0001')) {
           st.whiteSpace = 'nowrap'; st.overflow = 'hidden'
@@ -186,11 +189,13 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   const decor = (
     <>
       {lg && <img src={logoUrl} alt="AVTEK" style={{ position: 'absolute', left: lg.x, top: lg.y, width: lg.w, height: lg.h, objectFit: 'contain' }} />}
+      {(spec.hr || []).map((r) => <div key={'hr' + r} style={{ position: 'absolute', left: 0, width: L.widthPx, top: cum(RH, r - r1) - 0.5, borderTop: '1px solid #000' }} />)}
       {(spec.textBoxes || []).map((n) => {
         const tb = img(n); if (!tb) return null
+        const hrBelow = (spec.hr || []).map((r) => cum(RH, r - r1)).filter((y) => y >= tb.y + tb.h - 8).sort((a, b) => a - b)[0]
         const paras: { runs: any[]; al?: string }[] = bound.text?.[n] ? bound.text[n].map((t) => ({ runs: [{ t, sz: tb.paras[0]?.runs[0]?.sz || 10, b: 0 }], al: tb.paras[0]?.al })) : tb.paras
-        return <div key={n} data-textbox={n} style={{ position: 'absolute', left: tb.x, top: tb.y, width: tb.w, height: tb.h, fontFamily: FAM.Arial, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', paddingTop: 2, textAlign: (paras[0]?.al === 'l' ? 'left' : paras[0]?.al === 'r' ? 'right' : 'center') as any }}>
-          {paras.map((q, i) => <div key={i} style={{ lineHeight: 1.12, whiteSpace: 'pre-wrap' }}>{q.runs.map((r: any, k: number) => <span key={k} style={{ fontSize: `${r.sz * 96 / 72}px`, fontWeight: r.b ? 700 : 400, fontStyle: r.i ? 'italic' : 'normal' }}>{r.t}</span>)}</div>)}
+        return <div key={n} data-textbox={n} style={{ position: 'absolute', left: tb.x, top: tb.y, width: tb.w, height: spec.tbBorder?.[n] === 'left' && hrBelow ? hrBelow - tb.y : tb.h, fontFamily: FAM.Arial, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', paddingTop: 2, boxSizing: 'border-box', ...(spec.tbBorder?.[n] === 'box' ? { border: '1px solid #000' } : spec.tbBorder?.[n] === 'left' ? { borderLeft: '1px solid #000' } : {}), paddingLeft: spec.tbAlign?.[n] === 'left' ? 4 : 0, textAlign: (spec.tbAlign?.[n] ?? (paras[0]?.al === 'l' ? 'left' : paras[0]?.al === 'r' ? 'right' : 'center')) as any }}>
+          {paras.map((q, i) => <div key={i} style={{ lineHeight: 1.12, whiteSpace: 'pre-wrap', fontSize: `${Math.max(...q.runs.map((r: any) => r.sz || 10)) * 96 / 72}px` }}>{q.runs.map((r: any, k: number) => <span key={k} style={{ fontSize: `${r.sz * 96 / 72}px`, fontWeight: r.b ? 700 : 400, fontStyle: r.i ? 'italic' : 'normal' }}>{r.t}</span>)}</div>)}
         </div>
       })}
     </>

@@ -235,6 +235,16 @@ describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
   })
 })
 
+describe('RQ tanpa Perihal & Jalur pekerjaan', () => {
+  it('RQ dapat disimpan tanpa subject (disimpan kosong); SQ tetap wajib', async () => {
+    const rq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, shop: 'Workshop', subject: 'diabaikan' }, [{ pn: 'A', description: 'B', qty: 1 }]])
+    expect((await t.one<{ subject: string }>(u.sales, 'select subject from public.quotations where id = $1', [rq])).subject).toBe('')
+    await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust }, [{ pn: 'A', description: 'B', qty: 1 }]]), /Perihal wajib/)
+    const rq2 = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust }, [{ pn: 'A', description: 'B', qty: 1 }]])   // tanpa Jalur pekerjaan
+    expect((await t.one<{ shop: string | null }>(u.sales, 'select shop from public.quotations where id = $1', [rq2])).shop).toBeNull()
+  })
+})
+
 describe('JO sebelum approval customer (dikonfirmasi)', () => {
   it('PPIC dapat menerbitkan JO dari RQ yang belum disetujui dan belum diteruskan', async () => {
     const rq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Inspection', shop: 'Hangar' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1 }]])

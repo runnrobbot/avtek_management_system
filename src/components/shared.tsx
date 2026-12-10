@@ -188,7 +188,7 @@ export function QuotationPicker({ type, value, label, onChange, id, approvedOnly
     const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,subject.ilike.*${s}*`)
     const rows = await must<Quotation[]>(r)
     rows.forEach((x) => cache.current.set(x.id, x))
-    return rows.map((x) => ({ value: x.id, label: x.no, sub: `${x.customer_snapshot.name} · ${x.subject} · ${x.status}` }))
+    return rows.map((x) => ({ value: x.id, label: x.no, sub: [x.customer_snapshot.name, x.type === 'SQ' ? x.subject : '', x.status].filter(Boolean).join(' · ') }))
   }, [type, approvedOnly])
   return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder={`Cari ${type} (Approved)…`} emptyHint={`Tidak ada ${type} berstatus Approved yang cocok.`} />
 }

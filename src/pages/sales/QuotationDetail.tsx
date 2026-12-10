@@ -70,7 +70,7 @@ export default function QuotationDetail() {
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{q.type === 'RQ' ? 'Repair Quotation' : 'Sales Quotation'} {q.no}<StatusBadge value={q.status} /></span>} crumbs={[{ label: 'Sales' }, { label: q.type, to: `/sales/${q.type.toLowerCase()}` }, { label: q.no }]}
-        subtitle={`${q.customer_snapshot.name} · ${q.subject}`}
+        subtitle={[q.customer_snapshot.name, q.type === 'SQ' ? q.subject : ''].filter(Boolean).join(' · ')}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav(`/sales/${q.type.toLowerCase()}`)}>Daftar</Button>
           <PrintButton kind={q.type === 'RQ' ? 'rq' : 'sq'} id={q.id} />
@@ -89,7 +89,7 @@ export default function QuotationDetail() {
         <Card title="Informasi quotation">
           <KVGrid>
             <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />
-            {q.type === 'RQ' && <KV k="Jalur" v={q.shop} />}<KV k="Reference" v={q.reference} /><KV k="Valid until" v={fmtDate(q.valid_until)} /><KV k="Attention" v={q.attention} />
+            <KV k="Reference" v={q.reference} /><KV k="Valid until" v={fmtDate(q.valid_until)} /><KV k="Attention" v={q.attention} />
             <KV k="Perusahaan (PT)" v={q.issuer?.name} />
             <KV k="Payment terms" v={q.payment_terms} /><KV k="Prepared by" v={`${q.prepared_by_name}${q.prepared_by_title ? ' · ' + q.prepared_by_title : ''}`} /><KV k="Approval customer" v={q.customer_approval_date ? `${fmtDate(q.customer_approval_date)}${q.customer_approval_ref ? ' · ' + q.customer_approval_ref : ''}` : '-'} />
             {q.status_note && <KV k="Catatan status" v={q.status_note} />}

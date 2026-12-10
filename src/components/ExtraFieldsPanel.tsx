@@ -16,7 +16,7 @@ export function QuotationRefPicker({ type, value, label, onChange, id }: { type:
   const search = useCallback(async (q: string): Promise<Option[]> => {
     const rows = await rpc<QRef[]>('quotation_refs', { p_type: type, p_search: q.trim() })
     rows.forEach((r) => cache.set(r.id, r))
-    return rows.map((r) => ({ value: r.id, label: r.no, sub: `${r.customer} · ${r.subject} · ${r.status}` }))
+    return rows.map((r) => ({ value: r.id, label: r.no, sub: [r.customer, type === 'SQ' ? r.subject : '', r.status].filter(Boolean).join(' · ') }))
   }, [type, cache])
   return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.get(o.value) ?? null : null)} placeholder={`Cari ${type}…`} emptyHint={`Tidak ada ${type} yang cocok.`} />
 }

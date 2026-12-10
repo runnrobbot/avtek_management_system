@@ -16,13 +16,12 @@ export default function Quotations() {
   const { type: t0 = 'rq' } = useParams(); const type = t0 === 'sq' ? 'SQ' : 'RQ'
   const [sp] = useSearchParams(); const nav = useNavigate(); const { role } = useAuth()
   const [status, setStatus] = useState(sp.get('status') ?? '')
-  const t = useServerTable<Quotation>({ table: 'quotations', searchCols: ['no', 'subject', 'reference', 'customer_snapshot->>name'], eq: { type, status }, defaultSort: { col: 'created_at', asc: false } }, [type])
+  const t = useServerTable<Quotation>({ table: 'quotations', searchCols: type === 'SQ' ? ['no', 'subject', 'reference', 'customer_snapshot->>name'] : ['no', 'reference', 'customer_snapshot->>name'], eq: { type, status }, defaultSort: { col: 'created_at', asc: false } }, [type])
   const cols: Column<Quotation>[] = [
     { key: 'no', header: 'No.', sortKey: 'no', mobile: 'title', cell: (q) => <DocNo>{q.no}</DocNo> },
     { key: 'date', header: 'Tanggal', sortKey: 'quote_date', cell: (q) => fmtDate(q.quote_date) },
     { key: 'cust', header: 'Customer', cell: (q) => q.customer_snapshot.name },
-    { key: 'subj', header: 'Perihal', cell: (q) => q.subject },
-    ...(type === 'RQ' ? [{ key: 'shop', header: 'Jalur', cell: (q: Quotation) => q.shop ?? '-' }] : []),
+    ...(type === 'SQ' ? [{ key: 'subj', header: 'Perihal', cell: (q: Quotation) => q.subject }] : []),
     { key: 'st', header: 'Status', sortKey: 'status', cell: (q) => <Badge>{q.status}</Badge> },
   ]
   return (

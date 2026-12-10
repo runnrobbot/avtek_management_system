@@ -9,7 +9,7 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
-import type { Customer, Issuer, Quotation, QuotationItem, ShopLine } from '@/lib/types'
+import type { Customer, Issuer, Quotation, QuotationItem } from '@/lib/types'
 import { CONDITION_TEMPLATES, DEFAULT_ISSUER } from '@/lib/quotation'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { SignaturePad } from '@/components/ui/SignaturePad'
@@ -29,7 +29,7 @@ export default function QuotationForm() {
   const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id], { live: false })
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
-  const [h, setH] = useState({ no: '', quote_date: '', subject: '', shop: 'Workshop' as ShopLine, reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
+  const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
   const [sig, setSig] = useState<string | null>(null)
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
@@ -39,7 +39,7 @@ export default function QuotationForm() {
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
-    setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, shop: d.q.shop ?? 'Workshop', reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
+    setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {})
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '' })))
   }, [existing.data])
@@ -54,7 +54,7 @@ export default function QuotationForm() {
   const save = () => act.run(async () => {
     setErr(null)
     if (!cust) return setErr('Pilih customer dari Master Customer.')
-    if (!h.subject.trim()) return setErr('Perihal wajib diisi.')
+    if (type === 'SQ' && !h.subject.trim()) return setErr('Perihal wajib diisi.')
     if (!issuer.name.trim()) return setErr('Nama perusahaan (PT) penerbit wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
     if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
@@ -63,7 +63,7 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: h.subject, shop: type === 'RQ' ? h.shop : null, reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {} },
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {} },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section })),
       })
       const cp = currencyPayload(cv, h.currency)
@@ -90,8 +90,7 @@ export default function QuotationForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Customer" required hint="Cari dari Master Customer. Bila belum ada, ketik namanya lalu pilih “Tambah customer baru”.">{(fid) => <CustomerPicker id={fid} allowCreate value={cust?.id ?? null} label={cust?.name} onChange={(c: Customer | null) => { setCust(c ? { id: c.id, name: c.name } : null); if (c && !h.attention) setH((x) => ({ ...x, attention: c.contact })) }} />}</Field>
-            <Field label="Perihal" required className="lg:col-span-2">{(fid) => <input id={fid} className="input" value={h.subject} onChange={(e) => setH({ ...h, subject: e.target.value })} />}</Field>
-            {type === 'RQ' && <Field label="Jalur pekerjaan" required hint="Menentukan PPIC tujuan penerusan.">{(fid) => <select id={fid} className="input" value={h.shop} onChange={(e) => setH({ ...h, shop: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>}
+            {type === 'SQ' && <Field label="Perihal" required className="lg:col-span-2">{(fid) => <input id={fid} className="input" value={h.subject} onChange={(e) => setH({ ...h, subject: e.target.value })} />}</Field>}
             <Field label="Reference" hint="No. RFQ / WO customer">{(fid) => <input id={fid} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
             <Field label="Valid until">{(fid) => <input id={fid} type="date" className="input" value={h.valid_until} onChange={(e) => setH({ ...h, valid_until: e.target.value })} />}</Field>
             <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
