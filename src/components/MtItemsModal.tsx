@@ -17,7 +17,7 @@ export function MtItemsTable({ items }: { items: MtItem[] }) {
     <div className="overflow-x-auto rounded-lg border border-ink-200">
       <table className="w-full text-[12.5px]">
         <thead className="bg-ink-50 text-left text-[11px] uppercase text-ink-500"><tr>
-          <th className="px-2 py-1.5">No.</th><th className="px-2 py-1.5">Part Number</th><th className="px-2 py-1.5">Description</th><th className="px-2 py-1.5">Alt. P/N</th>
+          <th className="px-2 py-1.5">No.</th><th className="px-2 py-1.5">Part Number</th><th className="px-2 py-1.5">Description</th><th className="px-2 py-1.5">Alt. P/N</th><th className="px-2 py-1.5">S/N</th>
           <th className="px-2 py-1.5 text-right">Qty request</th><th className="px-2 py-1.5 text-right">Stok tersedia</th><th className="px-2 py-1.5 text-right">Perlu dibeli</th><th className="px-2 py-1.5">Remarks</th>
         </tr></thead>
         <tbody className="divide-y divide-ink-100">{items.map((i) => {
@@ -26,7 +26,7 @@ export function MtItemsTable({ items }: { items: MtItem[] }) {
             <tr key={i.id}>
               <td className="px-2 py-1.5">{i.line_no}</td>
               <td className="px-2 py-1.5 font-mono">{i.pn}{i.pn_status === 'Pending' && <Badge tone="amber">PENDING</Badge>}</td>
-              <td className="px-2 py-1.5">{i.description}</td><td className="px-2 py-1.5 font-mono">{i.alt_pn || '-'}</td>
+              <td className="px-2 py-1.5">{i.description}</td><td className="px-2 py-1.5 font-mono">{i.alt_pn || '-'}</td><td className="px-2 py-1.5 font-mono">{i.sn || '-'}</td>
               <td className="px-2 py-1.5 text-right">{fmtQty(i.qty_request)} {i.uom}</td>
               <td className="px-2 py-1.5 text-right">{i.qty_available === null ? '-' : fmtQty(i.qty_available)}</td>
               <td className={`px-2 py-1.5 text-right ${buy > 0 ? 'font-semibold text-amber-700' : ''}`}>{fmtQty(buy)}</td>

@@ -9,6 +9,12 @@ const QH = { prepared_by_name: 'Doti Tri Prasetio', prepared_by_title: 'Account 
 const id = {} as Record<string, string>
 const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
 /** Inspeksi Store: semua item RN Pending → Accepted (JO hanya dari item RN yang Accepted). */
+/** Item MT jenis RO yang sudah disetujui MM (sumber Repair Order). */
+const roMtItem = async (pn: string, qty = 1, jo?: string) => {
+  const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO', ...(jo ? { jo_id: jo } : {}) }, [{ part_number_id: id[pn], qty }]])
+  await t.rpc(u.store, 'mt_stock_check', [m, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+  return (await t.one<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [m])).id
+}
 const acceptRn = async (rn: string) => { for (const r of await t.as<{ id: string }>(u.store, `select id from public.rn_items where rn_id = $1 and inspection_status = 'Pending'`, [rn])) await t.rpc(u.store, 'rn_inspect', [r.id, 'Accepted', '', '', '']) }
 
 beforeAll(async () => {
@@ -462,11 +468,18 @@ describe('Pick List, Material Return, Stock Ledger', () => {
 
 describe('US Component: RO, SVC, release, Delivery', () => {
   it('RO terpisah dari PO; komponen At Vendor lalu kembali WIP setelah RN RO Accepted', async () => {
-    id.ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind', us_component_id: id.comp, scope: 'Overhaul' },
-      [{ part_number_id: id['2606672-4'], sn: 'BC1047', qty: 1, unit_price: 1000 }]])
-    expect((await t.one<{ no: string }>(u.purchasing, 'select no from public.repair_orders where id = $1', [id.ro])).no).toMatch(/^RO\.0001\/\d\d\/\d\d$/)
-    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X', us_component_id: id.comp }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /At Vendor/)
-    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ pn: 'MANUAL-1', description: 'manual', qty: 1 }]]), /Master Part Number/)
+    // RO ditarik dari MT jenis RO; US Component tertaut otomatis lewat JO pada MT
+    const mi = await roMtItem('2606672-4', 1, id.jo)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind' }, [{ mt_item_id: mi, qty: 2 }]]), /melebihi sisa MT/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: mi, qty: 1 }]]), /MT jenis RO dibuatkan Repair Order/)
+    id.ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind', scope: 'Overhaul' },
+      [{ mt_item_id: mi, sn: 'BC1047', qty: 1, unit_price: 1000 }]])
+    expect(await t.one(u.purchasing, `select no ~ '^RO\\.0001/\\d\\d/\\d\\d$' as ok, us_component_id, (select mt_item_id from public.ro_items where ro_id = r.id) as mt_item_id from public.repair_orders r where id = $1`, [id.ro]))
+      .toEqual({ ok: true, us_component_id: id.comp, mt_item_id: mi })
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ mt_item_id: mi, qty: 1 }]]), /melebihi sisa MT/)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X', us_component_id: id.comp }, [{ mt_item_id: mi, qty: 1 }]]), /At Vendor/)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Material Ticket jenis RO/)
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /hanya dapat dibuat dari MT jenis RO/)
     const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [id.ro])
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'RO', ro_id: id.ro }, [{ ro_item_id: ri.id, qty: 1 }]])
     const it = await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn])
@@ -606,7 +619,7 @@ describe('Skenario demo Pak Donny', () => {
   })
   it('RO mencatat No. EO; penerimaan RO memakai seri RN/RO; Exim mencatat Freight Cost & Duty Tax', async () => {
     const ven = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Plating Vendor', address: 'Bekasi', contact: 'Pak Ari' }])
-    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_id: ven, vendor_name: 'Plating Vendor', eo_no: ' EO-045/11/26 ', scope: 'Plating Hub' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 10 }]])
+    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_id: ven, vendor_name: 'Plating Vendor', eo_no: ' EO-045/11/26 ', scope: 'Plating Hub' }, [{ mt_item_id: await roMtItem('LPS 2'), qty: 1, unit_price: 10 }]])
     expect(await t.one(u.purchasing, 'select vendor_id from public.repair_orders where id = $1', [ro])).toEqual({ vendor_id: ven })   // tertaut ke Master Vendor
     await t.as(u.maintenance_manager, 'update public.vendors set active = false where id = $1', [ven])
     await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_id: ven, vendor_name: 'Plating Vendor' }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /Deactive/)
@@ -748,7 +761,7 @@ describe('Penomoran & audit', () => {
     const y = new Date().getFullYear()
     await t.rpc(u.maintenance_manager, 'admin_set_counter', [`RO:${y}`, 410])
     await fails(t.rpc(u.maintenance_manager, 'admin_set_counter', [`RO:${y}`, 5]), /mundur/)
-    const p = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'V' }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
+    const p = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'V' }, [{ mt_item_id: await roMtItem('LPS 2'), qty: 1 }]])
     expect((await t.one<{ no: string }>(u.purchasing, 'select no from public.repair_orders where id = $1', [p])).no).toMatch(/^RO\.0411\//)
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V' }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /wajib berasal dari Material Ticket/)
   })

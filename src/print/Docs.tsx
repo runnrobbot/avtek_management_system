@@ -23,7 +23,7 @@ export function gridPages(spec: Spec, bound: Bound, pages: number): DocPage[] {
 }
 export const plainPage = (key: string, node: ReactNode): DocPage => ({ key, node, zoom: 1, margins: { l: 0.45, r: 0.45, t: 0.5, b: 0.5 } })
 
-/* ---------- MT · AT-011R2 (mengikuti halaman PDF form) — 12 baris item per halaman ---------- */
+/* ---------- MT · AT-011R1 (mengikuti form fisik) — 12 baris item per halaman; kolom bernomor 9–17 ---------- */
 export const MT_ROWS = 12
 /** Label header MT dengan lebar tetap agar titik dua sejajar. */
 /** Area tanda tangan digital (kosong bila pemegang akun belum mengatur tanda tangan di Profil). */
@@ -44,15 +44,15 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
         <tr><Box>{lbl('4. JO.')}<b>{d.jo}</b></Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
       </tbody></table>
       <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
-        {/* Kolom S/N dihapus (produksi tidak menentukan SN saat meminta barang); ruangnya untuk P/N & Alt. P/N */}
-        <thead><tr>{th('No.', '5%')}{th('Description', '22%')}{th('P/N.', '18%')}{th('Alt. Part Number', '17%')}{th('Qty. Request', '8%')}{th('Qty. Issued', '8%')}{th('Qty. Balance', '8%')}{th('Remarks', '14%')}</tr></thead>
-        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.pn}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.alt}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
+        <thead><tr>{th('9. No.', '5%')}{th('10. Description', '19%')}{th('11. P/N', '15%')}{th('12. Alt. Part Number', '15%')}{th('13. S/N', '10%')}{th('14. Qty Request', '7%')}{th('15. Qty Issued', '7%')}{th('16. Qty Balance', '7%')}{th('17. Remarks', '15%')}</tr></thead>
+        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.pn}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.alt}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
       </table>
       {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
         <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, verticalAlign: 'top' }}>Requested by,<Sig src={d.requestedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
         <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<Sig src={d.storeSig} h={36} /><div style={{ height: 16, fontWeight: 700 }}>{d.storeKeeper}</div><div>(Stock Keeper)</div></td>
-        <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by<Sig src={d.approvedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
+        <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by,<Sig src={d.approvedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
       </tr></tbody></table>}
+      {last && <div style={{ textAlign: 'right', fontSize: 9, paddingTop: 3 }}>Distribution: Original PPIC. Yellow Copy Production, Blue Work Package, Red Purchasing</div>}
       {pages > 1 && <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 10, paddingTop: 4 }}>Page {page + 1}/{pages}</div>}
     </div>
   )

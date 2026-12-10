@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Download, PackageCheck, Plus, Send, Trash2, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -10,17 +10,16 @@ import { EximPanel } from '@/components/EximPanel'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
-import { roTotals, searchTerm, vendorLines } from '@/lib/rules'
-import type { PartNumber, RepairOrder, RoItem, UsComponent, Vendor } from '@/lib/types'
+import { roTotals, vendorLines } from '@/lib/rules'
+import type { MaterialTicket, MtItem, RepairOrder, RoItem, UsComponent, Vendor } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
-import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
-import { AttachmentsPanel, AuditTrail, DocNo, PnPicker, VendorPicker } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
@@ -62,7 +61,7 @@ function RoList() {
     { key: 'date', header: 'Date', sortKey: 'ro_date', cell: (r) => fmtDate(r.ro_date) },
     { key: 'vendor', header: 'Vendor', cell: (r) => r.vendor_name },
     { key: 'scope', header: 'Scope', cell: (r) => r.scope || '-' },
-    { key: 'us', header: 'US Component', cell: (r) => r.us_component_id ? <Badge tone="blue">Terhubung</Badge> : '-' },
+    { key: 'mt', header: 'MT / US Component', cell: (r) => r.mt_id || r.us_component_id ? <span className="flex gap-1">{r.mt_id && <Badge tone="brand">MT</Badge>}{r.us_component_id && <Badge tone="blue">US</Badge>}</span> : '-' },
     { key: 'awb', header: 'AWB Exp / Imp', cell: (r) => <span className="font-mono text-[12px]">{r.exp_awb || '-'} / {r.imp_awb || '-'}</span> },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
   ]
@@ -82,43 +81,42 @@ function RoList() {
   )
 }
 
-interface Line { part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number }
-const blankLine = (): Line => ({ part_number_id: null, pn: '', description: '', sn: '', qty: 1, uom: 'EA', remarks: '', unit_price: 0 })
-const fromMaster = (p: PartNumber | null): Partial<Line> => p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '', uom: 'EA' }
+/** Baris RO dari item MT jenis RO. Qty dibatasi sisa MT yang belum dibuatkan RO. */
+interface Line { key: string; mt: Pick<MaterialTicket, 'id' | 'no'>; item: MtItem; sn: string; qty: number; remarks: string; unit_price: number; use: boolean }
+type PendingRoMt = Pick<MaterialTicket, 'id' | 'no' | 'mt_date' | 'requested_by_name' | 'header_customer' | 'header_sn' | 'header_description'> & { mt_items: MtItem[] }
+const roRest = (i: Pick<MtItem, 'qty_request' | 'qty_ordered'>) => Math.max(0, i.qty_request - i.qty_ordered)
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
-  const [comp, setComp] = useState<UsComponent | null>(null)
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
-  const [lines, setLines] = useState<Line[]>([blankLine()]); const [err, setErr] = useState<string | null>(null)
+  const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
-  const pickComp = (c: UsComponent | null) => {
-    setComp(c); if (!c) return
-    setLines([{ ...blankLine(), sn: c.sn, remarks: c.scope }])
-    // PN komponen dicocokkan ke Master Part Number; bila belum terdaftar, user memilih dari master secara manual.
-    void must<PartNumber[]>(sb().from('part_numbers').select('*').eq('pn', c.pn).eq('active', true).limit(1)).then((r) => { if (r[0]) setLines((x) => x.map((l, k) => (k === 0 && !l.part_number_id ? { ...l, ...fromMaster(r[0]) } : l))) })
+  // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
+  const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_sn, header_description, mt_items(*)')
+    .eq('stage', 'Approved').eq('mt_kind', 'RO').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => roRest(i) > 0)), [])
+  const picked = [...new Set(lines.map((l) => l.mt.id))]
+  const addMt = (m: PendingRoMt) => {
+    const open = [...m.mt_items].sort((a, b) => a.line_no - b.line_no).filter((i) => roRest(i) > 0)
+    setLines((x) => [...x, ...open.map((i) => ({ key: i.id, mt: m, item: i, sn: open.length === 1 ? m.header_sn : '', qty: roRest(i), remarks: i.remarks, unit_price: 0, use: true }))])
+    setH((x) => (x.scope ? x : { ...x, scope: m.header_description }))
   }
-  useEffect(() => { const id = sp.get('us'); if (id) void must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single()).then(pickComp, (e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const cache = useRef(new Map<string, UsComponent>()).current
-  const searchComp = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('us_components').select('*').in('status', ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage']).order('created_at', { ascending: false }).limit(25)
-    const s = searchTerm(q); if (s) r = r.or(`pn.ilike.*${s}*,sn.ilike.*${s}*,description.ilike.*${s}*,customer_name.ilike.*${s}*`)
-    const rows = await must<UsComponent[]>(r); rows.forEach((c) => cache.set(c.id, c))
-    return rows.map((c) => ({ value: c.id, label: `${c.description} · SN ${c.sn || '-'}`, sub: `${c.pn} · ${c.customer_name} · ${c.status}` }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const tot = roTotals(lines, h.vat_rate, h.discount)
-  const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  const dropMt = (id: string) => setLines((x) => x.filter((l) => l.mt.id !== id))
+  useEffect(() => { const id = sp.get('mt'); const m = id && pending.data?.find((x) => x.id === id); if (m && !picked.includes(m.id)) addMt(m) // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending.data])
+  const used = lines.filter((l) => l.use)
+  const tot = roTotals(used, h.vat_rate, h.discount)
+  const setL = (k: string, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const split = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
   const submit = () => act.run(async () => {
     setErr(null)
     if (!h.vendor_name.trim()) return setErr('Vendor wajib diisi.')
-    const bad = lines.findIndex((l) => !l.part_number_id || !(l.qty > 0) || l.unit_price < 0)
-    if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, harga ≥ 0 wajib.`)
+    if (!used.length) return setErr('RO minimal berisi satu item dari Material Ticket jenis RO yang disetujui.')
+    const bad = used.find((l) => !(l.qty > 0) || l.qty > roRest(l.item) || l.unit_price < 0)
+    if (bad) return setErr(`${bad.item.pn} (MT ${bad.mt.no}): qty harus > 0 dan ≤ sisa MT (${fmtQty(roRest(bad.item))}); harga ≥ 0.`)
     if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     try {
-      const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments), us_component_id: comp?.id ?? null }, p_items: lines })
+      const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
+        p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, remarks: l.remarks, unit_price: l.unit_price })) })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -129,8 +127,16 @@ function RoForm() {
     <>
       <PageHeader title="Buat Repair Order" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
-        <Card title="US Component (opsional)" subtitle="Bila diisi, status komponen menjadi At Vendor sampai RO diterima kembali melalui Receiving Notice.">
-          <div className="max-w-xl"><AsyncCombobox value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => pickComp(o ? cache.get(o.value) ?? null : null)} placeholder="Cari komponen (PN/SN/customer)…" /></div>
+        <Card title="Material Ticket jenis RO" subtitle="MT jenis RO yang disetujui Maintenance Manager dan belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya. US Component dari JO pada MT tertaut otomatis (status At Vendor)." pad={false}>
+          {pending.error ? <p className="p-4 text-[13px] text-signal-600">{pending.error.message}</p> : !pending.data ? <p className="p-4 text-[13px] text-ink-500">Memuat MT…</p>
+            : !pending.data.length ? <p className="p-4 text-[13px] text-ink-500">Tidak ada MT jenis RO yang menunggu Repair Order.</p>
+            : <ul className="max-h-72 divide-y divide-ink-100 overflow-y-auto">{pending.data.map((m) => { const on = picked.includes(m.id); return (
+              <li key={m.id}><label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-ink-50">
+                <input type="checkbox" className="size-4 accent-brand-500" checked={on} onChange={(e) => (e.target.checked ? addMt(m) : dropMt(m.id))} />
+                <span className="font-mono text-[13px] font-semibold">{m.no}</span>
+                <span className="text-[12px] text-ink-500">{fmtDate(m.mt_date)} · {m.requested_by_name}{m.header_customer ? ` · ${m.header_customer}` : ''}</span>
+                <span className="ml-auto text-[12px] text-ink-600">{m.mt_items.filter((i) => roRest(i) > 0).length} item</span>
+              </label></li>) })}</ul>}
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -145,18 +151,18 @@ function RoForm() {
             <div className="sm:col-span-2 lg:col-span-3">{area('comments', 'Comments (satu per baris, dicetak)')}</div>
           </div>
         </Card>
-        <Card title="Item" actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankLine()])}>Tambah</Button>}>
-          <div className="space-y-2">{lines.map((l, i) => (
-            <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-              <Field label="Part Number" required hint="Dari Master Part Number" className="sm:col-span-3 lg:col-span-3">{(id) => <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, fromMaster(p))} />}</Field>
-              <Field label="Description" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled readOnly />}</Field>
-              <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-              <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
-              <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.uom} disabled readOnly />}</Field>
-              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
-              <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
-              <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
-            </div>))}</div>
+        <Card title="Item (dari MT jenis RO)">
+          {!lines.length ? <p className="text-[13px] text-ink-500">Centang MT jenis RO pada daftar di atas.</p> : <div className="space-y-2">{lines.map((l) => (
+            <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
+              <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setL(l.key, { use: e.target.checked })} />
+                <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
+              <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} disabled={!l.use} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>
+              <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={roRest(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
+              <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.item.uom} disabled readOnly />}</Field>
+              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
+              <div className="flex justify-end lg:col-span-2"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</Button></div>
+              <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
+            </div>))}</div>}
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
             <div className="flex justify-between text-ink-500"><dt>Discount</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
@@ -177,13 +183,14 @@ function RoDetail() {
     const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
     const items = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', id).order('line_no'))
     const comp = r.us_component_id ? await must<UsComponent>(sb().from('us_components').select('*').eq('id', r.us_component_id).single()) : null
+    const mts = await must<{ mt_id: string; material_tickets: { no: string } | null }[]>(sb().from('ro_items').select('mt_id, material_tickets(no)').eq('ro_id', id).not('mt_id', 'is', null))
     const dos = canRead(role, 'do') ? await must<{ id: string; no: string; do_date: string }[]>(sb().from('delivery_orders').select('id, no, do_date').eq('ro_id', id).order('created_at')) : null
     const rqNo = await quotationNo('RQ', r.rq_id)
-    return { r, items, comp, dos, rqNo }
+    return { r, items, comp, dos, rqNo, mts: [...new Map(mts.map((x) => [x.mt_id, x.material_tickets?.no ?? '-'])).entries()] }
   }, [id, role])
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { r, items, comp, dos, rqNo } = data
+  const { r, items, comp, dos, rqNo, mts } = data
   const tot = roTotals(items, r.vat_rate, r.discount)
   const cols: Column<RoItem>[] = [
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
@@ -201,6 +208,7 @@ function RoDetail() {
       <PageBody>
         <Card title="Header">
           <KVGrid><KV k="Date" v={fmtDate(r.ro_date)} /><KV k="Reference" v={r.reference} /><KV k="No. EO" v={r.eo_no || '-'} mono /><KV k="Scope" v={r.scope} /><KV k="Buyer" v={r.buyer} /><KV k="Ship via / method" v={`${r.ship_via || '-'} / ${r.method || '-'}`} /><KV k="Terms / FOB" v={`${r.terms || '-'} / ${r.fob || '-'}`} />
+            <KV k="Material Ticket" v={mts.length ? <span className="flex flex-wrap gap-2">{mts.map(([mid, no]) => <Link key={mid} className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${mid}`}>{no}</Link>)}</span> : '-'} />
             <KV k="US Component" v={comp ? <Link className="text-brand-600 hover:underline" to={`/us/${comp.id}`}>{comp.description} · SN {comp.sn}</Link> : '-'} /></KVGrid>
           {r.comments.length > 0 && <p className="mt-3 whitespace-pre-line rounded-lg bg-ink-50 p-3 text-[12.5px]">{r.comments.join('\n')}</p>}
         </Card>

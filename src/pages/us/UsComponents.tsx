@@ -116,7 +116,7 @@ function UsDetail() {
           {active && canDo(role, 'us.review') && <Button v="secondary" icon={ClipboardEdit} onClick={openReview}>Review / scope</Button>}
           {active && !c.jo_id && canDo(role, 'jo.create') && <Button icon={Wrench} onClick={() => nav(`/jo/new?us=${c.id}`)}>Terbitkan JO</Button>}
           {active && canDo(role, 'us.progress') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
-          {active && c.jo_id && canDo(role, 'ro.create') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" onClick={() => nav(`/purchasing/ro/new?us=${c.id}`)}>Buat RO (sub-contract)</Button>}
+          {active && c.jo_id && canDo(role, 'ro.create') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
           {c.svc === 'SVC' && c.status === 'Completed' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />

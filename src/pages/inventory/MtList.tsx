@@ -33,7 +33,7 @@ export default function MtList() {
   ]
   return (
     <>
-      <PageHeader title="Material Ticket (AT-011R2)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
+      <PageHeader title="Material Ticket (AT-011R1)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
         subtitle="Mengontrol permintaan, pengeluaran, dan saldo kebutuhan material: Qty Request, Qty Issued, Qty Balance. Alur: permintaan → stock check Store → approval Maintenance Manager → Pick List / Purchasing."
         actions={canCreateMt(role, pages) && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />
       <PageBody>

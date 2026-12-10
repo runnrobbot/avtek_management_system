@@ -712,5 +712,9 @@
 "Interchange {0} → {1}. {2}",
 "MOQ item {0}: PO QTY {1} (MT QTY {2}) - {3}",
 "MOQ · MT",
-"· qty"
+"· qty",
+"· MT",
+"MT / US Component",
+"13. S/N",
+"17. Remarks"
 ]

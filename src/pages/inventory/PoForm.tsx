@@ -56,6 +56,7 @@ export default function PoForm() {
     if (mts.some((m) => m.id === mtId)) return
     const m = await must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', mtId).single())
     if (m.stage !== 'Approved') { setErr(`MT ${m.no} belum disetujui (${m.stage}).`); return }
+    if (m.mt_kind === 'RO') { setErr(`MT ${m.no} berjenis RO: buat Repair Order, bukan PO.`); return }
     const items = await must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', mtId).order('line_no'))
     const open = items.filter((i) => purchaseNeed(i) > 0)
     if (!open.length) { setErr(`MT ${m.no} tidak memiliki kebutuhan pembelian yang belum dipesan.`); return }
@@ -64,12 +65,12 @@ export default function PoForm() {
   const dropMt = (id: string) => { setMts((x) => x.filter((m) => m.id !== id)); setMtLines((x) => x.filter((l) => l.mt.id !== id)) }
   // daftar MT pending (Approved, masih ada kebutuhan pembelian) yang dapat dipilih sekaligus untuk digabung ke PO
   const pending = useAsync(async () => (await must<PendingMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, mt_items(qty_request, qty_available, qty_ordered)')
-    .eq('stage', 'Approved').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => purchaseNeed(i) > 0)), [])
+    .eq('stage', 'Approved').neq('mt_kind', 'RO').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => purchaseNeed(i) > 0)), [])
   useEffect(() => { const id = sp.get('mt'); if (id) void addMt(id).catch((e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const searchMt = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('material_tickets').select('id, no, source, requested_by_name').eq('stage', 'Approved').order('created_at', { ascending: false }).limit(25)
+    let r = sb().from('material_tickets').select('id, no, source, requested_by_name').eq('stage', 'Approved').neq('mt_kind', 'RO').order('created_at', { ascending: false }).limit(25)
     const s = searchTerm(q); if (s) r = r.ilike('no', `%${s}%`)
     return (await must<Pick<MaterialTicket, 'id' | 'no' | 'source' | 'requested_by_name'>[]>(r)).map((m) => ({ value: m.id, label: m.no, sub: `${m.source} · ${m.requested_by_name}` }))
   }, [])

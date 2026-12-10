@@ -51,7 +51,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
   { key: 'vendor', label: 'Master Vendor / Supplier', note: 'Menu saja — data vendor tetap dapat dipilih di form lain.' },
   { key: 'quotation', label: 'Repair & Sales Quotation (RQ/SQ)' },
-  { key: 'mt', label: 'Material Ticket (AT-011R2)' },
+  { key: 'mt', label: 'Material Ticket (AT-011R1)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },
   { key: 'ro', label: 'Repair Order (AT-107)' },
   { key: 'rn', label: 'Receiving Notice (AT-008R1)' },

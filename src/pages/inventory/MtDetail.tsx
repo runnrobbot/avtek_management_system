@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Replace, ShoppingCart, Unlock, XCircle } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Replace, ShoppingCart, Unlock, Wrench, XCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -79,6 +79,7 @@ export default function MtDetail() {
     { key: 'pn', header: 'P/N', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>
       {i.original_pn && <span className="block text-[11px] text-amber-700">Interchange dari {i.original_pn}</span>}
       {canSwap && i.qty_issued === 0 && <Button size="sm" v="ghost" icon={Replace} className="mt-1" onClick={() => setSwap({ item: i, pn: null, note: '' })}>Ganti PN</Button>}</> },
+    { key: 'sn', header: 'S/N', cell: (i) => i.sn ? <span className="font-mono text-[12px]">{i.sn}</span> : '-' },
     { key: 'req', header: 'Qty request', align: 'right', cell: (i) => `${fmtQty(i.qty_request)} ${i.uom}` },
     { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => fmtQty(i.qty_available) },
     { key: 'need', header: 'Perlu beli', align: 'right', cell: (i) => i.qty_available === null ? '-' : fmtQty(purchaseNeed(i) + i.qty_ordered) },
@@ -101,7 +102,8 @@ export default function MtDetail() {
           {canDo(role, 'mt.approve') && editable && <Button v="ghost" icon={Unlock} onClick={() => setEditOpen(true)}>Buka akses edit</Button>}
           {canDo(role, 'po.create') && !canDo(role, 'mt.approve') && editable && !m.edit_requested_at && <Button v="ghost" icon={Replace} onClick={() => setEditReq(true)}>Ajukan edit (interchange PN)</Button>}
           {canDo(role, 'pl.issue') && m.stage === 'Approved' && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
-          {canDo(role, 'po.create') && m.stage === 'Approved' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
+          {canDo(role, 'po.create') && m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
+          {canDo(role, 'ro.create') && m.stage === 'Approved' && m.mt_kind === 'RO' && items.some((i) => i.qty_request > i.qty_ordered) && <Button v="secondary" icon={Wrench} onClick={() => nav(`/purchasing/ro/new?mt=${m.id}`)}>Buat RO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
           {isRequester && !m.edit_open && (m.stage === 'Submitted' || m.stage === 'Pending Approval') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
@@ -112,8 +114,8 @@ export default function MtDetail() {
         {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
         {m.edit_open && <Alert kind="warn" title="MT dibuka untuk edit interchange PN">Purchasing dapat mengganti PN item dengan PN pengganti yang sudah didaftarkan Engineering di Master Part Number (tombol “Ganti PN” pada tabel item). Nomor MT tetap. MT tidak dapat dibuatkan PO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
         {m.stage === 'Approved' && !m.edit_open && m.edit_requested_at && <Alert kind="info" title={`Purchasing mengajukan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{canDo(role, 'mt.approve') && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
-        {m.stage === 'Approved' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
-        <Card title="Header (AT-011R2)">
+        {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
+        <Card title="Header (AT-011R1)">
           <KVGrid>
             <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
             <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />

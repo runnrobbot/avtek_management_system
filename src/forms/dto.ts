@@ -137,6 +137,6 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
-export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
+export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
   requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
 export interface PLPrint { /** (15) Pick List No. */ no: string; name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string }
