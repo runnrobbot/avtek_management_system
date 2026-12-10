@@ -37,9 +37,10 @@ export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- JO · AT-009
-export interface JOPrint { no: string; issuedBy: string; ecd: string; customer: string; custRo: string; amend: string; part: string; pn: string; sn: string; qty: string; main: string; add: string; date: string }
-export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'] }
-export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') } } })
+export interface JOPrint { no: string; issuedBy: string; issuedSig?: string | null; ecd: string; customer: string; custRo: string; amend: string; part: string; pn: string; sn: string; qty: string; main: string; add: string; date: string }
+// fit: No. JO (JO-HR panjang) & Customer dikecilkan / turun 2–3 baris agar tidak merusak tata letak; issuedSig: tanda tangan digital penerbit
+export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4'], images: { issuedSig: { from: 'C13', to: 'F13' } } }
+export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') }, images: { issuedSig: p.issuedSig } } })
 
 // ---------- PO · AT-069
 export interface POPrint { attn: string; signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
@@ -136,5 +137,6 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
-export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string }
+export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
+  requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
 export interface PLPrint { /** (15) Pick List No. */ no: string; name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string }

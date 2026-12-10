@@ -62,12 +62,12 @@ export interface JobOrder {
   /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string
 }
 /** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
-export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HC' | 'HN'
+export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HS' | 'HM'
 export const JO_TYPES: { value: JoType; label: string }[] = [
   { value: 'CS', label: 'JO.Civil Caplist' }, { value: 'MC', label: 'JO.Militer Caplist/No Cap' }, { value: 'CN', label: 'JO.Civil No Cap' }, { value: 'INT', label: 'JO.Int (Internal)' },
-  { value: 'HC', label: 'JO Hangar Caplist' }, { value: 'HN', label: 'JO Hangar No Caplist' },
+  { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' },
 ]
-export const JO_HANGAR_TYPES: JoType[] = ['HC', 'HN']
+export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM']
 export interface StageMh { plan?: number; actual?: number }
 export interface UsComponent {
   id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
@@ -82,11 +82,11 @@ export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected'
 export const MT_REQUIREMENTS = ['Procure', 'Repair', 'Support', 'Other'] as const
 export type MtRequirement = (typeof MT_REQUIREMENTS)[number]
 export interface MaterialTicket {
-  id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'
+  id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
   ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
-  approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
+  approved_by?: string | null; approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null
-  /** Jenis MT: Stock (MT.SUP.…) atau Repair (MT.…). */ mt_kind: 'Stock' | 'Repair'
+  /** Jenis MT: Support (MT.SUP.…) atau Repair (MT.…). */ mt_kind: 'Support' | 'Repair'
   /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
 }
 export interface MtItem {

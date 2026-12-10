@@ -3,9 +3,11 @@ import {
   Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
+import type { Role } from '@/lib/types'
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; read: keyof typeof READ; short?: string }
-export interface NavSection { title: string; items: NavItem[] }
+/** roleTitle: judul kategori mengikuti role yang aktif (mis. Production, Store, Purchasing). */
+export interface NavSection { title: string; items: NavItem[]; roleTitle?: Partial<Record<Role, string>> }
 
 export const NAV: NavSection[] = [
   { title: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, read: 'any', short: 'Home' }] },
@@ -19,7 +21,7 @@ export const NAV: NavSection[] = [
     { to: '/sales/rq', label: 'Repair Quotation (RQ)', icon: FileText, read: 'quotation' },
     { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
   ] },
-  { title: 'Inventory & Material', items: [
+  { title: 'Inventory & Material', roleTitle: { production: 'Production', store: 'Store', purchasing: 'Purchasing', ppic_workshop: 'PPIC Workshop', ppic_hangar: 'PPIC Hangar' }, items: [
     { to: '/mt', label: 'Material Ticket (AT-011R2)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
     { to: '/purchasing/ro', label: 'Repair Order (AT-107)', icon: Wrench, read: 'ro' },

@@ -1613,5 +1613,18 @@
 "Tersimpan di sistem, tidak dicetak.": "Stored in the system, not printed.",
 "Tidak ada data US Component untuk diunduh.": "No US Component data to download.",
 "Ubah ECD": "Change ECD",
-"Unduh laporan": "Download report"
+"Unduh laporan": "Download report",
+"3 karakter, diisi manual, mis. CGK / HLP.": "3 characters, entered manually, e.g. CGK / HLP.",
+"Isian bebas, mis. STOK, TOOLS, AOG. Tidak dicetak.": "Free text, e.g. STOCK, TOOLS, AOG. Not printed.",
+"Jenis JO Hangar wajib dipilih: Cap Civil atau Cap Military.": "Select a Hangar JO type: Cap Civil or Cap Military.",
+"Jenis MT wajib dipilih: Support atau Repair.": "Select an MT type: Support or Repair.",
+"Jenis MT wajib Support atau Repair.": "MT type must be Support or Repair.",
+"Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).": "Hangar JO location code must be 3 characters (e.g. CGK).",
+"Pilih Jenis MT terlebih dahulu: Support atau Repair.": "Select the MT type first: Support or Repair.",
+"Referensi order — terisi otomatis dari JO": "Order reference — filled automatically from the JO",
+"Register pesawat JO Hangar wajib diisi (mis. PK-ABC atau HR3604360).": "Hangar JO aircraft register is required (e.g. PK-ABC or HR3604360).",
+"Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support (nomor MT.SUP.…), lalu pilih seri unitnya.": "The SUP series is no longer used. For a support MT choose MT type Support (number MT.SUP.…), then select its unit series.",
+"Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.": "The SUP series is no longer used. For a support MT choose MT type Support, then fill in its unit series.",
+"Sipil mis. PK-ABC; militer mis. HR3604360.": "Civil e.g. PK-ABC; military e.g. HR3604360.",
+"Tools, test bench, pendukung produksi. Nomor: MT.SUP.0001/MM/YY/<SERI>": "Tools, test bench, production support. Number: MT.SUP.0001/MM/YY/<SERIES>"
 }

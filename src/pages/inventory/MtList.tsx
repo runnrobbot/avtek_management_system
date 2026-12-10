@@ -20,7 +20,7 @@ export default function MtList() {
   const cols: Column<MaterialTicket & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'no', header: 'MT No', sortKey: 'no', mobile: 'title', cell: (m) => <DocNo>{m.no}</DocNo> },
     { key: 'date', header: 'Tanggal', sortKey: 'mt_date', cell: (m) => fmtDate(m.mt_date) },
-    { key: 'kind', header: 'Jenis', cell: (m) => <Badge tone={m.mt_kind === 'Stock' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge> },
+    { key: 'kind', header: 'Jenis', cell: (m) => <Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge> },
     { key: 'src', header: 'Sumber', cell: (m) => MT_SOURCE_LABEL[m.source] },
     { key: 'jo', header: 'JO', cell: (m) => m.job_orders?.jo_no ?? '-' },
     { key: 'pri', header: 'Priority', cell: (m) => <Badge>{m.priority}</Badge> },

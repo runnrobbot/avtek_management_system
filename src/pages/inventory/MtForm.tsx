@@ -17,10 +17,10 @@ import { MT_SOURCE_LABEL } from './MtList'
 
 interface NewPn { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }
 /** newPn terisi = PN belum ada di Master; diketik pemohon, baris MT berstatus PENDING sampai Engineering mendaftarkannya. */
-interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; remarks: string; avail?: number }
+interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; remarks: string; avail?: number }
 const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'EA', category: '', manufacturer: '', note: '' })
-const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', remarks: '' })
-// Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>, mis. BRK, PRP. MT stok ditandai lewat Jenis MT Stock (MT.SUP.…), bukan seri SUP. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
+const blank = (): Line => ({ pn: null, newPn: null, qty: 1, remarks: '' })
+// Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>, mis. BRK, PRP. MT pendukung (tools, test bench, dll.) ditandai lewat Jenis MT Support (MT.SUP.…), bukan seri SUP. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: '', RQ: '' }
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
@@ -30,8 +30,9 @@ export default function MtForm() {
   const sources = role ? MT_SOURCE_BY_ROLE[role] ?? [] : []
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
   // Jenis MT wajib dipilih oleh semua role; tidak ada nilai bawaan
-  const [kind, setKind] = useState<'Stock' | 'Repair' | ''>('')
-  const [unit, setUnit] = useState(''); const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'AOG'>('Normal'); const [ecd, setEcd] = useState(''); const [note, setNote] = useState('')
+  const [kind, setKind] = useState<'Support' | 'Repair' | ''>('')
+  // Priority isian bebas (mis. STOK, TOOLS, AOG); kolom Notes dihapus — catatan per item lewat Remarks
+  const [unit, setUnit] = useState(''); const [priority, setPriority] = useState(''); const [ecd, setEcd] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
   // AT-011R2: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO / quotation, tetap dapat diubah
   const [requirement, setRequirement] = useState<MtRequirement | ''>('')
@@ -75,16 +76,16 @@ export default function MtForm() {
   const submit = () => act.run(async () => {
     setErr(null)
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
-    if (!kind) return setErr('Pilih Jenis MT terlebih dahulu: Stock atau Repair.')
+    if (!kind) return setErr('Pilih Jenis MT terlebih dahulu: Support atau Repair.')
     if (!requirement) return setErr('Pilih Requirement terlebih dahulu: Procure, Repair, Support, atau Other.')
     if (!/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
-    if (unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT stok pilih Jenis MT Stock, lalu isi seri unitnya.')
+    if (unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.')
     if ((source === 'SQ' || source === 'RQ') && !quote) return setErr(`Pilih ${source} yang sudah disetujui customer.`)
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
     try {
-      const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, ...hd, unit_code: unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, priority, ecd: ecd || null, note },
-        p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id }), qty: l.qty, sn: l.sn, remarks: l.remarks })) })
+      const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, ...hd, unit_code: unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, priority: priority.trim() || 'Normal', ecd: ecd || null },
+        p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id }), qty: l.qty, remarks: l.remarks })) })
       toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -96,20 +97,20 @@ export default function MtForm() {
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Jenis MT" required hint={kind === 'Stock' ? 'Nomor: MT.SUP.0001/MM/YY/<SERI>' : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as 'Stock' | 'Repair' | '')}><option value="">Pilih jenis MT…</option><option value="Stock">Stock</option><option value="Repair">Repair</option></select>}</Field>
+            <Field label="Jenis MT" required hint={kind === 'Support' ? 'Tools, test bench, pendukung produksi. Nomor: MT.SUP.0001/MM/YY/<SERI>' : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as 'Support' | 'Repair' | '')}><option value="">Pilih jenis MT…</option><option value="Repair">Repair</option><option value="Support">Support</option></select>}</Field>
             <Field label="Seri MT (kode unit)" required hint={hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Kode unit 2–5 huruf, mis. PRP, BRK, AVI.'}>{(id) => hasSeries
               ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
             <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
-            <Field label="Priority" hint="Tidak dicetak.">{(id) => <select id={id} className="input" value={priority} onChange={(e) => setPriority(e.target.value as 'Normal')}><option>Normal</option><option>Urgent</option><option>AOG</option></select>}</Field>
-            <Field label="8. ECD">{(id) => <input id={id} type="date" className="input" value={ecd} onChange={(e) => setEcd(e.target.value)} />}</Field>
+            <Field label="Priority" hint="Isian bebas, mis. STOK, TOOLS, AOG. Tidak dicetak.">{(id) => <input id={id} className="input" maxLength={100} value={priority} onChange={(e) => setPriority(e.target.value)} placeholder="NORMAL" />}</Field>
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint="Hanya quotation yang disetujui customer." className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
             <Field label="Job Order" hint={source === 'PRODUCTION' && !jo ? 'Disarankan: tanpa JO, pemakaian material tidak dapat ditelusuri ke pekerjaan.' : 'P/N & S/N header MT diambil dari JO.'} className="sm:col-span-2">{(id) => <JoPicker id={id} value={jo?.id ?? null} label={jo?.jo_no} onChange={pickJo} />}</Field>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
             <Field label="5. Customer" hint="Terisi otomatis dari JO / quotation." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
             <Field label="6. Description" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.description} onChange={(e) => setHd({ ...hd, description: e.target.value })} />}</Field>
-            <Field label="7. P/N." hint="Terisi otomatis dari JO.">{(id) => <input id={id} className="input font-mono" value={hd.header_pn} onChange={(e) => setHd({ ...hd, header_pn: e.target.value })} />}</Field>
-            <Field label="7. S/N.">{(id) => <input id={id} className="input font-mono" value={hd.header_sn} onChange={(e) => setHd({ ...hd, header_sn: e.target.value })} />}</Field>
-            <Field label="Catatan" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+            <Field label="7. Part Number" hint="Terisi otomatis dari JO." className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={hd.header_pn} onChange={(e) => setHd({ ...hd, header_pn: e.target.value })} />}</Field>
+            <Field label="7. SN" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={hd.header_sn} onChange={(e) => setHd({ ...hd, header_sn: e.target.value })} />}</Field>
+            <Field label="8. ECD" className="sm:col-span-2">{(id) => <input id={id} type="date" className="input" value={ecd} onChange={(e) => setEcd(e.target.value)} />}</Field>
           </div>
         </Card>
         <Card title="Item material" subtitle="Pilih PN dari Master Part Number. Bila PN belum terdaftar, klik «PN baru» lalu ketik PN-nya; baris tersebut PENDING sampai diverifikasi Engineering. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
@@ -121,15 +122,14 @@ export default function MtForm() {
                 <motion.div key={i} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                   <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                     {l.newPn ? <>
-                      <Field label={`${i + 1}. PN baru`} required hint="Belum ada di Master; diverifikasi Engineering" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={l.newPn!.pn} onChange={(e) => setL(i, { newPn: { ...l.newPn!, pn: e.target.value } })} />}</Field>
-                      <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(id) => <input id={id} className="input" value={l.newPn!.description} onChange={(e) => setL(i, { newPn: { ...l.newPn!, description: e.target.value } })} />}</Field>
+                      <Field label={`${i + 1}. PN baru`} required hint="Belum ada di Master; diverifikasi Engineering" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" value={l.newPn!.pn} onChange={(e) => setL(i, { newPn: { ...l.newPn!, pn: e.target.value } })} />}</Field>
+                      <Field label="Description" required className="sm:col-span-3 lg:col-span-5">{(id) => <input id={id} className="input" value={l.newPn!.description} onChange={(e) => setL(i, { newPn: { ...l.newPn!, description: e.target.value } })} />}</Field>
                       <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.newPn!.uom} onChange={(e) => setL(i, { newPn: { ...l.newPn!, uom: e.target.value.toUpperCase() } })} />}</Field>
                     </> : <>
-                      <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-4">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} />}</Field>
-                      <div className="text-[12px] text-ink-600 sm:col-span-6 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
+                      <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-5">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} />}</Field>
+                      <div className="text-[12px] text-ink-600 sm:col-span-6 lg:col-span-4 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
                     </>}
                     <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
-                    <Field label="S/N" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                     <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-2">
                       {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null })}>Pilih dari Master</Button>
                         : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}

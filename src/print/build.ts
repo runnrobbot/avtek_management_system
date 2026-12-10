@@ -16,6 +16,12 @@ const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().
 const many = async <T,>(table: string, col: string, id: string) => must<T[]>(sb().from(table).select('*').eq(col, id).order('line_no'))
 
 /** Nama lengkap pengguna (penanda tangan) dari profil; kosong bila tidak ada / tidak terbaca. */
+/** Tanda tangan digital pemegang akun (diatur di halaman Profil). */
+async function personSig(id: string | null | undefined): Promise<string | null> {
+  if (!id) return null
+  const { data } = await sb().from('profiles').select('signature').eq('id', id).maybeSingle()
+  return (data as { signature: string | null } | null)?.signature ?? null
+}
 async function personName(id: string | null | undefined): Promise<string> {
   if (!id) return ''
   const { data } = await sb().from('profiles').select('full_name, email').eq('id', id).maybeSingle()
@@ -40,7 +46,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'jo': {
       const j = await one<JobOrder>('job_orders', id)
       const issuedBy = await personName(j.created_by)
-      const { bound, pages } = bindJO({ issuedBy, no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, main: j.main_work, add: j.additional_work, date: j.jo_date })
+      const { bound, pages } = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, main: j.main_work, add: j.additional_work, date: j.jo_date })
       return { title: `Job Order ${j.jo_no}`, code: FORM_CODE.jo, fileName: file('AT-009', j.jo_no), pages: gridPages(JO_SPEC, bound, pages) }
     }
     case 'po': {
@@ -76,7 +82,8 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
       const jo = m.jo_id ? await one<JobOrder>('job_orders', m.jo_id) : null
       const d: MTPrint = { date: m.mt_date, no: m.no, requirement: m.requirement ?? '', jo: jo?.jo_no ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, remarks: i.remarks })) }
+        requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
       return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011R2', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
         pages: Array.from({ length: n }, (_, k) => plainPage('MT', createElement(MTDoc, { d, page: k, pages: n }))), }

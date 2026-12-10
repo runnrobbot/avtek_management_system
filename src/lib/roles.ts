@@ -35,7 +35,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
 export const ACT = {
   'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'], 'vendor.manage': ['maintenance_manager'],
   'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
-  'mt.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
+  'mt.create': ['ppic_hangar', 'production', 'store'], 'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
   'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
@@ -79,6 +79,7 @@ export const canDo = (role: Role | null | undefined, a: Action) => !!role && (ro
 
 // Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).
 export const MT_SOURCE_BY_ROLE: Partial<Record<Role, MtSource[]>> = {
-  ppic_workshop: ['PPIC_WORKSHOP', 'RQ', 'SQ'], ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION'], store: ['FLOATING', 'SQ'],
+  // Pembuat MT hanya Store, Production, dan PPIC Hangar (dikonfirmasi Pak Donny)
+  ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION', 'RQ', 'SQ'], store: ['FLOATING', 'SQ'],
   maintenance_manager: ['FLOATING', 'PRODUCTION', 'PPIC_WORKSHOP', 'PPIC_HANGAR', 'SQ', 'RQ'],
 }

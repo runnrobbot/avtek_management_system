@@ -683,12 +683,16 @@
 "Nomor: MT.SUP.0001/MM/YY/<SERI>",
 "Nomor: MT.0001/MM/YY/<SERI>",
 "PRP / BRK / AVI",
-"Repair MT.0001/MM/YY/<SERI> · Stock MT.SUP.0001/MM/YY/<SERI>",
 "[data-keep-case]",
 "Customer WO",
 "JO-HR",
 "JO.0001/MM/YY",
 "LEGACY",
 "Mhrs actual",
-"Mhrs plan"
+"Mhrs plan",
+"7. Part Number",
+"7. SN",
+"NORMAL",
+"Support",
+"Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI>"
 ]

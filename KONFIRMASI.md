@@ -173,5 +173,7 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | RN | Manufacture otomatis dari Master PN (dapat diubah). Received by = user login, tanda tangan digital (diatur di Profil) ikut tercetak. Others hanya di sistem, tidak dicetak. |
 | PDR | Sumber hanya RN (temuan di store) atau JO (temuan saat produksi). Part Name, PN, SN, Supplier, Buyer Code, PO No., Total Received terisi otomatis dan dapat diubah. Nomor RN masuk ke (1) JO. |
 | JO Workshop | Nomor JO.0001/MM/YY (satu counter untuk semua jenis). ECD opsional, dapat diubah, dan diisi tanggal close aktual saat JO ditutup. Progress dipindah ke US Component Monitoring (laporan dapat diunduh). |
-| JO Hangar | Jalur Hangar dengan jenis Caplist / No Caplist. Nomor JO-HR.0001/<LOKASI>/<REG>/MM/YY; kode lokasi dan register pesawat wajib. |
+| JO Hangar | Jalur Hangar dengan jenis JO Hangar Cap Civil / JO Hangar Cap Military. Nomor JO-HR.0001/<LOKASI 3 karakter>/<REG sampai 20 karakter>/MM/YY. Pada cetakan, No. JO dan Customer yang panjang turun baris / dikecilkan; tanda tangan penerbit tercetak otomatis. |
 | Semua form | Isian teks otomatis huruf kapital (kecuali email, password, dan halaman login). |
+| MT | Pembuat MT hanya Store, Production, dan PPIC Hangar. Jenis Stock diganti Support (nomor tetap MT.SUP.…). Priority isian bebas. Kolom Notes dihapus. Header: Customer, Description, Part Number ; SN, ECD (terisi dari JO). Kolom S/N item dihapus; kolom P/N & Alt. P/N diperlebar. Tanda tangan digital tercetak di blok tanda tangan. |
+| Sidebar | Judul kategori Inventory & Material mengikuti role (Production, Store, Purchasing, PPIC). |

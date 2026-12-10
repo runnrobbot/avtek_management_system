@@ -32,7 +32,7 @@ function NavList({ compact, onNavigate }: { compact?: boolean; onNavigate?: () =
         if (!items.length) return null
         return (
           <div key={s.title}>
-            {!compact ? <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-500">{s.title}</p> : <div className="mx-3 mb-2 h-px bg-white/10" />}
+            {!compact ? <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-500">{(role && s.roleTitle?.[role]) || s.title}</p> : <div className="mx-3 mb-2 h-px bg-white/10" />}
             {items.map((i) => (
               <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/stock'} onClick={onNavigate} title={compact ? i.label : undefined}
                 className={({ isActive }) => cx('group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors', isActive ? 'text-white' : 'text-ink-300 hover:bg-white/5 hover:text-white')}>

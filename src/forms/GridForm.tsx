@@ -12,6 +12,7 @@ export interface Spec {
   logo: string                         // nama gambar logo pada drawing (posisi diambil dari sana)
   textBoxes?: string[]                 // nama textbox yang dirender
   overlays?: Record<string, { from: string; to: string; font?: number; pad?: number; grow?: boolean }>   // area teks bebas (mis. Comments) pada koordinat sel; grow = baris terakhir area dipanjangkan bila teks tidak muat
+  fit?: string[]                       // sel teks panjang: dibungkus (maks. 3 baris) dan huruf dikecilkan agar muat di sel
   images?: Record<string, { from: string; to: string }>   // area gambar (mis. tanda tangan digital) pada koordinat sel; harus di blok bawah bila form memiliki item
 }
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
@@ -155,6 +156,15 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         const txt = cellText(c, itemIdx)
         const st = { ...sty(c.s) }
         if (itemIdx !== undefined) { st.whiteSpace = 'pre-wrap'; st.wordBreak = 'break-word'; st.overflow = 'hidden' }
+        if (spec.fit?.includes(c.a) && txt) {
+          // teks panjang (mis. JO-HR.0001/CGK/HR3604360/12/26, nama customer panjang): turun baris lalu dikecilkan bila perlu
+          const w = L.cols.slice(ci, ci + (c.cs || 1)).reduce((x: number, y: number) => x + y, 0) - 8
+          const h = RH.slice(tr, tr + (c.rs || 1)).reduce((x: number, y: number) => x + y, 0) - 2
+          const base = parseFloat(String(st.fontSize)) || 14; let fs = base
+          const lines = (f: number) => Math.ceil((txt.length * f * (st.fontWeight === 700 ? 0.6 : 0.55)) / Math.max(20, w))
+          while (fs > base * 0.55 && lines(fs) * fs * 1.1 > h) fs -= 0.5
+          Object.assign(st, { fontSize: `${fs}px`, lineHeight: 1.1, whiteSpace: 'pre-wrap', wordBreak: 'break-all', overflow: 'hidden', overflowWrap: 'anywhere' })
+        }
         if (txt.includes('\u0001')) {
           st.whiteSpace = 'nowrap'; st.overflow = 'hidden'
           // angka panjang (mis. IDR 19,394,085,936 tebal) dikecilkan agar tidak terpotong di sel
