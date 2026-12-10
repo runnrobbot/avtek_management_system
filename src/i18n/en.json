@@ -1786,5 +1786,7 @@
 "Simpan perubahan": "Save changes",
 "Sudah dikeluarkan / dipesan": "Already issued / ordered",
 "Tambah item": "Add item",
-"Tidak perlu (RO)": "Not needed (RO)"
+"Tidak perlu (RO)": "Not needed (RO)",
+"RO No, vendor, AWB, catatan Exim": "RO No, vendor, AWB, Exim note",
+"Scope (data lama)": "Scope (old data)"
 }
