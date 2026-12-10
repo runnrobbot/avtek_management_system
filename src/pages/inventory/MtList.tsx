@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ClipboardCheck, Eye, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { canDo } from '@/lib/roles'
+import { MT_SOURCES, canCreateMt, canDo } from '@/lib/roles'
 import { fmtDate } from '@/lib/format'
 import { mtRequirementText, type MaterialTicket, type MtStage } from '@/lib/types'
 import { MtItemsModal } from '@/components/MtItemsModal'
@@ -11,11 +11,12 @@ import { Badge, Button, Card, EmptyState, Tabs } from '@/components/ui/primitive
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { DocNo } from '@/components/shared'
 
-export const MT_SOURCE_LABEL = { SQ: 'Proyek dari SQ', RQ: 'Proyek dari RQ', PPIC_HANGAR: 'PPIC Hangar', PPIC_WORKSHOP: 'PPIC Bizhub', PRODUCTION: 'Production', FLOATING: 'Store (floating stock)' } as const
+// PPIC Hangar / PPIC Bizhub hanya untuk MT lama; sumber aktif: Production, Store, Project dari SQ / RQ
+export const MT_SOURCE_LABEL = { PRODUCTION: 'Production', FLOATING: 'Store (floating stock)', SQ: 'Project dari SQ', RQ: 'Project dari RQ', PPIC_HANGAR: 'PPIC Hangar', PPIC_WORKSHOP: 'PPIC Bizhub' } as const
 const STAGES: (MtStage | '')[] = ['', 'Submitted', 'Pending Approval', 'Approved', 'Closed', 'Rejected', 'Cancelled']
 
 export default function MtList() {
-  const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
+  const nav = useNavigate(); const [sp] = useSearchParams(); const { role, pages } = useAuth()
   const [stage, setStage] = useState<MtStage | ''>((sp.get('stage') as MtStage) ?? ''); const [src, setSrc] = useState(''); const [peek, setPeek] = useState<string | null>(null)
   const t = useServerTable<MaterialTicket & { job_orders: { jo_no: string } | null }>({ table: 'material_tickets', select: '*, job_orders(jo_no)', searchCols: ['no', 'requested_by_name', 'note', 'header_pn'], eq: { stage, source: src }, defaultSort: { col: 'created_at', asc: false } })
   const cols: Column<MaterialTicket & { job_orders: { jo_no: string } | null }>[] = [
@@ -34,7 +35,7 @@ export default function MtList() {
     <>
       <PageHeader title="Material Ticket (AT-011R2)" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket' }]}
         subtitle="Mengontrol permintaan, pengeluaran, dan saldo kebutuhan material: Qty Request, Qty Issued, Qty Balance. Alur: permintaan → stock check Store → approval Maintenance Manager → Pick List / Purchasing."
-        actions={canDo(role, 'mt.create') && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />
+        actions={canCreateMt(role, pages) && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar>
@@ -42,10 +43,10 @@ export default function MtList() {
           </Toolbar>
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari MT No, pemohon, catatan, PN header" />
-            <FilterSelect label="Sumber" value={src} onChange={setSrc} options={Object.entries(MT_SOURCE_LABEL).map(([value, label]) => ({ value, label }))} />
+            <FilterSelect label="Sumber" value={src} onChange={setSrc} options={MT_SOURCES.map((value) => ({ value, label: MT_SOURCE_LABEL[value] }))} />
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(m) => nav(`/mt/${m.id}`)}
-            empty={<EmptyState icon={ClipboardCheck} title="Belum ada Material Ticket" action={canDo(role, 'mt.create') && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />} />
+            empty={<EmptyState icon={ClipboardCheck} title="Belum ada Material Ticket" action={canCreateMt(role, pages) && <Button icon={Plus} onClick={() => nav('/mt/new')}>Buat MT</Button>} />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
       </PageBody>

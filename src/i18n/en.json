@@ -1667,5 +1667,13 @@
 "Nomor: MT.0001/MM/YY/{0}": "Number: MT.0001/MM/YY/{0}",
 "Pilih Jenis MT terlebih dahulu.": "Select the MT type first.",
 "Pilih Requirement terlebih dahulu.": "Select the Requirement first.",
-"Requirement wajib dipilih: Repair, Support, RO, Inspection, Sales, atau Others.": "Select a Requirement: Repair, Support, RO, Inspection, Sales, or Others."
+"Requirement wajib dipilih: Repair, Support, RO, Inspection, Sales, atau Others.": "Select a Requirement: Repair, Support, RO, Inspection, Sales, or Others.",
+"Akses ditolak: role % tidak berwenang menerbitkan MT.": "Access denied: role % is not allowed to issue an MT.",
+"Jenis MT {0} tidak tersedia untuk sumber {1}.": "MT type {0} is not available for source {1}.",
+"Project dari RQ": "Project from RQ",
+"Project dari SQ": "Project from SQ",
+"Sumber permintaan wajib Store, Production, Project dari SQ, atau Project dari RQ.": "Request source must be Store, Production, Project from SQ, or Project from RQ.",
+"Customer, Description, Part Number, dan SN terisi otomatis dari JO.": "Customer, Description, Part Number, and SN are filled automatically from the JO.",
+"Pilih JO terlebih dahulu; data referensi order pada header terisi otomatis.": "Select the JO first; the order reference in the header is filled automatically.",
+"Referensi Job Order": "Job Order reference"
 }

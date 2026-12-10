@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo, canRead } from '@/lib/roles'
+import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty, today } from '@/lib/format'
 import { JO_HANGAR_TYPES, JO_TYPES } from '@/lib/types'
 import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
@@ -237,7 +237,7 @@ function JoForm() {
 }
 
 function JoDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, pages } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
     const j = await must<JobOrder>(sb().from('job_orders').select('*').eq('id', id).single())
     const rn = j.rn_id ? await must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', j.rn_id).single()).catch(() => null) : null
@@ -252,7 +252,7 @@ function JoDetail() {
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Job Order {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/jo')}>Daftar</Button><PrintButton kind="jo" id={j.id} />
-          {canDo(role, 'mt.create') && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
+          {canCreateMt(role, pages) && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={CalendarClock} onClick={() => { setEcd(j.ecd ?? ''); setEcdOpen(true) }}>Ubah ECD</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => { setDoneDate(today()); setClose(true) }}>Tutup JO</Button>}</>} />
       <PageBody>

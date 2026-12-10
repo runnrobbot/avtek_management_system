@@ -1,4 +1,4 @@
-import type { DocType, MtSource, Role } from './types'
+import type { DocType, MtKind, MtSource, Role } from './types'
 
 export const ROLES: Role[] = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'quality', 'maintenance_manager']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -35,7 +35,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
 export const ACT = {
   'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'], 'vendor.manage': ['maintenance_manager'],
   'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
-  'mt.create': ['ppic_hangar', 'production', 'store'], 'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
+  'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
   'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
@@ -77,9 +77,12 @@ export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pag
 /** Maintenance Manager berakses penuh (admin): semua aksi diizinkan, sama dengan _require() di database. */
 export const canDo = (role: Role | null | undefined, a: Action) => !!role && (role === 'maintenance_manager' || (ACT[a] as Role[]).includes(role))
 
-// Sumber MT yang boleh diterbitkan per role (sama dengan validasi mt_create).
-export const MT_SOURCE_BY_ROLE: Partial<Record<Role, MtSource[]>> = {
-  // Pembuat MT hanya Store, Production, dan PPIC Hangar (dikonfirmasi Pak Donny)
-  ppic_hangar: ['PPIC_HANGAR', 'RQ', 'SQ'], production: ['PRODUCTION', 'RQ', 'SQ'], store: ['FLOATING', 'SQ'],
-  maintenance_manager: ['FLOATING', 'PRODUCTION', 'PPIC_WORKSHOP', 'PPIC_HANGAR', 'SQ', 'RQ'],
+/** Pembuat MT: divisi yang halaman MT-nya aktif di User & Roles (MM selalu), kecuali Engineering — sama dengan mt_create. */
+export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =>
+  !!role && (role === 'maintenance_manager' || (role !== 'engineering' && canRead(role, 'mt', pages)))
+/** Sumber permintaan MT (PPIC Hangar / PPIC Workshop tidak dipakai lagi); semua pembuat MT dapat memilih semuanya. */
+export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
+/** Jenis MT per sumber: Production → Repair/Support/RO/Inspection · Store → Support · SQ/RQ → Sales. */
+export const MT_KINDS_BY_SOURCE: Record<MtSource, MtKind[]> = {
+  PRODUCTION: ['Repair', 'Support', 'RO', 'Inspection'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Sales'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
 }

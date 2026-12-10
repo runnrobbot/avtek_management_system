@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo, canRead } from '@/lib/roles'
+import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
 import { mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PickList, type Quotation } from '@/lib/types'
@@ -36,7 +36,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean
 const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
 
 export default function MtDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session } = useAuth(); const act = useAction()
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session, pages } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'quotation')), [id, role])
   const [check, setCheck] = useState<Record<string, { sys: number; v: number }> | null>(null)
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
@@ -120,7 +120,7 @@ export default function MtDetail() {
         </div>
         <ExtraFieldsPanel canEdit={(isRequester || canDo(role, 'mt.approve')) && m.stage !== 'Closed' && m.stage !== 'Cancelled'} onSaved={reload} values={m}
           save={(v) => ({ fn: 'mt_set_extra', args: { p_id: m.id, p: v } })} fields={[{ key: 'sq_id', label: 'SQ Number', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Referensi bila material dibeli untuk pesanan Sales (SQ).' }]} />
-        <AttachmentsPanel docType="mt" docId={m.id} canUpload={canDo(role, 'mt.create') || canDo(role, 'mt.approve')} />
+        <AttachmentsPanel docType="mt" docId={m.id} canUpload={canCreateMt(role, pages) || canDo(role, 'mt.approve')} />
         <AuditTrail docType="mt" docId={m.id} />
       </PageBody>
 

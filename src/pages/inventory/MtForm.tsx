@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { MT_SOURCE_BY_ROLE } from '@/lib/roles'
+import { MT_KINDS_BY_SOURCE, MT_SOURCES, canCreateMt } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
 import { MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber, type Quotation, type QuotationItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -27,7 +27,8 @@ const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL'
 
 export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
-  const sources = role ? MT_SOURCE_BY_ROLE[role] ?? [] : []
+  const { pages } = useAuth()
+  const sources = canCreateMt(role, pages) ? MT_SOURCES : []
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
   // Jenis MT wajib dipilih oleh semua role; tidak ada nilai bawaan
   const [kind, setKind] = useState<MtKind | ''>('')
@@ -96,10 +97,14 @@ export default function MtForm() {
       <PageHeader title="Buat Material Ticket" crumbs={[{ label: 'Inventory' }, { label: 'Material Ticket', to: '/mt' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         {!sources.length && <Alert kind="warn">Role Anda tidak dapat menerbitkan Material Ticket.</Alert>}
+        {/* Referensi Job Order di paling atas, seperti referensi MT pada form PO */}
+        <Card title="Referensi Job Order" subtitle="Pilih JO terlebih dahulu; data referensi order pada header terisi otomatis.">
+          <Field label="Job Order" hint={source === 'PRODUCTION' && !jo ? 'Disarankan: tanpa JO, pemakaian material tidak dapat ditelusuri ke pekerjaan.' : 'Customer, Description, Part Number, dan SN terisi otomatis dari JO.'} className="max-w-xl">{(id) => <JoPicker id={id} value={jo?.id ?? null} label={jo?.jo_no} onChange={pickJo} />}</Field>
+        </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { setSource(e.target.value as MtSource); setQuote(null) }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
-            <Field label="Jenis MT" required hint={kind === 'Support' ? 'Tools, test bench, pendukung produksi. Nomor: MT.SUP.0001/MM/YY/<SERI>' : lock ? `Nomor: MT.0001/MM/YY/${lock}` : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as MtKind | '')}><option value="">Pilih jenis MT…</option>{MT_KINDS.map((k) => <option key={k.value} value={k.value}>{k.value}</option>)}</select>}</Field>
+            <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { const s = e.target.value as MtSource; setSource(s); setQuote(null); if (kind && !MT_KINDS_BY_SOURCE[s].includes(kind)) setKind('') }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
+            <Field label="Jenis MT" required hint={kind === 'Support' ? 'Tools, test bench, pendukung produksi. Nomor: MT.SUP.0001/MM/YY/<SERI>' : lock ? `Nomor: MT.0001/MM/YY/${lock}` : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as MtKind | '')}><option value="">Pilih jenis MT…</option>{MT_KINDS.filter((k) => source && MT_KINDS_BY_SOURCE[source].includes(k.value)).map((k) => <option key={k.value} value={k.value}>{k.value}</option>)}</select>}</Field>
             <Field label="Seri MT (kode unit)" required hint={lock ? `Dikunci otomatis untuk jenis ${kind}.` : hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Kode unit 2–5 huruf, mis. PRP, BRK, AVI.'}>{(id) => lock
               ? <input id={id} className="input font-mono" value={lock} disabled readOnly />
               : hasSeries
@@ -108,7 +113,6 @@ export default function MtForm() {
             <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
             {requirement === 'Others' && <Field label="Keterangan Others" required hint="Diketik manual, ikut tercetak.">{(id) => <input id={id} className="input" maxLength={100} value={reqOther} onChange={(e) => setReqOther(e.target.value)} placeholder="mis. KALIBRASI" />}</Field>}
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint="Hanya quotation yang disetujui customer." className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
-            <Field label="Job Order" hint={source === 'PRODUCTION' && !jo ? 'Disarankan: tanpa JO, pemakaian material tidak dapat ditelusuri ke pekerjaan.' : 'P/N & S/N header MT diambil dari JO.'} className="sm:col-span-2">{(id) => <JoPicker id={id} value={jo?.id ?? null} label={jo?.jo_no} onChange={pickJo} />}</Field>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
             <Field label="5. Customer" hint="Terisi otomatis dari JO / quotation." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
             <Field label="6. Description" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.description} onChange={(e) => setHd({ ...hd, description: e.target.value })} />}</Field>
