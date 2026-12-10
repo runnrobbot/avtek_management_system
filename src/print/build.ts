@@ -3,6 +3,7 @@ import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
 import { bindDO, bindJO, bindPO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, PO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type RQPrint } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
+import { mtRequirementText } from '@/lib/types'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild } from './Docs'
 import { PDRDoc } from './PdrDoc'
@@ -81,7 +82,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'mt': {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
       const jo = m.jo_id ? await one<JobOrder>('job_orders', m.jo_id) : null
-      const d: MTPrint = { date: m.mt_date, no: m.no, requirement: m.requirement ?? '', jo: jo?.jo_no ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
+      const d: MTPrint = { date: m.mt_date, no: m.no, requirement: mtRequirementText(m), jo: jo?.jo_no ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))

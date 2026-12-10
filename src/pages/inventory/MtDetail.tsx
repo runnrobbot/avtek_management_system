@@ -8,7 +8,8 @@ import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
-import type { JobOrder, MaterialTicket, MtItem, PickList, Quotation } from '@/lib/types'
+import { mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PickList, type Quotation } from '@/lib/types'
+import { MtItemsTable } from '@/components/MtItemsModal'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
@@ -101,8 +102,8 @@ export default function MtDetail() {
         {m.stage === 'Approved' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
         <Card title="Header (AT-011R2)">
           <KVGrid>
-            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{m.requirement}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
-            <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Priority" v={<Badge>{m.priority}</Badge>} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
+            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
+            <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
             {m.quotation_id && <KV k="Quotation" v={q ? <Link className="text-brand-600 hover:underline" to={`/sales/q/${q.id}`}>{q.no}</Link> : 'Terhubung (tidak ada akses)'} />}
             <KV k="Stock check" v={fmtDateTime(m.checked_at)} /><KV k="Approved by" v={m.approved_by_name ? `${m.approved_by_name} · ${fmtDateTime(m.approved_at)}` : '-'} />
             {m.note && <KV k="Catatan" v={m.note} />}
@@ -161,6 +162,7 @@ export default function MtDetail() {
       <ConfirmDialog open={!!decide} title={decide === 'Approved' ? 'Approve Material Ticket' : 'Tolak Material Ticket'} tone={decide === 'Approved' ? 'success' : 'danger'} busy={act.busy}
         note={{ label: decide === 'Approved' ? 'Catatan (opsional)' : 'Alasan penolakan', required: decide === 'Rejected' }} onClose={() => setDecide(null)}
         onConfirm={(note) => decide && void run(() => rpc('mt_decide', { p_id: m.id, p_decision: decide, p_note: note }), decide === 'Approved' ? 'MT disetujui.' : 'MT ditolak.')}>
+        <MtItemsTable items={items} />
         {decide === 'Approved' && need > 0 && <p>MT memerlukan pembelian {fmtQty(need)} qty; setelah disetujui Purchasing dapat menerbitkan PO.</p>}
       </ConfirmDialog>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan.')} />

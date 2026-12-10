@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
             <button className="grid size-10 place-items-center rounded-lg hover:bg-ink-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu"><Menu size={20} /></button>
             <AvimsLogo className="h-6 w-auto text-ink-900 lg:hidden" />
-            <div className="hidden min-w-0 items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-400 sm:flex">
+            <div className="hidden min-w-0 items-center gap-2 font-display text-[13px] font-semibold tracking-[0.04em] text-ink-500 sm:flex">
               <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Integrated Management System
             </div>
             <LangSwitch />

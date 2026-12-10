@@ -22,40 +22,41 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
     g.push({ title, icon, items: await Promise.all(defs.map(async ([label, f, to, tone]) => ({ label, value: await f(), to, tone }))) })
   }
   const jobs: Promise<void>[] = []
-  if (canRead(role, 'stock', pages)) jobs.push(add('Inventory', Boxes, [
+  if (canRead(role, 'stock', pages)) jobs.push(add('Inventory Stock', Boxes, [
     ['PN dengan stok tersedia', () => countView('qty_available'), '/stock'],
     ['PN dengan stok Hold', () => countView('qty_hold'), '/stock?f=hold', 'amber'],
     ['PN dengan lot kedaluwarsa', () => countView('qty_expired'), '/stock?f=expired', 'red'],
   ]))
-  if (canRead(role, 'mt', pages)) jobs.push(add('Material Ticket', ClipboardCheck, [
+  if (canRead(role, 'mt', pages)) jobs.push(add('Material Ticket (AT-011R2)', ClipboardCheck, [
     ['Menunggu stock check', () => count('material_tickets', { stage: 'Submitted' }), '/mt?stage=Submitted', 'amber'],
     ['Menunggu approval MM', () => count('material_tickets', { stage: 'Pending Approval' }), '/mt?stage=Pending Approval', 'amber'],
     ['Approved (berjalan)', () => count('material_tickets', { stage: 'Approved' }), '/mt?stage=Approved', 'brand'],
   ]))
-  if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice', PackageCheck, [
+  if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice (AT-008R1)', PackageCheck, [
     ['Menunggu inspeksi', () => count('receiving_notices', { status: 'Pending Inspection' }), '/receiving?status=Pending Inspection', 'amber'],
     ['Hold', () => count('receiving_notices', { status: 'Hold' }), '/receiving?status=Hold', 'red'],
   ]))
-  if (canRead(role, 'po', pages)) jobs.push(add('Purchase Order', ShoppingCart, [
+  if (canRead(role, 'po', pages)) jobs.push(add('Purchase Order (AT-069)', ShoppingCart, [
     ['PO outstanding', () => count('purchase_orders', { status: ['Issued', 'Partially Received'] }), '/purchasing/po?status=open', 'brand'],
   ]))
-  if (canRead(role, 'ro', pages)) jobs.push(add('Repair Order', Wrench, [
+  if (canRead(role, 'ro', pages)) jobs.push(add('Repair Order (AT-107)', Wrench, [
     ['RO di vendor / belum kembali', () => count('repair_orders', { status: ['Issued', 'Partially Received'] }), '/purchasing/ro', 'brand'],
   ]))
-  if (canRead(role, 'pl', pages)) jobs.push(add('Pick List', Undo2, [
+  if (canRead(role, 'pl', pages)) jobs.push(add('Pick List & Return (AT-074)', Undo2, [
     ['Return menunggu verifikasi', () => count('pick_lists', { kind: 'RETURN', status: 'Pending Verification' }), '/picklists?kind=RETURN', 'amber'],
   ]))
-  if (canRead(role, 'us', pages)) jobs.push(add('US Component', Plane, [
+  if (canRead(role, 'us', pages)) jobs.push(add('US Component Monitoring', Plane, [
     ['Komponen aktif', () => countUsActive(), '/us', 'brand'],
     ['Awaiting parts', () => count('us_components', { status: 'Awaiting Parts' }), '/us?status=Awaiting Parts', 'amber'],
     ['Selesai, menunggu release/DO', () => count('us_components', { status: 'Completed' }), '/us?status=Completed', 'green'],
   ]))
-  if (canRead(role, 'quotation', pages)) jobs.push(add('Quotation', FileText, [
-    ['Menunggu approval customer', () => count('quotations', { status: 'Submitted' }), '/sales/rq?status=Submitted', 'amber'],
-    ['Approved', () => count('quotations', { status: 'Approved' }), '/sales/rq?status=Approved', 'green'],
+  if (canRead(role, 'quotation', pages)) jobs.push(add('Repair Quotation (RQ)', FileText, [
+    ['Menunggu approval customer', () => count('quotations', { status: 'Submitted', type: 'RQ' }), '/sales/rq?status=Submitted', 'amber'],
+    ['Approved', () => count('quotations', { status: 'Approved', type: 'RQ' }), '/sales/rq?status=Approved', 'green'],
   ]))
   await Promise.all(jobs)
-  const order = ['Inventory', 'Material Ticket', 'Receiving Notice', 'Purchase Order', 'Repair Order', 'Pick List', 'US Component', 'Quotation']
+  // judul grup = nama menu di sidebar agar seragam
+  const order = ['Inventory Stock', 'Material Ticket (AT-011R2)', 'Receiving Notice (AT-008R1)', 'Purchase Order (AT-069)', 'Repair Order (AT-107)', 'Pick List & Return (AT-074)', 'US Component Monitoring', 'Repair Quotation (RQ)']
   return g.sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title))
 }
 async function countView(col: 'qty_available' | 'qty_hold' | 'qty_expired') {

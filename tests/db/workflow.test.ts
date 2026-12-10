@@ -270,15 +270,24 @@ describe('Material Ticket → PO → RN → stok', () => {
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak dapat menerbitkan/)
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'brk1' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Kode unit/)
     await fails(t.rpc(u.production, 'mt_create', [{ mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Requirement wajib dipilih/)   // AT-011R2: (3) Requirement wajib
+    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Others', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Others wajib diisi/)   // Others diketik manual
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Jenis MT wajib dipilih/)   // jenis MT tanpa nilai bawaan
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', source: 'PRODUCTION', mt_kind: 'Support', unit_code: 'SUP' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Seri SUP tidak dipakai/)   // stok lewat jenis, bukan seri SUP
-    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', source: 'PRODUCTION', mt_kind: 'X', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Support atau Repair/)
+    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Procure', source: 'PRODUCTION', mt_kind: 'X', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Repair, Support, Inspection, Sales, atau RO/)
   })
   it('Production membuat MT untuk JO; Store stock check; MM approve', async () => {
     id.mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Procure', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo, priority: 'Urgent' },
       [{ part_number_id: id['M83248/1-012'], qty: 100, remarks: 'Perlu C of C' }, { part_number_id: id['AN737TW74'], qty: 4 }]])
     const m = await t.one<{ no: string; header_pn: string }>(u.production, 'select no, header_pn from public.material_tickets where id = $1', [id.mt])
     expect(m.no).toMatch(/^MT\.0001\/\d\d\/\d\d\/BRK$/); expect(m.header_pn).toBe('2606672-4')
+    const mo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Others', requirement_other: 'Kalibrasi', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]])
+    expect(await t.one(u.production, 'select requirement, requirement_other from public.material_tickets where id = $1', [mo])).toEqual({ requirement: 'Others', requirement_other: 'Kalibrasi' })
+    await t.rpc(u.production, 'mt_cancel', [mo, 'uji'])
+    for (const [kind, ser] of [['Inspection', 'HGR'], ['Sales', 'SQ'], ['RO', 'RO']]) {   // seri dikunci per jenis
+      const k = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Procure', mt_kind: kind, source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]])
+      expect((await t.one<{ no: string }>(u.production, 'select no from public.material_tickets where id = $1', [k])).no).toMatch(new RegExp(`^MT\\.\\d{4}/\\d\\d/\\d\\d/${ser}$`))
+      await t.rpc(u.production, 'mt_cancel', [k, 'uji'])
+    }
     // AT-011R2: (3) Requirement tersimpan; (5) Customer & (6) Description terisi dari JO bila tidak diisi
     const r2 = await t.one<{ requirement: string; ok_cust: boolean; ok_desc: boolean }>(u.production, `select m.requirement, m.header_customer = j.customer_name and m.header_customer <> '' as ok_cust, m.header_description = j.part_description as ok_desc
       from public.material_tickets m join public.job_orders j on j.id = m.jo_id where m.id = $1`, [id.mt])

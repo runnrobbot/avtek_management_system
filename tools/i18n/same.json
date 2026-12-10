@@ -694,5 +694,10 @@
 "7. SN",
 "NORMAL",
 "Support",
-"Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI>"
+"Requirement",
+"MT … item 1, 2",
+"PENDING",
+"MT {0} item {1}",
+"Alt. P/N",
+"Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO"
 ]

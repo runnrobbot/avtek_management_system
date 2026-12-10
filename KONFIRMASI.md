@@ -177,3 +177,6 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Semua form | Isian teks otomatis huruf kapital (kecuali email, password, dan halaman login). |
 | MT | Pembuat MT hanya Store, Production, dan PPIC Hangar. Jenis Stock diganti Support (nomor tetap MT.SUP.…). Priority isian bebas. Kolom Notes dihapus. Header: Customer, Description, Part Number ; SN, ECD (terisi dari JO). Kolom S/N item dihapus; kolom P/N & Alt. P/N diperlebar. Tanda tangan digital tercetak di blok tanda tangan. |
 | Sidebar | Judul kategori Inventory & Material mengikuti role (Production, Store, Purchasing, PPIC). |
+| MT (lanjutan) | Priority dihapus dari form, diganti Requirement: Procure / Repair / Support / Others (Others diketik manual dan ikut tercetak). Daftar MT punya tombol "Detail item" (pop-up) untuk diperiksa dan di-approve MM; dialog Approve di halaman MT juga menampilkan item. |
+| PO | Tanpa vendor utama: setiap item wajib memilih vendor, satu PO per vendor dengan nomor sendiri. Daftar MT pending dapat dicentang untuk menggabung beberapa MT ke satu PO. Comments otomatis ringkas: "MT <nomor> item 1, 2" per PO. |
+| Dashboard | Judul grup disamakan dengan nama menu sidebar; teks AVTEK Integrated Management System di header tidak lagi huruf kapital semua. |

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { ClipboardCheck, Plus } from 'lucide-react'
+import { ClipboardCheck, Eye, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { canDo } from '@/lib/roles'
 import { fmtDate } from '@/lib/format'
-import type { MaterialTicket, MtStage } from '@/lib/types'
+import { mtRequirementText, type MaterialTicket, type MtStage } from '@/lib/types'
+import { MtItemsModal } from '@/components/MtItemsModal'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Button, Card, EmptyState, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -15,7 +16,7 @@ const STAGES: (MtStage | '')[] = ['', 'Submitted', 'Pending Approval', 'Approved
 
 export default function MtList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
-  const [stage, setStage] = useState<MtStage | ''>((sp.get('stage') as MtStage) ?? ''); const [src, setSrc] = useState('')
+  const [stage, setStage] = useState<MtStage | ''>((sp.get('stage') as MtStage) ?? ''); const [src, setSrc] = useState(''); const [peek, setPeek] = useState<string | null>(null)
   const t = useServerTable<MaterialTicket & { job_orders: { jo_no: string } | null }>({ table: 'material_tickets', select: '*, job_orders(jo_no)', searchCols: ['no', 'requested_by_name', 'note', 'header_pn'], eq: { stage, source: src }, defaultSort: { col: 'created_at', asc: false } })
   const cols: Column<MaterialTicket & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'no', header: 'MT No', sortKey: 'no', mobile: 'title', cell: (m) => <DocNo>{m.no}</DocNo> },
@@ -23,9 +24,11 @@ export default function MtList() {
     { key: 'kind', header: 'Jenis', cell: (m) => <Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge> },
     { key: 'src', header: 'Sumber', cell: (m) => MT_SOURCE_LABEL[m.source] },
     { key: 'jo', header: 'JO', cell: (m) => m.job_orders?.jo_no ?? '-' },
-    { key: 'pri', header: 'Priority', cell: (m) => <Badge>{m.priority}</Badge> },
+    { key: 'req', header: 'Requirement', cell: (m) => m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-' },
     { key: 'by', header: 'Requested by', cell: (m) => m.requested_by_name },
     { key: 'st', header: 'Stage', sortKey: 'stage', cell: (m) => <Badge>{m.stage}</Badge> },
+    // pop-up detail item: rincian barang dapat diperiksa (dan di-approve MM) tanpa membuka print preview
+    { key: 'item', header: '', cell: (m) => <Button size="sm" v={m.stage === 'Pending Approval' && canDo(role, 'mt.approve') ? 'primary' : 'ghost'} icon={Eye} onClick={(e) => { e.stopPropagation(); setPeek(m.id) }}>Detail item</Button> },
   ]
   return (
     <>
@@ -46,6 +49,7 @@ export default function MtList() {
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
       </PageBody>
+      <MtItemsModal mtId={peek} onClose={() => setPeek(null)} onDecided={t.reload} />
     </>
   )
 }
