@@ -23,6 +23,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
 | 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
 | 13 | Capability pada JO INT (internal, tanpa customer pesawat): diisi otomatis dari Master PN atau selalu manual oleh PPIC? | Mengikuti aturan yang sama: CS/CN memakai Cap Civil, MC memakai Cap Military, selain itu diisi manual. |
+| 17 | Form AT-011R2 tidak lagi memuat Priority (Normal/Urgent/AOG). Apakah Priority masih perlu dicatat di sistem? | Priority tetap ada di form input dan detail MT, tetapi tidak dicetak. |
 
 ## B. Menunggu keputusan AVTEK
 
@@ -107,6 +108,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
   - SQ bukan hangar: MT dibuat Store.
 - Setiap MT wajib approval Maintenance Manager tanpa batas nilai. Approval biaya ada di manajemen.
 - Setiap PO wajib berasal dari MT.
+- Form MT memakai AT-011R2: (3) Requirement (Procure/Repair/Support/Other, wajib), (5) Customer, (6) Description, (7) P/N. / SN. satu baris, (8) ECD. Kolom Supplier pada item dihapus.
 - Jenis MT (Stock atau Repair) wajib dipilih oleh semua role yang menerbitkan MT; tidak ada nilai bawaan. Stock = MT.SUP.0001/MM/YY/<SERI>, Repair = MT.0001/MM/YY/<SERI>.
 - MT Stock tidak dibatasi ke role tertentu; akses MT per divisi diatur Maintenance Manager.
 - Seri SUP tidak dipakai lagi sebagai kode unit. MT stok ditandai cukup lewat jenis Stock. MT lama ber-seri SUP tidak diubah.

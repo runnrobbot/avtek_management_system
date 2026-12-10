@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/overlay'
 
 const DOCS = [
-  ['MT', 'Material Ticket (AT-011R1)', 'Repair MT.0001/MM/YY/<SERI> · Stock MT.SUP.0001/MM/YY/<SERI>'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
+  ['MT', 'Material Ticket (AT-011R2)', 'Repair MT.0001/MM/YY/<SERI> · Stock MT.SUP.0001/MM/YY/<SERI>'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
   ['RN-SS', 'Receiving Notice dari PO (AT-008R1)', 'RN.0001/MM/YY/SS'], ['RN-RO', 'Receiving Notice dari RO (AT-008R1)', 'RN.0001/MM/YY/RO'], ['RN-US', 'Receiving Notice US (AT-008R1)', 'RN.0001/MM/YY/US'], ['PDR', 'Production Defect Report (AT-059R1)', 'PDR.0001/MM/YY'],
   ['JO-CS', 'Job Order Civil Caplist (AT-009)', 'JO.CS.0001/DD/MM/YY'], ['JO-MC', 'Job Order Militer Caplist/No Cap (AT-009)', 'JO.MC.0001/DD/MM/YY'],
   ['JO-CN', 'Job Order Civil No Cap (AT-009)', 'JO.CN.0001/DD/MM/YY'], ['JO-INT', 'Job Order Internal (AT-009)', 'JO.INT.0001/DD/MM/YY'],

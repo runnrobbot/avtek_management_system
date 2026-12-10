@@ -20,7 +20,7 @@ export const NAV: NavSection[] = [
     { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
   ] },
   { title: 'Inventory & Material', items: [
-    { to: '/mt', label: 'Material Ticket (AT-011R1)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
+    { to: '/mt', label: 'Material Ticket (AT-011R2)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
     { to: '/purchasing/ro', label: 'Repair Order (AT-107)', icon: Wrench, read: 'ro' },
     { to: '/purchasing/exim', label: 'Dashboard Exim', icon: Plane, read: 'po' },

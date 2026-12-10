@@ -77,12 +77,15 @@ export interface UsComponent {
 
 export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PPIC_WORKSHOP' | 'PRODUCTION' | 'FLOATING'
 export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Closed' | 'Cancelled'
+export const MT_REQUIREMENTS = ['Procure', 'Repair', 'Support', 'Other'] as const
+export type MtRequirement = (typeof MT_REQUIREMENTS)[number]
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; priority: 'Normal' | 'Urgent' | 'AOG'
   ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null
   /** Jenis MT: Stock (MT.SUP.…) atau Repair (MT.…). */ mt_kind: 'Stock' | 'Repair'
+  /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
 }
 export interface MtItem {
   id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number

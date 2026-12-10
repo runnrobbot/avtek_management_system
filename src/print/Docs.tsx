@@ -23,8 +23,10 @@ export function gridPages(spec: Spec, bound: Bound, pages: number): DocPage[] {
 }
 export const plainPage = (key: string, node: ReactNode): DocPage => ({ key, node, zoom: 1, margins: { l: 0.45, r: 0.45, t: 0.5, b: 0.5 } })
 
-/* ---------- MT · AT-011 (mengikuti halaman PDF form) — 12 baris item per halaman ---------- */
+/* ---------- MT · AT-011R2 (mengikuti halaman PDF form) — 12 baris item per halaman ---------- */
 export const MT_ROWS = 12
+/** Label header MT dengan lebar tetap agar titik dua sejajar. */
+const lbl = (t: string, w = 84) => <><span style={{ display: 'inline-block', width: w }}>{t}</span>:&nbsp;&nbsp;</>
 export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: number }) {
   const items = d.items.slice(page * MT_ROWS, (page + 1) * MT_ROWS)
   const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 3 : MT_ROWS) - items.length) }, () => null)]
@@ -34,14 +36,14 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
     <div style={{ width: 700, fontFamily: F, color: '#000' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody>
         <tr><td style={{ border: bd, width: 110, padding: 4, textAlign: 'center' }} rowSpan={5}><img src={logoUrl} alt="AVTEK" style={{ width: 96, height: 'auto' }} /></td><td colSpan={2} style={{ border: bd, textAlign: 'center', fontWeight: 700, fontSize: 18, padding: 6 }}>MATERIAL TICKET</td></tr>
-        <tr><Box style={{ width: 295 }}>1. Date &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{fdate(d.date, 'dd mmmm yyyy')}</b></Box><Box>5. P/N &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.pn}</b></Box></tr>
-        <tr><Box>2. MT No &nbsp;: &nbsp;<b>{d.no}</b></Box><Box>6. S/N &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.sn}</b></Box></tr>
-        <tr><Box>3. Priority &nbsp;: &nbsp;<b>{d.priority}</b></Box><Box rowSpan={2} style={{ verticalAlign: 'middle' }}>7. ECD &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
-        <tr><Box>4. JO &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;<b>{d.jo}</b></Box></tr>
+        <tr><Box style={{ width: 295 }}>{lbl('1. Date')}<b>{fdate(d.date, 'dd mmmm yyyy')}</b></Box><Box>{lbl('5. Customer', 92)}<b>{d.customer}</b></Box></tr>
+        <tr><Box>{lbl('2. MT No.')}<b>{d.no}</b></Box><Box>{lbl('6. Description', 92)}<b>{d.description}</b></Box></tr>
+        <tr><Box>{lbl('3. Requirement')}<b>{d.requirement}</b></Box><Box>{lbl('7. P/N. / SN.', 92)}<b>{d.pn}</b>{(d.pn || d.sn) ? <> &nbsp;/&nbsp; <b>{d.sn}</b></> : null}</Box></tr>
+        <tr><Box>{lbl('4. JO.')}<b>{d.jo}</b></Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
       </tbody></table>
       <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
-        <thead><tr>{th('No.', '5%')}{th('8. Description', '17%')}{th('9. P/N', '12%')}{th('10. Alt Part Number', '12%')}{th('11. S/N', '9%')}{th('12. Qty Request', '8%')}{th('13 QTY Issued', '8%')}{th('14. Qty Bal.', '7%')}{th('15. Supplier', '11%')}{th('16. Remarks', '11%')}</tr></thead>
-        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box>{i?.pn}</Box><Box>{i?.alt}</Box><Box>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.supplier}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
+        <thead><tr>{th('No.', '5%')}{th('Description', '21%')}{th('P/N.', '13%')}{th('Alt. Part Number', '13%')}{th('S/N.', '10%')}{th('Qty. Request', '8%')}{th('Qty. Issued', '8%')}{th('Qty. Balance', '8%')}{th('Remarks', '14%')}</tr></thead>
+        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box>{i?.pn}</Box><Box>{i?.alt}</Box><Box>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
       </table>
       {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
         <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, verticalAlign: 'top' }}>Requested by,<div style={{ height: 52 }} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
