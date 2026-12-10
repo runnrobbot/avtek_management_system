@@ -85,11 +85,11 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     expect((await t.sql('select count(*)::int n from public.stock_ledger'))[0].n).toBe(0)
     await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /belum disetujui customer/)
     await fails(t.rpc(u.sales, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'RQ', unit_code: 'SLS', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /tidak berwenang/)   // halaman MT Sales tidak aktif
-    await fails(t.rpc(u.ppic_hangar, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /belum disetujui/)
+    await fails(t.rpc(u.ppic_hangar, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /belum disetujui/)
     // pembuat MT = divisi dengan halaman MT aktif (kecuali Engineering); dimatikan di User & Roles → ditolak
-    await fails(t.rpc(u.ppic_workshop, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /belum disetujui/)
+    await fails(t.rpc(u.ppic_workshop, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /belum disetujui/)
     await t.rpc(u.maintenance_manager, 'role_access_set', ['ppic_workshop', 'mt', false])
-    await fails(t.rpc(u.ppic_workshop, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Akses ditolak/)
+    await fails(t.rpc(u.ppic_workshop, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'RQ', unit_code: 'BRK', quotation_id: id.rq }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Akses ditolak/)
     await t.rpc(u.maintenance_manager, 'role_access_set', ['ppic_workshop', 'mt', true])
     await fails(t.rpc(u.ppic_hangar, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PPIC_HANGAR', unit_code: 'BRK' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Sumber permintaan wajib/)
     await fails(t.rpc(u.engineering, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'BRK' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Akses ditolak/)
@@ -272,6 +272,8 @@ describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
 describe('Material Ticket → PO → RN → stok', () => {
   it('sumber MT dibatasi per role', async () => {
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber FLOATING/)
+    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber PRODUCTION/)   // Inspection → Project RQ
+    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber RQ/)   // Sales hanya Project SQ
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'brk1' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Kode unit/)
     await fails(t.rpc(u.production, 'mt_create', [{ mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Requirement wajib dipilih/)   // AT-011R2: (3) Requirement wajib
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Others', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Others wajib diisi/)   // Others diketik manual
@@ -288,7 +290,7 @@ describe('Material Ticket → PO → RN → stok', () => {
     const mo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Others', requirement_other: 'Kalibrasi', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]])
     expect(await t.one(u.production, 'select requirement, requirement_other from public.material_tickets where id = $1', [mo])).toEqual({ requirement: 'Others', requirement_other: 'Kalibrasi' })
     await t.rpc(u.production, 'mt_cancel', [mo, 'uji'])
-    for (const [kind, ser] of [['Inspection', 'HGR'], ['RO', 'RO']]) {   // seri dikunci per jenis
+    for (const [kind, ser] of [['RO', 'RO']]) {   // seri dikunci per jenis
       const k = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: kind, source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]])
       expect((await t.one<{ no: string }>(u.production, 'select no from public.material_tickets where id = $1', [k])).no).toMatch(new RegExp(`^MT\\.\\d{4}/\\d\\d/\\d\\d/${ser}$`))
       await t.rpc(u.production, 'mt_cancel', [k, 'uji'])
@@ -563,7 +565,7 @@ describe('Skenario demo Pak Donny', () => {
     await t.rpc(u.sales, 'quotation_transition', [sq, 'Approved', '', '2099-01-01', 'PO-CUST'])
     const mt = await t.rpc<string>(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'SQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
     expect((await t.one<{ source: string; quotation_id: string }>(u.store, 'select source, quotation_id from public.material_tickets where id = $1', [mt]))).toEqual({ source: 'SQ', quotation_id: sq })
-    await fails(t.rpc(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /wajib merujuk/)
+    await fails(t.rpc(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'RQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /wajib merujuk/)
   })
   it('RO mencatat No. EO; penerimaan RO memakai seri RN/RO; Exim mencatat Freight Cost & Duty Tax', async () => {
     const ven = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Plating Vendor', address: 'Bekasi', contact: 'Pak Ari' }])

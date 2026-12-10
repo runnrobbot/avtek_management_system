@@ -82,7 +82,7 @@ export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =
   !!role && (role === 'maintenance_manager' || (role !== 'engineering' && canRead(role, 'mt', pages)))
 /** Sumber permintaan MT (PPIC Hangar / PPIC Workshop tidak dipakai lagi); semua pembuat MT dapat memilih semuanya. */
 export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
-/** Jenis MT per sumber: Production → Repair/Support/RO/Inspection · Store → Support · SQ/RQ → Sales. */
+/** Jenis MT per sumber: Production → Repair/Support/RO · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
 export const MT_KINDS_BY_SOURCE: Record<MtSource, MtKind[]> = {
-  PRODUCTION: ['Repair', 'Support', 'RO', 'Inspection'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Sales'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
+  PRODUCTION: ['Repair', 'Support', 'RO'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
 }
