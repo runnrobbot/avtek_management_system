@@ -81,9 +81,10 @@ export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PPIC_WORKSHOP' | 'PRODUCTI
 export type MtStage = 'Submitted' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Closed' | 'Cancelled'
 export type MtKind = 'Repair' | 'Support' | 'Inspection' | 'Sales' | 'RO'
 /** Jenis MT. lock = seri nomor dikunci (Inspection hangar → HGR, Sales → SQ, RO → RO); Support bernomor MT.SUP.… */
-export const MT_KINDS: { value: MtKind; lock?: string }[] = [{ value: 'Repair' }, { value: 'Support' }, { value: 'Inspection', lock: 'HGR' }, { value: 'Sales', lock: 'SQ' }, { value: 'RO', lock: 'RO' }]
-export const MT_REQUIREMENTS = ['Procure', 'Repair', 'Support', 'Others'] as const
-export type MtRequirement = (typeof MT_REQUIREMENTS)[number]
+export const MT_KINDS: { value: MtKind; lock?: string }[] = [{ value: 'Repair' }, { value: 'Support' }, { value: 'RO', lock: 'RO' }, { value: 'Inspection', lock: 'HGR' }, { value: 'Sales', lock: 'SQ' }]
+/** Requirement = pilihan Jenis MT + Others (Others diketik manual). Procure hanya untuk data lama. */
+export const MT_REQUIREMENTS = ['Repair', 'Support', 'RO', 'Inspection', 'Sales', 'Others'] as const
+export type MtRequirement = (typeof MT_REQUIREMENTS)[number] | 'Procure'
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
   ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
@@ -93,9 +94,9 @@ export interface MaterialTicket {
   /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
   /** Keterangan bila Requirement = Others (diketik manual). */ requirement_other?: string
 }
-/** Teks Requirement MT untuk tampilan & cetak: Others memakai keterangan yang diketik. */
+/** Teks Requirement MT untuk tampilan & cetak (kolom 3. Requirement): Others → teks yang diketik manual. */
 export const mtRequirementText = (m: Pick<MaterialTicket, 'requirement' | 'requirement_other'>) =>
-  m.requirement === 'Others' && m.requirement_other ? `Others: ${m.requirement_other}` : m.requirement ?? ''
+  m.requirement === 'Others' && m.requirement_other ? m.requirement_other : m.requirement ?? ''
 export interface MtItem {
   id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
   qty_available: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string

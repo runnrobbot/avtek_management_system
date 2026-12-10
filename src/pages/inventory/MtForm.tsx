@@ -32,7 +32,7 @@ export default function MtForm() {
   // Jenis MT wajib dipilih oleh semua role; tidak ada nilai bawaan
   const [kind, setKind] = useState<MtKind | ''>('')
   const lock = MT_KINDS.find((k) => k.value === kind)?.lock
-  // Priority diganti Requirement (Procure / Repair / Support / Others); kolom Notes dihapus — catatan per item lewat Remarks
+  // Priority diganti Requirement (Repair / Support / RO / Inspection / Sales / Others); kolom Notes dihapus — catatan per item lewat Remarks
   const [unit, setUnit] = useState(''); const [reqOther, setReqOther] = useState(''); const [ecd, setEcd] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
   // AT-011R2: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO / quotation, tetap dapat diubah
@@ -78,7 +78,7 @@ export default function MtForm() {
     setErr(null)
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
     if (!kind) return setErr('Pilih Jenis MT terlebih dahulu.')
-    if (!requirement) return setErr('Pilih Requirement terlebih dahulu: Procure, Repair, Support, atau Others.')
+    if (!requirement) return setErr('Pilih Requirement terlebih dahulu.')
     if (requirement === 'Others' && !reqOther.trim()) return setErr('Requirement Others wajib diisi keterangannya.')
     if (!lock && !/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
     if (!lock && unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.')

@@ -1665,5 +1665,7 @@
 "Jenis MT wajib dipilih: Repair, Support, Inspection, Sales, atau RO.": "Select an MT type: Repair, Support, Inspection, Sales, or RO.",
 "Jenis MT wajib Repair, Support, Inspection, Sales, atau RO.": "MT type must be Repair, Support, Inspection, Sales, or RO.",
 "Nomor: MT.0001/MM/YY/{0}": "Number: MT.0001/MM/YY/{0}",
-"Pilih Jenis MT terlebih dahulu.": "Select the MT type first."
+"Pilih Jenis MT terlebih dahulu.": "Select the MT type first.",
+"Pilih Requirement terlebih dahulu.": "Select the Requirement first.",
+"Requirement wajib dipilih: Repair, Support, RO, Inspection, Sales, atau Others.": "Select a Requirement: Repair, Support, RO, Inspection, Sales, or Others."
 }
