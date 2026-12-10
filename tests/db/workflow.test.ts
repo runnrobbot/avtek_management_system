@@ -12,9 +12,8 @@ const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).reje
 /** Item MT jenis RO yang sudah disetujui MM (sumber Repair Order). */
 const roMtItem = async (pn: string, qty = 1, jo?: string) => {
   const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO', ...(jo ? { jo_id: jo } : {}) }, [{ part_number_id: id[pn], qty }]])
-  // MT RO tanpa stock check Store: langsung menunggu approval MM
-  expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Pending Approval')
-  await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+  // MT RO tanpa stock check Store dan tanpa approval MM: langsung Approved
+  expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Approved')
   return (await t.one<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [m])).id
 }
 const acceptRn = async (rn: string) => { for (const r of await t.as<{ id: string }>(u.store, `select id from public.rn_items where rn_id = $1 and inspection_status = 'Pending'`, [rn])) await t.rpc(u.store, 'rn_inspect', [r.id, 'Accepted', '', '', '']) }
@@ -504,7 +503,9 @@ describe('US Component: RO, SVC, release, Delivery', () => {
       [{ mt_item_id: mi, sn: 'BC1047', qty: 1, unit_price: 1000 }]])
     expect(await t.one(u.purchasing, `select no ~ '^RO\\.0001/\\d\\d/\\d\\d$' as ok, us_component_id, (select mt_item_id from public.ro_items where ro_id = r.id) as mt_item_id from public.repair_orders r where id = $1`, [id.ro]))
       .toEqual({ ok: true, us_component_id: id.comp, mt_item_id: mi })
-    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ mt_item_id: mi, qty: 1 }]]), /melebihi sisa MT/)
+    // seluruh item MT RO sudah dibuatkan RO → MT otomatis Closed
+    expect((await t.one<{ stage: string }>(u.purchasing, 'select m.stage::text from public.material_tickets m join public.mt_items i on i.mt_id = m.id where i.id = $1', [mi])).stage).toBe('Closed')
+    await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ mt_item_id: mi, qty: 1 }]]), /Closed/)
     await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X', us_component_id: id.comp }, [{ mt_item_id: mi, qty: 1 }]]), /At Vendor/)
     await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Material Ticket jenis RO/)
     await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /hanya dapat dibuat dari MT jenis RO/)
@@ -516,7 +517,7 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     expect((await t.sql(`select count(*)::int n from public.stock_lots where source_doc_no = (select no from public.receiving_notices where id = $1)`, [rn]))[0].n).toBe(0)
   })
   it('DO komponen menunggu SVC; release (8130-3/CRS) di luar lingkup sistem material', async () => {
-    const doArgs = [{ kind: 'US Component', deliver_to: 'NAM AIR', us_component_id: id.comp, docs_shipped: { 'FAA 8130-3': true } }, []]
+    const doArgs = [{ kind: 'Material', deliver_to: 'NAM AIR', us_component_id: id.comp, docs_shipped: { 'FAA 8130-3': true } }, []]
     await fails(t.rpc(u.store, 'do_create', doArgs), /belum selesai proses/)
     await t.rpc(u.engineering, 'us_set_svc', [id.comp, 'SVC', '', null])
     await fails(t.rpc(u.store, 'do_create', [{ ...doArgs[0] as object, docs_shipped: { Foo: true } }, []]), /tidak dikenal/)
@@ -661,7 +662,7 @@ describe('Skenario demo Pak Donny', () => {
     const v = await t.one<{ freight_cost: string; duty_tax: string; eo_no: string }>(u.purchasing, 'select freight_cost::text, duty_tax::text, eo_no from public.v_exim_items where doc_id = $1', [ro])
     expect(v).toEqual({ freight_cost: '1250000.00', duty_tax: '350000.50', eo_no: 'EO-045/11/26' })
     // DO ke vendor merujuk RO: tujuan, Our Ref, dan item diambil dari RO
-    await fails(t.rpc(u.store, 'do_create', [{ kind: 'US Component', ro_id: ro, deliver_to: 'X' }, []]), /tidak dapat merujuk RO/)
+    await fails(t.rpc(u.store, 'do_create', [{ kind: 'Material', ro_id: ro, us_component_id: id.comp, deliver_to: 'X' }, []]), /salah satu referensi/)
     const d = await t.rpc<string>(u.store, 'do_create', [{ kind: 'Material', ro_id: ro }, []])
     const dh = await t.one<{ deliver_to: string; our_ref: string; ro_id: string }>(u.store, 'select deliver_to, our_ref, ro_id from public.delivery_orders where id = $1', [d])
     expect(dh.deliver_to.split('\n')[0]).toBe('Plating Vendor'); expect(dh.ro_id).toBe(ro)

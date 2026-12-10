@@ -1788,5 +1788,16 @@
 "Tambah item": "Add item",
 "Tidak perlu (RO)": "Not needed (RO)",
 "RO No, vendor, AWB, catatan Exim": "RO No, vendor, AWB, Exim note",
-"Scope (data lama)": "Scope (old data)"
+"Scope (data lama)": "Scope (old data)",
+"Address Destination wajib diisi.": "Address Destination is required.",
+"Barang transit untuk diservis vendor: tanpa stock check dan approval MM, langsung dapat ditarik ke Repair Order. Nomor: MT.0001/MM/YY/RO": "Goods in transit to be serviced by a vendor: no stock check or MM approval, can be pulled into a Repair Order right away. Number: MT.0001/MM/YY/RO",
+"Belum ada RO.": "No RO yet.",
+"Belum dapat ditarik (PN menunggu Engineering / sedang diedit):": "Cannot be pulled yet (PN awaiting Engineering / being edited):",
+"DO tidak mengubah stok; material keluar melalui Pick List.": "A DO does not change stock; material is issued through a Pick List.",
+"MT jenis RO yang belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya; MT otomatis Closed setelah seluruh item dibuatkan RO.": "RO-type MTs that do not yet fully have an RO. Tick an MT to pull its items; the MT closes automatically once all items have an RO.",
+"MT RO otomatis siap ditarik ke Repair Order setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).": "The RO MT is automatically ready to be pulled into a Repair Order once Engineering registers the PN in Master Part Number (PN Requests menu).",
+"Pilih salah satu referensi: RO atau US Component.": "Choose one reference: RO or US Component.",
+"Repair Order terkait": "Related Repair Orders",
+"Setiap item wajib Description, Part Number, dan Qty > 0.": "Each item requires Description, Part Number, and Qty > 0.",
+"Tercetak pada AT-031.": "Printed on AT-031."
 }

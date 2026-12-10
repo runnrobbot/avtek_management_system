@@ -93,7 +93,7 @@ function RoForm() {
   // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
   const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_pn, header_sn, header_description, mt_items!mt_items_mt_id_fkey(*)')
     .eq('stage', 'Approved').eq('mt_kind', 'RO').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => roRest(i) > 0)), [])
-  // MT jenis RO yang belum di-approve MM: ditampilkan agar jelas mengapa belum dapat ditarik
+  // MT jenis RO yang belum dapat ditarik (PN baru menunggu Engineering / sedang diedit)
   const waiting = useAsync(async () => must<Pick<MaterialTicket, 'id' | 'no' | 'stage' | 'requested_by_name'>[]>(sb().from('material_tickets').select('id, no, stage, requested_by_name')
     .eq('mt_kind', 'RO').in('stage', ['Submitted', 'Pending Approval']).order('mt_date', { ascending: true }).limit(50)), [])
   const picked = [...new Set(lines.map((l) => l.mt.id))]
@@ -131,7 +131,7 @@ function RoForm() {
     <>
       <PageHeader title="Buat Repair Order" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
-        <Card title="Material Ticket jenis RO" subtitle="MT jenis RO yang disetujui Maintenance Manager dan belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya. US Component dari JO pada MT tertaut otomatis (status At Vendor)." pad={false}>
+        <Card title="Material Ticket jenis RO" subtitle="MT jenis RO yang belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya; MT otomatis Closed setelah seluruh item dibuatkan RO." pad={false}>
           {pending.error ? <p className="p-4 text-[13px] text-signal-600">{pending.error.message}</p> : !pending.data ? <p className="p-4 text-[13px] text-ink-500">Memuat MT…</p>
             : !pending.data.length ? <p className="p-4 text-[13px] text-ink-500">Tidak ada MT jenis RO yang menunggu Repair Order.</p>
             : <ul className="max-h-72 divide-y divide-ink-100 overflow-y-auto">{pending.data.map((m) => { const on = picked.includes(m.id); return (
@@ -141,7 +141,7 @@ function RoForm() {
                 <span className="text-[12px] text-ink-500">{fmtDate(m.mt_date)} · {m.requested_by_name}{m.header_customer ? ` · ${m.header_customer}` : ''}</span>
                 <span className="ml-auto text-[12px] text-ink-600">{m.mt_items.filter((i) => roRest(i) > 0).length} item</span>
               </label></li>) })}</ul>}
-          {!!waiting.data?.length && <div className="border-t border-ink-100 px-4 py-2 text-[12px] text-ink-500">Menunggu approval MM (belum dapat dibuatkan RO): {waiting.data.map((m, k) => <span key={m.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link></span>)}</div>}
+          {!!waiting.data?.length && <div className="border-t border-ink-100 px-4 py-2 text-[12px] text-ink-500">Belum dapat ditarik (PN menunggu Engineering / sedang diedit): {waiting.data.map((m, k) => <span key={m.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link></span>)}</div>}
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

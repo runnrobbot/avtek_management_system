@@ -32,7 +32,8 @@ const lbl = (t: string, w = 84) => <><span style={{ display: 'inline-block', wid
 export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: number }) {
   const items = d.items.slice(page * MT_ROWS, (page + 1) * MT_ROWS)
   const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 3 : MT_ROWS) - items.length) }, () => null)]
-  const th = (t: string, w?: string) => <th style={{ border: bd, padding: '3px 2px', fontSize: 10, fontWeight: 400, width: w }}>{t}</th>
+  // nomor kolom di atas teks, seperti form fisik: "9" lalu "No."
+  const th = (n: number, t: string, w?: string) => <th style={{ border: bd, padding: '3px 2px', fontSize: 10, fontWeight: 400, width: w, lineHeight: 1.15, verticalAlign: 'middle' }}><div>{n}.</div><div>{t}</div></th>
   const last = page === pages - 1
   return (
     <div style={{ width: 700, fontFamily: F, color: '#000' }}>
@@ -44,13 +45,13 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
         <tr><Box>{lbl('4. JO.')}<b>{d.jo}</b></Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
       </tbody></table>
       <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
-        <thead><tr>{th('9. No.', '5%')}{th('10. Description', '19%')}{th('11. P/N', '15%')}{th('12. Alt. Part Number', '15%')}{th('13. S/N', '10%')}{th('14. Qty Request', '7%')}{th('15. Qty Issued', '7%')}{th('16. Qty Balance', '7%')}{th('17. Remarks', '15%')}</tr></thead>
+        <thead><tr>{th(9, 'No.', '5%')}{th(10, 'Description', '19%')}{th(11, 'P/N', '15%')}{th(12, 'Alt. Part Number', '15%')}{th(13, 'S/N', '10%')}{th(14, 'Qty Request', '7%')}{th(15, 'Qty Issued', '7%')}{th(16, 'Qty Balance', '7%')}{th(17, 'Remarks', '15%')}</tr></thead>
         <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.pn}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.alt}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i ? i.issued : ''}</Box><Box style={{ textAlign: 'center' }}>{i ? i.bal : ''}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
       </table>
       {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
-        <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, verticalAlign: 'top' }}>Requested by,<Sig src={d.requestedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
+        <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Requested by,<Sig src={d.requestedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>
         <td style={{ border: bd, borderTop: 0, borderLeft: 0, width: '34%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Provided by,<Sig src={d.storeSig} h={36} /><div style={{ height: 16, fontWeight: 700 }}>{d.storeKeeper}</div><div>(Stock Keeper)</div></td>
-        <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'right', verticalAlign: 'top' }}>Approved by,<Sig src={d.approvedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
+        <td style={{ border: bd, borderTop: 0, borderLeft: 0, padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Approved by,<Sig src={d.approvedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.approvedBy || '……………………'})</div></td>
       </tr></tbody></table>}
       {pages > 1 && <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 10, paddingTop: 4 }}>Page {page + 1}/{pages}</div>}
     </div>

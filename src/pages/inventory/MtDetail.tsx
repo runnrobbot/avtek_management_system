@@ -20,17 +20,19 @@ import { PrintButton } from '@/print/PrintPreview'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
 
-interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[] }
-async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean): Promise<Data> {
+interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
+  ros: { ro_id: string; repair_orders: { no: string; status: string } | null }[] }
+async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean, readRo: boolean): Promise<Data> {
   const m = await must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', id).single())
-  const [items, jo, q, pls, pos] = await Promise.all([
+  const [items, jo, q, pls, pos, ros] = await Promise.all([
     must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', id).order('line_no')),
     m.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', m.jo_id).single()) : null,
     m.quotation_id && readQ ? must<Quotation>(sb().from('quotations').select('*').eq('id', m.quotation_id).single()) : null,
     readPl ? must<PickList[]>(sb().from('pick_lists').select('*').eq('mt_id', id).order('created_at')) : [],
     readPo ? must<Data['pos']>(sb().from('po_items').select('po_id, purchase_orders(no, status)').eq('mt_id', id)) : [],
+    readRo && m.mt_kind === 'RO' ? must<Data['ros']>(sb().from('ro_items').select('ro_id, repair_orders(no, status)').eq('mt_id', id)) : [],
   ])
-  return { m, items, jo, q, pls, pos, sqNo: await quotationNo('SQ', m.sq_id) }
+  return { m, items, jo, q, pls, pos, ros, sqNo: await quotationNo('SQ', m.sq_id) }
 }
 
 interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
@@ -39,7 +41,7 @@ const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PA
 
 export default function MtDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session, pages } = useAuth(); const act = useAction()
-  const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'quotation')), [id, role])
+  const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'quotation'), canRead(role, 'ro')), [id, role])
   const [check, setCheck] = useState<Record<string, { sys: number; v: number }> | null>(null)
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
@@ -50,7 +52,7 @@ export default function MtDetail() {
   const [ed, setEd] = useState<EditState | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
-  const { m, items, jo, q, pls, pos, sqNo } = data
+  const { m, items, jo, q, pls, pos, ros, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id }) : 0] as const)))
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
@@ -86,9 +88,15 @@ export default function MtDetail() {
     await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
   const setEi = (k: string, p: Partial<EditItem>) => ed && setEd({ ...ed, items: ed.items.map((x) => (x.key === k ? { ...x, ...p } : x)) })
-  const steps: Step[] = [
+  // MT RO: tanpa stock check & approval MM; otomatis Closed setelah seluruh item dibuatkan RO
+  const roNos = [...new Map(ros.map((r) => [r.ro_id, r])).values()]
+  const steps: Step[] = isRo ? [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
-    isRo ? { label: 'Stock check Store', state: 'done', sub: 'Tidak perlu (RO)' } : { label: 'Stock check Store', state: m.checked_at ? 'done' : m.stage === 'Submitted' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo' },
+    { label: 'Repair Order', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo', sub: roNos.length ? `${roNos.length} RO` : undefined },
+    { label: 'Closed', state: m.stage === 'Closed' ? 'done' : 'todo' },
+  ] : [
+    { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
+    { label: 'Stock check Store', state: m.checked_at ? 'done' : m.stage === 'Submitted' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo' },
     { label: 'Approval MM', state: m.approved_at ? (m.stage === 'Rejected' ? 'blocked' : 'done') : m.stage === 'Pending Approval' ? 'now' : 'todo', sub: m.approved_by_name ?? undefined },
     { label: 'Pengeluaran / pembelian', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${pls.filter((p) => p.kind === 'ISSUE').length} Pick List · ${new Set(pos.map((p) => p.po_id)).size} PO` : undefined },
     { label: 'Closed', state: m.stage === 'Closed' ? 'done' : 'todo' },
@@ -116,24 +124,24 @@ export default function MtDetail() {
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/mt')}>Daftar</Button>
           <PrintButton kind="mt" id={m.id} />
           {canDo(role, 'mt.check') && m.stage === 'Submitted' && !isRo && <Button icon={PackageSearch} busy={act.busy} disabled={pendingPn + rejectedPn > 0} title={pendingPn + rejectedPn > 0 ? 'Menunggu verifikasi PN baru oleh Engineering' : undefined} onClick={() => void openCheck()}>Stock check</Button>}
-          {isMM && (m.stage === 'Pending Approval' || (isRo && m.stage === 'Submitted' && pendingPn + rejectedPn === 0)) && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>{m.edit_open ? 'Approve & kunci kembali' : 'Approve'}</Button></>}
+          {isMM && m.stage === 'Pending Approval' && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>{m.edit_open ? 'Approve & kunci kembali' : 'Approve'}</Button></>}
           {canEdit && <Button v="secondary" icon={Pencil} onClick={startEdit}>Edit MT</Button>}
           {canOpen && <Button v="ghost" icon={Unlock} onClick={() => setEditOpen(true)}>Buka akses edit</Button>}
           {canRequest && <Button v="ghost" icon={Replace} onClick={() => setEditReq(true)}>Ajukan edit</Button>}
-          {canDo(role, 'pl.issue') && m.stage === 'Approved' && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
+          {canDo(role, 'pl.issue') && m.stage === 'Approved' && !isRo && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
           {canDo(role, 'po.create') && m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
           {canDo(role, 'ro.create') && m.stage === 'Approved' && m.mt_kind === 'RO' && items.some((i) => i.qty_request > i.qty_ordered) && <Button v="secondary" icon={Wrench} onClick={() => nav(`/purchasing/ro/new?mt=${m.id}`)}>Buat RO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
-          {isRequester && !m.edit_open && (m.stage === 'Submitted' || m.stage === 'Pending Approval') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
+          {isRequester && !m.edit_open && (m.stage === 'Submitted' || m.stage === 'Pending Approval' || (isRo && m.stage === 'Approved' && !roNos.length)) && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
-        {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).</Alert>}
+        {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>{isRo ? 'MT RO otomatis siap ditarik ke Repair Order setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).' : 'Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).'}</Alert>}
         {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
         {m.edit_open && <Alert kind="warn" title={`MT dibuka untuk edit oleh ${m.edit_requested_by_name || 'pengaju'}`}>Pengaju edit dapat mengubah header dan item MT (tombol “Edit MT”); nomor MT tetap. Selama diedit MT tidak dapat dibuatkan PO/RO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
         {!m.edit_open && m.edit_requested_at && live && <Alert kind="info" title={`Pengajuan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{isMM && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
-        {isRo && m.stage === 'Submitted' && pendingPn + rejectedPn === 0 && <Alert kind="info" title="MT jenis RO tanpa stock check">Barang transit untuk diservis vendor; langsung menunggu approval Maintenance Manager.</Alert>}
+
         {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
         <Card title="Header (AT-011R1)">
           <KVGrid>
@@ -146,10 +154,12 @@ export default function MtDetail() {
         </Card>
         <Card title="Item & saldo kebutuhan" pad={false}><DataTable columns={cols} rows={items} /></Card>
         <div className="grid gap-4 lg:grid-cols-2">
-          {canRead(role, 'pl') && <Card title="Pick List & Return" pad={false}>
+          {!isRo && canRead(role, 'pl') && <Card title="Pick List & Return" pad={false}>
             {pls.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada pengeluaran material.</p> : <ul className="divide-y divide-ink-100">{pls.map((p) => <li key={p.id}><Link to={`/picklists/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.no}</DocNo><Badge tone={p.kind === 'ISSUE' ? 'brand' : 'blue'}>{p.kind === 'ISSUE' ? 'Issue' : 'Return'}</Badge><Badge>{p.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(p.pl_date)}</span></Link></li>)}</ul>}
           </Card>}
-          {canRead(role, 'po') && <Card title="Purchase Order terkait" pad={false}>
+          {isRo ? canRead(role, 'ro') && <Card title="Repair Order terkait" pad={false}>
+            {roNos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada RO.</p> : <ul className="divide-y divide-ink-100">{roNos.map((r) => <li key={r.ro_id}><Link to={`/purchasing/ro/${r.ro_id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{r.repair_orders?.no ?? '-'}</DocNo><Badge>{r.repair_orders?.status ?? '-'}</Badge></Link></li>)}</ul>}
+          </Card> : canRead(role, 'po') && <Card title="Purchase Order terkait" pad={false}>
             {pos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada PO.</p> : <ul className="divide-y divide-ink-100">{[...new Map(pos.map((p) => [p.po_id, p])).values()].map((p) => <li key={p.po_id}><Link to={`/purchasing/po/${p.po_id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.purchase_orders?.no ?? '-'}</DocNo><Badge>{p.purchase_orders?.status ?? '-'}</Badge></Link></li>)}</ul>}
           </Card>}
         </div>
