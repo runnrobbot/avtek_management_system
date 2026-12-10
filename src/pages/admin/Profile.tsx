@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { KeyRound, Save } from 'lucide-react'
+import { KeyRound, PenLine, Save } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -8,10 +8,12 @@ import { ROLE_LABEL } from '@/lib/roles'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
+import { SignaturePad } from '@/components/ui/SignaturePad'
 
 export default function Profile() {
   const { profile, role, refreshProfile } = useAuth(); const toast = useToast(); const act = useAction()
   const [name, setName] = useState(profile?.full_name ?? ''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
+  const [sig, setSig] = useState<string | null>(profile?.signature ?? null)
   return (
     <>
       <PageHeader title="Profil saya" crumbs={[{ label: 'Profil' }]} />
@@ -21,6 +23,10 @@ export default function Profile() {
           <Card title="Nama">
             <Field label="Nama lengkap" required hint="Dicetak pada dokumen (mis. Requested by, Received by).">{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
             <div className="mt-3 flex justify-end"><Button icon={Save} busy={act.busy} onClick={() => void act.run(async () => { try { await rpc('profile_update_me', { p_full_name: name }); await refreshProfile(); toast('success', 'Nama diperbarui.') } catch (e) { toast('error', (e as Error).message) } })}>Simpan</Button></div>
+          </Card>
+          <Card title="Tanda tangan digital" subtitle="Dicetak otomatis pada dokumen yang Anda tandatangani, mis. Received by pada Receiving Notice.">
+            <SignaturePad value={sig} onChange={setSig} />
+            <div className="mt-3 flex justify-end"><Button icon={PenLine} busy={act.busy} onClick={() => void act.run(async () => { try { await rpc('profile_set_signature', { p_signature: sig }); await refreshProfile(); toast('success', sig ? 'Tanda tangan disimpan.' : 'Tanda tangan dihapus.') } catch (e) { toast('error', (e as Error).message) } })}>Simpan tanda tangan</Button></div>
           </Card>
           <Card title="Ganti password">
             <div className="space-y-3">

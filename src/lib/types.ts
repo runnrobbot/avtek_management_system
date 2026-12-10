@@ -6,7 +6,7 @@ export type ShopLine = 'Workshop' | 'Hangar'
 export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
 export type DocType = 'part_number' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
 
-export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string }
+export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string; signature?: string | null }
 
 export interface PartNumber {
   id: string; pn: string; description: string; alt_pn: string; manufacturer: string; uom: string; category: MatCategory; type_code: string | null
@@ -55,17 +55,19 @@ export interface Pdr {
   /** Isian tambahan (tidak dicetak). */ pick_list_no: string
 }
 export interface JobOrder {
-  id: string; jo_no: string; jo_date: string; ecd: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
+  id: string; jo_no: string; jo_date: string; ecd: string | null; location_code: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
   jo_type: JoType | null; rn_id: string | null
   /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string
 }
 /** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
-export type JoType = 'CS' | 'MC' | 'CN' | 'INT'
+export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HC' | 'HN'
 export const JO_TYPES: { value: JoType; label: string }[] = [
   { value: 'CS', label: 'JO.Civil Caplist' }, { value: 'MC', label: 'JO.Militer Caplist/No Cap' }, { value: 'CN', label: 'JO.Civil No Cap' }, { value: 'INT', label: 'JO.Int (Internal)' },
+  { value: 'HC', label: 'JO Hangar Caplist' }, { value: 'HN', label: 'JO Hangar No Caplist' },
 ]
+export const JO_HANGAR_TYPES: JoType[] = ['HC', 'HN']
 export interface StageMh { plan?: number; actual?: number }
 export interface UsComponent {
   id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
@@ -128,6 +130,7 @@ export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded'; received_by_name: string; created_at: string
+  received_by_signature?: string | null; others_note?: string
 }
 export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean

@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, Sta
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { ExtraFieldsPanel } from '@/components/ExtraFieldsPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
 /** Barang customer (US): hasil inspeksi dicatat pada US Component, tidak menambah stok. */
@@ -85,10 +86,12 @@ export default function RnDetail() {
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
             <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Tanggal RN diterbitkan" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
-            <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={r.received_by_name} />
+            <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={<span className="flex items-center gap-3">{r.received_by_name}{r.received_by_signature && <img src={r.received_by_signature} alt="" className="h-10" />}</span>} />
             <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}`).join('; ') : 'NIL'} />
           </KVGrid>
         </Card>
+        <ExtraFieldsPanel canEdit={canDo(role, 'rn.create')} onSaved={reload} values={r} save={(v) => ({ fn: 'rn_set_extra', args: { p_id: r.id, p: v } })}
+          fields={[{ key: 'others_note', label: 'Others — catatan', type: 'textarea', hint: 'Tersimpan di sistem, tidak dicetak.' }]} />
         <Card title="(8) Item & inspeksi" pad={false}><DataTable columns={cols} rows={items} /></Card>
         {comps.length > 0 && <Card title="US Component tercatat" pad={false}><ul className="divide-y divide-ink-100">{comps.map((c) => <li key={c.id}><Link to={`/us/${c.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-medium">{c.description}</span><span className="font-mono text-xs">{c.pn} · SN {c.sn || '-'}</span><Badge className="ml-auto">{c.status}</Badge></Link></li>)}</ul></Card>}
         <AttachmentsPanel docType="rn" docId={r.id} canUpload={canDo(role, 'rn.create')} />

@@ -164,7 +164,7 @@ export function LoginScreen() {
   }
   return (
     <Frame>
-      <form onSubmit={submit} className={CARD} noValidate>
+      <form onSubmit={submit} className={CARD} noValidate data-keep-case>
         <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Reset password'}</h1>
         <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'A new account can be used after the Maintenance Manager activates access for your division.' : mode === 'reset' ? 'Enter your account email. We will send you a link to create a new password.' : 'Sign in with your AVIMS account email and password.'}</p>
         <div className="mt-5 space-y-3">

@@ -534,7 +534,7 @@
 "Type Training",
 "U/S",
 "US Component",
-"US Component (customer)",
+"US Component (Customer)",
 "US Component Monitoring",
 "Unit price",
 "Unsatisfactory",
@@ -683,5 +683,12 @@
 "Nomor: MT.SUP.0001/MM/YY/<SERI>",
 "Nomor: MT.0001/MM/YY/<SERI>",
 "PRP / BRK / AVI",
-"Repair MT.0001/MM/YY/<SERI> · Stock MT.SUP.0001/MM/YY/<SERI>"
+"Repair MT.0001/MM/YY/<SERI> · Stock MT.SUP.0001/MM/YY/<SERI>",
+"[data-keep-case]",
+"Customer WO",
+"JO-HR",
+"JO.0001/MM/YY",
+"LEGACY",
+"Mhrs actual",
+"Mhrs plan"
 ]

@@ -38,8 +38,13 @@ describe('PDR · AT-059R1', () => {
     expect(d.po_no).toMatch(/^PO\./); expect(d.no).toMatch(/^PDR\.0001\/\d\d\/\d\d$/)
     await fails(t.rpc(u.store, 'pdr_save', [null, { rn_item_id: id.ri, description: 'duplikat' }]), /sudah memiliki PDR aktif/)
   })
-  it('PN wajib dari Master PN atau NPN; PN ketikan bebas ditolak', async () => {
-    await fails(t.rpc(u.store, 'pdr_save', [null, { part_name: 'X', pn: 'TYPED', description: 'x' }]), /Master Part Number, atau tandai NPN/)
+  it('sumber PDR hanya RN atau JO; data RN dapat diubah, nomor RN masuk kolom (1) JO', async () => {
+    await fails(t.rpc(u.store, 'pdr_save', [null, { part_name: 'X', pn: 'TYPED', description: 'x' }]), /Pilih sumber PDR/)
+    const rnNo = (await t.one<{ no: string }>(u.store, 'select no from public.receiving_notices where id = (select rn_id from public.rn_items where id = $1)', [id.ri2])).no
+    const e = await t.rpc<string>(u.store, 'pdr_save', [null, { rn_item_id: id.ri2, pn: 'alt-555', part_name: 'BOLT ALT', jo_no: rnNo, description: 'Wrong PN' }])
+    expect(await t.one(u.quality, 'select pn, part_name, jo_no, part_number_id from public.pdrs where id = $1', [e])).toEqual({ pn: 'ALT-555', part_name: 'BOLT ALT', jo_no: rnNo, part_number_id: null })
+    await t.rpc(u.store, 'pdr_cancel', [e, 'uji']).catch(() => t.rpc(u.maintenance_manager, 'pdr_cancel', [e, 'uji']))
+    // PDR lama (Master PN / NPN) tetap dapat disimpan
     const a = await t.rpc<string>(u.store, 'pdr_save', [null, { part_number_id: id.pn, description: 'Corrosion', jo_no: '1001-05A26' }])
     const b = await t.rpc<string>(u.store, 'pdr_save', [null, { npn: true, part_name: 'Bracket', description: 'Crack', sn: 'NSN' }])
     const r = await t.as<{ pn: string }>(u.quality, 'select pn from public.pdrs where id = any($1::uuid[]) order by no', [[a, b]])

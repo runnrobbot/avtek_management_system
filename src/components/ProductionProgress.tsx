@@ -16,14 +16,14 @@ interface PoRow { id: string; no: string; po_date: string; status: string; vendo
 interface RoRow { id: string; no: string; ro_date: string; status: string; vendor_name: string; exp_awb: string; imp_awb: string; qty: number; qty_received: number }
 interface MatBlock { mts: MtRow[]; pick_lists: PlRow[]; pos: PoRow[] }
 export interface JoBlock extends MatBlock {
-  jo: { id: string; jo_no: string; jo_date: string; ecd: string; status: string; shop: string; customer_name: string; part_description: string; pn: string; sn: string; main_work: string; quotation_id: string | null; quotation_no: string | null }
+  jo: { id: string; jo_no: string; jo_date: string; ecd: string | null; status: string; shop: string; customer_name: string; part_description: string; pn: string; sn: string; main_work: string; quotation_id: string | null; quotation_no: string | null }
   us: { id: string; status: string; svc: string; mh_plan: number; mh_actual: number; stage_note: string; target_svc: string | null; description: string; sn: string } | null
   ros: RoRow[]; pdrs: { id: string; no: string; pdr_date: string; status: string; part_name: string; pn: string }[]; dos: { id: string; no: string; do_date: string; deliver_to: string }[]
 }
 interface Progress { jobs: JoBlock[]; direct: MatBlock | null }
 
 const OPEN_DOC = ['Issued', 'Partially Received']
-const isLate = (j: JoBlock['jo'], us: JoBlock['us']) => j.status === 'Open' && j.ecd < new Date().toISOString().slice(0, 10) && us?.status !== 'Delivered'
+const isLate = (j: JoBlock['jo'], us: JoBlock['us']) => j.status === 'Open' && !!j.ecd && j.ecd < new Date().toISOString().slice(0, 10) && us?.status !== 'Delivered'
 
 /** Tahapan produksi satu JO: JO → material → pengerjaan → selesai → dikirim. */
 export function joSteps(b: JoBlock): Step[] {

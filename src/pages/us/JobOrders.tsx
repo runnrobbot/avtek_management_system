@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, Lock, Plus, Send, Wrench } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Lock, Plus, Send, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty, today } from '@/lib/format'
-import { JO_TYPES } from '@/lib/types'
+import { JO_HANGAR_TYPES, JO_TYPES } from '@/lib/types'
 import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 
 const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
@@ -90,7 +90,6 @@ const JO_EXTRA: ExtraField[] = [
   { key: 'capability', label: 'Capability', type: 'select', options: ['Cap Civil', 'Cap Military', 'No Cap'], hint: 'Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.' }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
   { key: 'shop_name', label: 'Shop' }, { key: 'scope', label: 'Scope' },
   { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
-  { key: 'progress', label: 'Progress', type: 'textarea' },
 ]
 /** Capability otomatis: JO sipil (CS/CN) → Cap Civil, JO militer (MC) → Cap Military, bila PN ditandai di Master PN. */
 const autoCap = (t: JoType | '', pn: { cap_civil: boolean; cap_military: boolean } | null | undefined) =>
@@ -109,9 +108,14 @@ function JoForm() {
   const [rnId, setRnId] = useState(''); const [itemId, setItemId] = useState('')
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
   const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
+  // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.0001/MM/YY · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
+  const [shop, setShop] = useState<'Workshop' | 'Hangar'>(role === 'ppic_hangar' ? 'Hangar' : 'Workshop')
+  const [loc, setLoc] = useState('')
+  const isHangar = shop === 'Hangar'
+  const types = JO_TYPES.filter((t) => JO_HANGAR_TYPES.includes(t.value) === isHangar)
   const [err, setErr] = useState<string | null>(null)
   const [ac, setAc] = useState({ ac_reg: '', msn: '', ac_hours: '' })
-  const [ex, setEx] = useState<Record<string, string>>({ capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '', progress: '' })
+  const [ex, setEx] = useState<Record<string, string>>({ capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '' })
   // item & komponen RN terpilih
   const rnData = useAsync(async () => {
     if (!rnId) return null
@@ -164,11 +168,13 @@ function JoForm() {
     if (rnId && (rnData.data?.items.length ?? 0) > 1 && !itemId) return setErr('Pilih item / komponen RN yang dikerjakan JO ini.')
     if (item && !okItem(item)) return setErr('Item RN belum lolos inspeksi Store (harus Accepted).')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
-    if (!f.ecd || !f.main_work.trim()) return setErr('ECD dan Main work wajib diisi.')
+    if (isHangar && !loc.trim()) return setErr('Kode lokasi JO Hangar wajib diisi (mis. CGK).')
+    if (isHangar && !ac.ac_reg.trim()) return setErr('Register pesawat JO Hangar wajib diisi (mis. PK-ABC).')
+    if (!f.main_work.trim()) return setErr('Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, ...part, us_component_id: compFree?.id ?? null, rn_id: rnId || null } })
-      const extra = Object.fromEntries(Object.entries({ ...ac, ...ex }).filter(([, v]) => v.trim() !== ''))
+      const id = await rpc<string>('jo_create', { p: { ...f, ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: ac.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null } })
+      const extra = Object.fromEntries(Object.entries({ msn: ac.msn, ac_hours: ac.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
       if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -197,9 +203,11 @@ function JoForm() {
         </Card>
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="1. Jenis JO" required hint={f.jo_type ? `Nomor otomatis: JO.${f.jo_type}.0001/DD/MM/YY` : 'Nomor JO dibuat otomatis sesuai jenis.'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{JO_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
+            <Field label="Jalur JO" hint="Hanya di sistem, tidak tercetak.">{(id) => <select id={id} className="input" value={shop} onChange={(e) => { setShop(e.target.value as 'Workshop' | 'Hangar'); setF({ ...f, jo_type: '' }) }}><option value="Workshop">Workshop</option><option value="Hangar">Hangar</option></select>}</Field>
+            <Field label="1. Jenis JO" required hint={isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis: JO.0001/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
-            <Field label="2. ECD" required>{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
+            <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
+            {isHangar && <Field label="Kode lokasi" required hint="Diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={12} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
             <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>
             <Field label="Part / pesawat" className="sm:col-span-2">{(id) => <input id={id} className="input" value={part.part_description} disabled={!!compFree} onChange={(e) => setPart({ ...part, part_description: e.target.value })} placeholder="mis. Brake Assy / CN-235" />}</Field>
             <Field label="P/N">{(id) => <input id={id} className="input font-mono" value={part.pn} disabled={!!compFree} onChange={(e) => setPart({ ...part, pn: e.target.value })} />}</Field>
@@ -208,7 +216,7 @@ function JoForm() {
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NIL" />}</Field>
             <Field label="W.O">{(id) => <input id={id} className="input" value={f.wo} onChange={(e) => setF({ ...f, wo: e.target.value })} />}</Field>
-            <Field label="A/C Reg.">{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
+            <Field label="A/C Reg." required={isHangar}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
             <Field label="A/C Hours">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
@@ -235,7 +243,8 @@ function JoDetail() {
     const rn = j.rn_id ? await must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', j.rn_id).single()).catch(() => null) : null
     return { j, rn }
   }, [id, role])
-  const [close, setClose] = useState(false)
+  const [close, setClose] = useState(false); const [doneDate, setDoneDate] = useState(today())
+  const [ecdOpen, setEcdOpen] = useState(false); const [ecd, setEcd] = useState('')
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('JO tidak ditemukan.')} retry={reload} /></PageBody>
   const { j, rn } = data
@@ -244,14 +253,15 @@ function JoDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Job Order {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/jo')}>Daftar</Button><PrintButton kind="jo" id={j.id} />
           {canDo(role, 'mt.create') && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
-          {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup JO</Button>}</>} />
+          {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={CalendarClock} onClick={() => { setEcd(j.ecd ?? ''); setEcdOpen(true) }}>Ubah ECD</Button>}
+          {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => { setDoneDate(today()); setClose(true) }}>Tutup JO</Button>}</>} />
       <PageBody>
         <Card title="AT-009">
           <KVGrid>
             <KV k="1. JO No." v={j.jo_no} mono /><KV k="Jenis JO" v={joTypeLabel(j.jo_type)} /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
             <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={j.amendment} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
             <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={j.additional_work} /><KV k="Date" v={fmtDate(j.jo_date)} />
-            <KV k="Jalur" v={j.shop} /><KV k="W.O" v={j.wo} />
+            <KV k="Jalur" v={j.shop} /><KV k="W.O" v={j.wo} />{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
             <KV k="RN" v={rn ? (canRead(role, 'rn') ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link> : <span className="font-mono">{rn.no}</span>) : '-'} />
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
@@ -265,8 +275,13 @@ function JoDetail() {
         <AuditTrail docType="jo" docId={j.id} />
       </PageBody>
       <ConfirmDialog open={close} title="Tutup Job Order" busy={act.busy} note={{ label: 'Catatan' }} onClose={() => setClose(false)}
-        onConfirm={(note) => void act.run(async () => { try { await rpc('jo_close', { p_id: j.id, p_note: note }); toast('success', 'JO ditutup.'); setClose(false); reload() } catch (e) { toast('error', (e as Error).message) } })}>
+        onConfirm={(note) => void act.run(async () => { try { await rpc('jo_close', { p_id: j.id, p_note: note, p_date: doneDate || null }); toast('success', 'JO ditutup.'); setClose(false); reload() } catch (e) { toast('error', (e as Error).message) } })}>
         <p>JO tidak dapat ditutup bila masih ada MT aktif atau komponen yang belum selesai.</p>
+        <div className="mt-3"><Field label="Tanggal selesai aktual" hint="Disimpan sebagai ECD (tanggal close aktual).">{(fid) => <input id={fid} type="date" className="input" value={doneDate} onChange={(e) => setDoneDate(e.target.value)} />}</Field></div>
+      </ConfirmDialog>
+      <ConfirmDialog open={ecdOpen} title="Ubah ECD" busy={act.busy} onClose={() => setEcdOpen(false)}
+        onConfirm={() => void act.run(async () => { try { await rpc('jo_set_ecd', { p_id: j.id, p_ecd: ecd || null }); toast('success', 'ECD diperbarui.'); setEcdOpen(false); reload() } catch (e) { toast('error', (e as Error).message) } })}>
+        <Field label="ECD" hint="Kosongkan bila belum ditentukan.">{(fid) => <input id={fid} type="date" className="input" value={ecd} onChange={(e) => setEcd(e.target.value)} />}</Field>
       </ConfirmDialog>
     </>
   )

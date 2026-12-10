@@ -172,13 +172,18 @@ describe('US Component → JO', () => {
     await fails(t.rpc(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ pn: 'TYPED-1', description: 'X', qty: 1 }]]), /Master Part Number/)
   })
   it('JO hanya dari RQ yang diteruskan ke jalur PPIC yang benar; nomor JO otomatis per jenis', async () => {
-    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', ecd: '2026-12-31', quotation_id: id.rq, rn_id: id.rnUs, main_work: 'Repair' }]), /jalur lain/)
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ shop: 'Workshop', jo_type: 'CS', ecd: '2026-12-31', quotation_id: id.rq, rn_id: id.rnUs, main_work: 'Repair' }]), /jalur lain/)
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ ecd: '2026-12-31', quotation_id: id.rq, us_component_id: id.comp, main_work: 'Repair' }]), /Jenis JO wajib dipilih/)
     id.jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CS', jo_no: 'DIABAIKAN', ecd: '2026-12-31', quotation_id: id.rq, us_component_id: id.comp, main_work: 'Repair' }])
     const j = await t.one<{ jo_no: string; jo_type: string; rn_id: string; civ_mil: string }>(u.store, 'select jo_no, jo_type, rn_id, civ_mil from public.job_orders where id = $1', [id.jo])
-    expect(j.jo_no).toMatch(/^JO\.CS\.0001\/\d\d\/\d\d\/\d\d$/); expect(j).toMatchObject({ jo_type: 'CS', rn_id: id.rnUs, civ_mil: 'Civil' })
+    expect(j.jo_no).toMatch(/^JO\.0001\/\d\d\/\d\d$/);   // Workshop: JO.0001/MM/YY tanpa kode jenis
+    expect(j).toMatchObject({ jo_type: 'CS', rn_id: id.rnUs, civ_mil: 'Civil' })
     const c = await t.one<{ status: string; jo_id: string }>(u.store, 'select status, jo_id from public.us_components where id = $1', [id.comp])
     expect(c).toEqual({ status: 'WIP', jo_id: id.jo })
+    // PDR dari JO (temuan saat produksi): PN, part, dan komponen diambil dari JO
+    const pdr = await t.rpc<string>(u.store, 'pdr_save', [null, { jo_id: id.jo, description: 'Crack found during strip' }])
+    const pj = await t.one<{ pn: string; jo_no: string; us_component_id: string; ok_pn: boolean }>(u.store, `select d.pn, d.jo_no, d.us_component_id, d.pn = j.pn as ok_pn from public.pdrs d join public.job_orders j on j.id = d.jo_id where d.id = $1`, [pdr])
+    expect(pj).toMatchObject({ us_component_id: id.comp, ok_pn: true }); expect(pj.jo_no).toMatch(/^JO\.0001\//)
     expect((await t.one<{ status: string }>(u.sales, 'select status from public.quotation_forwards where id = $1', [id.fwd])).status).toBe('Accepted')
   })
 })
@@ -219,9 +224,13 @@ describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
 describe('JO sebelum approval customer (dikonfirmasi)', () => {
   it('PPIC dapat menerbitkan JO dari RQ yang belum disetujui dan belum diteruskan', async () => {
     const rq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Inspection', shop: 'Hangar' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1 }]])
-    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', ecd: '2026-12-31', quotation_id: rq, main_work: 'Inspection' }]), /JO Hangar wajib merujuk RN/)
-    const jo = await t.rpc<string>(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', ecd: '2026-12-31', quotation_id: rq, rn_id: id.rnUs, main_work: 'Inspection' }])
-    expect((await t.one<{ jo_no: string }>(u.ppic_hangar, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.CS\.0002\//)   // urut per jenis
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HC', location_code: 'HLP', ac_reg: 'PK-ABC', quotation_id: rq, main_work: 'Inspection' }]), /JO wajib merujuk RN/)
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', location_code: 'HLP', ac_reg: 'PK-ABC', quotation_id: rq, rn_id: id.rnUs, main_work: 'Inspection' }]), /Caplist atau No Caplist/)   // Hangar: jenis Caplist / No Caplist
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HC', ac_reg: 'PK-ABC', quotation_id: rq, rn_id: id.rnUs, main_work: 'Inspection' }]), /Kode lokasi/)
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HC', location_code: 'HLP', quotation_id: rq, rn_id: id.rnUs, main_work: 'Inspection' }]), /Register pesawat/)
+    const jo = await t.rpc<string>(u.ppic_hangar, 'jo_create', [{ jo_type: 'HC', location_code: 'hlp', ac_reg: 'pk-abc', quotation_id: rq, rn_id: id.rnUs, main_work: 'Inspection' }])   // ECD opsional
+    const hj = await t.one<{ jo_no: string; ecd: string | null; ac_reg: string; location_code: string }>(u.ppic_hangar, 'select jo_no, ecd, ac_reg, location_code from public.job_orders where id = $1', [jo])
+    expect(hj.jo_no).toMatch(/^JO-HR\.0001\/HLP\/PK-ABC\/\d\d\/\d\d$/); expect(hj).toMatchObject({ ecd: null, ac_reg: 'PK-ABC', location_code: 'HLP' })
     expect((await t.one<{ shop: string }>(u.ppic_hangar, 'select shop from public.job_orders where id = $1', [jo])).shop).toBe('Hangar')
   })
 })
@@ -236,7 +245,7 @@ describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
     const j = await t.one<{ quotation_id: string | null; customer_id: string; civ_mil: string; part_description: string; sn: string; shop: string }>(u.ppic_hangar,
       'select quotation_id, customer_id, civ_mil, part_description, sn, shop from public.job_orders where id = $1', [jo])
     expect(j).toEqual({ quotation_id: null, customer_id: id.mil, civ_mil: 'Military', part_description: 'CN-235', sn: 'AX-2301', shop: 'Workshop' })
-    const h = await t.rpc<string>(u.ppic_hangar, 'jo_create', [{ jo_type: 'CN', ecd: '2026-12-31', rn_id: id.rnUs, main_work: 'PI 4Y+1Y', part_description: 'BO-105 HE-4113' }])
+    const h = await t.rpc<string>(u.ppic_hangar, 'jo_create', [{ jo_type: 'HN', location_code: 'CGK', ac_reg: 'PK-XYZ', ecd: '2026-12-31', rn_id: id.rnUs, main_work: 'PI 4Y+1Y', part_description: 'BO-105 HE-4113' }])
     expect(await t.one(u.ppic_hangar, 'select customer_id, shop, rn_id from public.job_orders where id = $1', [h])).toEqual({ customer_id: id.cust, shop: 'Hangar', rn_id: id.rnUs })   // customer dari RN
   })
   it('tanpa RQ dengan US Component: customer dan part diambil dari komponen', async () => {
@@ -492,7 +501,7 @@ describe('Progres produksi dari RQ/SQ dan JO', () => {
     const all = await t.as<{ id: string; jo_no: string; mt_total: number; mt_closed: number; delivered: boolean; quotation_no: string | null }>(u.ppic_workshop, 'select * from public.production_monitor(null)')
     const me = all.find((x) => x.id === id.jo)!
     expect(me.mt_total).toBeGreaterThanOrEqual(1); expect(me.mt_closed).toBeGreaterThanOrEqual(1); expect(me.delivered).toBe(true); expect(me.quotation_no).toBeTruthy()
-    expect(all.some((x) => x.jo_no.startsWith('JO.MC.') && x.quotation_no === null)).toBe(true)
+    expect(all.some((x) => /^JO\.\d{4}\//.test(x.jo_no) && x.quotation_no === null)).toBe(true)
     const open = await t.as<{ status: string }>(u.ppic_workshop, `select status from public.production_monitor('Open')`)
     expect(open.every((x) => x.status === 'Open')).toBe(true)
     await fails(t.as(u.sales, 'select * from public.production_monitor(null)'), /Akses ditolak/)
@@ -562,12 +571,17 @@ describe('Skenario demo Pak Donny', () => {
     expect(dh.our_ref).toBe((await t.one<{ no: string }>(u.purchasing, 'select no from public.repair_orders where id = $1', [ro])).no)
     expect(await t.as(u.store, 'select pn, qty::text from public.do_items where do_id = $1', [d])).toEqual([{ pn: 'LPS 2', qty: '1.000' }])
   })
-  it('MM dapat melanjutkan nomor JO per jenis dan RN/RO', async () => {
+  it('MM dapat melanjutkan nomor JO dan RN/RO', async () => {
     const y = new Date().getFullYear()
-    await t.rpc(u.maintenance_manager, 'admin_set_counter', [`JO-INT:${y}`, 40])
+    await t.rpc(u.maintenance_manager, 'admin_set_counter', [`JO:${y}`, 40])
     await t.rpc(u.maintenance_manager, 'admin_set_counter', [`RN-RO:${y}`, 5])
-    const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', rn_id: id.rnUs, main_work: 'Internal' }])
-    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.INT\.0041\//)
+    const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', rn_id: id.rnUs, main_work: 'Internal' }])
+    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.0041\//)
+    // ECD opsional, dapat diubah langsung, dan diisi tanggal selesai aktual saat JO ditutup
+    await t.rpc(u.ppic_workshop, 'jo_set_ecd', [jo, '2026-12-15'])
+    await fails(t.rpc(u.production, 'jo_set_ecd', [jo, '2026-12-16']), /Akses ditolak|tidak berwenang/)
+    await t.rpc(u.ppic_workshop, 'jo_close', [jo, 'Selesai', '2026-12-20'])
+    expect(await t.one(u.ppic_workshop, 'select status, ecd::text from public.job_orders where id = $1', [jo])).toEqual({ status: 'Closed', ecd: '2026-12-20' })
   })
 })
 

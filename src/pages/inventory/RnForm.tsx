@@ -20,12 +20,13 @@ interface Line { ref: string; part_number_id: string | null; pn: string; descrip
 const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', reason: '', location: '', location_rack: '', project_name: '' })
 
 export default function RnForm() {
-  const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session } = useAuth()
+  const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session, profile } = useAuth()
   const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
   const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
   const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
+  const [others, setOthers] = useState('')
   const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
 
   const loadPo = useCallback(async (id: string) => {
@@ -83,6 +84,7 @@ export default function RnForm() {
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
         .filter((x) => Object.entries(x).some(([key, v]) => key !== 'line_no' && String(v ?? '').trim() !== ''))
       let upErr = ''
+      if (others.trim()) await rpc('rn_set_extra', { p_id: id, p: { others_note: others.trim() } }).catch((e: Error) => { upErr += ` Others: ${e.message}` })
       if (extra.length) await rpc('rn_items_set_extra', { p_rn_id: id, p_lines: extra }).catch((e: Error) => { upErr += ` Isian tambahan: ${e.message}` })
       for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
       toast(upErr ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}` : src === 'US' ? 'RN dicatat; komponen masuk US Component Monitoring.' : 'RN dibuat; item menunggu inspeksi.')
@@ -94,7 +96,7 @@ export default function RnForm() {
       <PageHeader title="Buat Receiving Notice (AT-008R1)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         <Card>
-          <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Berdasarkan RO' }, { value: 'US', label: 'US Component (customer)' }]} />
+          <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Berdasarkan RO' }, { value: 'US', label: 'US Component (Customer)' }]} />
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {src === 'PO' && <Field label="Purchase Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={po?.id ?? null} label={po?.no} search={searchPo} onChange={(o) => o ? void loadPo(o.value).catch((e: Error) => setErr(e.message)) : (setPo(null), setLines([]))} placeholder="Cari PO outstanding…" />}</Field>}
             {src === 'RO' && <Field label="Repair Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={ro?.id ?? null} label={ro?.no} search={searchRo} onChange={(o) => o ? void loadRo(o.value).catch((e: Error) => setErr(e.message)) : (setRo(null), setLines([]))} placeholder="Cari RO aktif…" />}</Field>}
@@ -104,6 +106,7 @@ export default function RnForm() {
             <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
             <Field label="(5) Date — dokumen Your Ref" hint="Tanggal dokumen referensi (4) / (3), mis. tanggal Delivery Note atau WO customer.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
             <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+            <Field label="Received by" hint={profile?.signature ? 'Tanda tangan digital Anda ikut tercetak.' : 'Belum ada tanda tangan digital — atur di halaman Profil.'}>{(id) => <input id={id} className="input" value={profile?.full_name ?? ''} disabled readOnly />}</Field>
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
         </Card>
@@ -112,10 +115,10 @@ export default function RnForm() {
           {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               {src === 'US' ? <>
-                <Field label="Part Number (Master PN)" required className="sm:col-span-3 lg:col-span-3">{(id) => <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '', uom: undefined })} />}</Field>
+                <Field label="Part Number (Master PN)" required className="sm:col-span-3 lg:col-span-3">{(id) => <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom, manufacturer: p.manufacturer || l.manufacturer } : { part_number_id: null, pn: '', description: '', uom: undefined })} />}</Field>
                 <Field label="Description" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled readOnly placeholder="Otomatis dari Master PN" />}</Field>
                 <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-                <Field label="Manufacture" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
+                <Field label="Manufacture" className="sm:col-span-2 lg:col-span-2" hint="Otomatis dari Master PN; dapat diubah.">{(id) => <input id={id} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
                 <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
@@ -164,6 +167,7 @@ export default function RnForm() {
               <p className="mb-2 text-xs font-semibold text-ink-700">(10) Document Received</p>
               <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
                 <label key={k} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />{l}</label>))}</div>
+              <div className="mt-3"><Field label="Others — catatan" hint="Tersimpan di sistem, tidak dicetak.">{(id) => <textarea id={id} className="input min-h-16" value={others} onChange={(e) => setOthers(e.target.value)} />}</Field></div>
             </div>
             <Field label="(11) Non-Conformity">{(id) => <textarea id={id} className="input min-h-20" value={h.nonconformity} onChange={(e) => setH({ ...h, nonconformity: e.target.value })} />}</Field>
             <Field label="(12) Suggestion">{(id) => <textarea id={id} className="input min-h-20" value={h.suggestion} onChange={(e) => setH({ ...h, suggestion: e.target.value })} />}</Field>

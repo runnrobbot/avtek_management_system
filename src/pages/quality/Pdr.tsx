@@ -47,7 +47,7 @@ function PdrList() {
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="No. PDR, PN, part, SN, JO, PO, supplier" />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={['Open', 'Closed', 'Cancelled']} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(d) => nav(`/pdr/${d.id}`)}
-            empty={<EmptyState icon={FileWarning} title="Belum ada PDR">PDR dapat dibuat dari item Receiving Notice yang Rejected/Hold, atau langsung dari menu ini.</EmptyState>} />
+            empty={<EmptyState icon={FileWarning} title="Belum ada PDR">PDR dibuat dari item Receiving Notice (temuan di store) atau Job Order (temuan saat produksi).</EmptyState>} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
       </PageBody>
@@ -68,9 +68,12 @@ type Form = typeof blank
 function PdrForm() {
   const { id } = useParams(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [f, setF] = useState<Form>(blank)
+  // Sumber PDR: RN (temuan di store) atau JO (temuan saat produksi). LEGACY hanya untuk PDR lama dari Master PN / NPN.
+  const [src, setSrc] = useState<'RN' | 'JO' | 'LEGACY'>(sp.get('jo') ? 'JO' : 'RN')
   const [rn, setRn] = useState<RnPick | null>(null)
   const [pn, setPn] = useState<{ id: string | null; pn: string; npn: boolean }>({ id: null, pn: '', npn: false })
-  const [jo, setJo] = useState<string | undefined>(); const [us, setUs] = useState<string | undefined>()
+  const [pnText, setPnText] = useState('')
+  const [jo, setJo] = useState<string | undefined>()
   const [err, setErr] = useState<string | null>(null); const [ready, setReady] = useState(!id && !sp.get('rn_item') && !sp.get('us') && !sp.get('jo'))
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }))
 
@@ -78,33 +81,51 @@ function PdrForm() {
     const it = await must<RnPick>(sb().from('rn_items').select('*, receiving_notices(no, supplier, po_id, our_ref, rn_date)').eq('id', itemId).single())
     setRn(it); setPn({ id: it.part_number_id, pn: it.pn, npn: false })
     if (keep) return
-    // Prefill dari RN/PO; PO hanya terbaca bila divisi memiliki akses PO (opsional).
+    setPnText(it.pn)
+    // Prefill dari RN/PO; PO hanya terbaca bila divisi memiliki akses PO (opsional). Nomor RN masuk ke (1) JO.
     const po = it.receiving_notices?.po_id ? await sb().from('purchase_orders').select('no, buyer, internal_ref').eq('id', it.receiving_notices.po_id).maybeSingle() : null
     const o = po?.data as Pick<PurchaseOrder, 'no' | 'buyer' | 'internal_ref'> | null | undefined
-    set({ part_name: it.description, sn: it.sn, supplier: it.receiving_notices?.supplier ?? '', po_no: o?.no ?? it.receiving_notices?.our_ref ?? '', buyer_code: o?.buyer ?? '',
+    set({ jo_id: '', jo_no: it.receiving_notices?.no ?? '', part_name: it.description, sn: it.sn, supplier: it.receiving_notices?.supplier ?? '', po_no: o?.no ?? it.receiving_notices?.our_ref ?? '', buyer_code: o?.buyer ?? '',
       part_req_no: o?.internal_ref ?? '', total_received: String(it.qty), total_rejected: it.inspection_status === 'Rejected' ? String(it.qty) : '',
       area: 'Receiving Inspection', description: it.inspection_note })
   }, [])
+  /** JO: part, PN, SN, WO, customer, dan qty diterima (dari item RN komponen) terisi otomatis; tetap dapat diubah. */
+  const pickJo = async (o: Option | null, keep = false) => {
+    setRn(null)
+    if (!o) { set({ jo_id: '', jo_no: '' }); setJo(undefined); return }
+    const j = await must<JobOrder>(sb().from('job_orders').select('*').eq('id', o.value).single())
+    setJo(j.jo_no)
+    if (keep) return
+    setPnText(j.pn)
+    const c = j.us_component_id ? await must<UsComponent>(sb().from('us_components').select('*').eq('id', j.us_component_id).single()).catch(() => null) : null
+    const it = c?.rn_item_id ? await must<RnItem>(sb().from('rn_items').select('*').eq('id', c.rn_item_id).single()).catch(() => null) : null
+    setF((x) => ({ ...x, jo_id: j.id, jo_no: j.jo_no, wo_no: j.wo || j.cust_ro || x.wo_no, sn: j.sn || x.sn, part_name: j.part_description || x.part_name,
+      supplier: j.customer_name || x.supplier, total_received: it ? String(it.qty) : x.total_received, area: x.area || c?.shop || '' }))
+  }
   useEffect(() => {
     if (id) {
       void (async () => {
         const d = await must<Pdr>(sb().from('pdrs').select('*').eq('id', id).single())
         const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
         setF(Object.fromEntries(Object.keys(blank).map((k) => [k, typeof blank[k as keyof Form] === 'boolean' ? !!d[k as keyof Pdr] : s(d[k as keyof Pdr])])) as Form)
-        setJo(d.jo_no || undefined)
-        if (d.us_component_id) { const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', d.us_component_id).single()); setUs(`${c.description} · SN ${c.sn || '-'}`) }
-        if (d.rn_item_id) await pickRn(d.rn_item_id, true)
-        else setPn({ id: d.part_number_id, pn: d.pn, npn: d.pn === 'NPN' && !d.part_number_id })
+        setPnText(d.pn)
+        if (d.rn_item_id) { setSrc('RN'); await pickRn(d.rn_item_id, true) }
+        else if (d.jo_id) { setSrc('JO'); await pickJo({ value: d.jo_id, label: '' }, true) }
+        else { setSrc('LEGACY'); setPn({ id: d.part_number_id, pn: d.pn, npn: d.pn === 'NPN' && !d.part_number_id }) }
         setReady(true)
       })().catch((e: Error) => setErr(e.message))
     } else if (sp.get('rn_item')) void pickRn(sp.get('rn_item')!).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
-    else if (sp.get('us')) void pickUs(sp.get('us')!).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
+    else if (sp.get('us')) void (async () => {
+      // dari halaman US Component: JO komponen bila sudah ada, selain itu item RN-nya
+      const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', sp.get('us')!).single())
+      if (c.jo_id) { setSrc('JO'); await pickJo({ value: c.jo_id, label: '' }) } else if (c.rn_item_id) await pickRn(c.rn_item_id)
+    })().then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
     else if (sp.get('jo')) void pickJo({ value: sp.get('jo')!, label: '' }).then(() => setReady(true)).catch((e: Error) => { setErr(e.message); setReady(true) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
   const searchRn = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('rn_items').select('id, pn, description, sn, qty, uom, inspection_status, receiving_notices!inner(no)').in('inspection_status', ['Rejected', 'Hold']).order('id', { ascending: false }).limit(25)
+    let r = sb().from('rn_items').select('id, pn, description, sn, qty, uom, inspection_status, receiving_notices!inner(no)').order('id', { ascending: false }).limit(25)
     const s = searchTerm(q); if (s) r = r.or(`pn.ilike.*${s}*,description.ilike.*${s}*,sn.ilike.*${s}*`)
     const rows = await must<(RnItem & { receiving_notices: { no: string } })[]>(r)
     return rows.map((i) => ({ value: i.id, label: `${i.pn} · ${i.receiving_notices.no}`, sub: `${i.description} · ${fmtQty(i.qty)} ${i.uom} · ${i.inspection_status}` }))
@@ -114,38 +135,22 @@ function PdrForm() {
     const s = searchTerm(q); if (s) r = r.or(`jo_no.ilike.*${s}*,pn.ilike.*${s}*,sn.ilike.*${s}*,customer_name.ilike.*${s}*`)
     return (await must<JobOrder[]>(r)).map((j) => ({ value: j.id, label: j.jo_no, sub: `${j.part_description} · ${j.pn} · SN ${j.sn || '-'} · ${j.customer_name}` }))
   }, [])
-  const pickJo = async (o: Option | null) => {
-    if (!o) { set({ jo_id: '', jo_no: '' }); setJo(undefined); return }
-    const j = await must<JobOrder>(sb().from('job_orders').select('*').eq('id', o.value).single())
-    setJo(j.jo_no)
-    setF((x) => ({ ...x, jo_id: j.id, jo_no: j.jo_no, wo_no: x.wo_no || j.wo || j.cust_ro, sn: x.sn || j.sn, part_name: x.part_name || j.part_description }))
-    if (j.us_component_id && !f.us_component_id) await pickUs(j.us_component_id, true)
-  }
-  /** US Component: part, PN (Master), SN dari item RN komponen; JO dari komponen bila sudah ada. */
-  const pickUs = async (cid: string, fromJo = false) => {
-    const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', cid).single())
-    setUs(`${c.description} · SN ${c.sn || '-'}`)
-    setF((x) => ({ ...x, us_component_id: c.id, part_name: x.part_name || c.description, sn: x.sn || c.sn, wo_no: x.wo_no || c.customer_wo, area: x.area || c.shop }))
-    if (!rn && c.rn_item_id) { const it = await must<RnPick>(sb().from('rn_items').select('*, receiving_notices(no, supplier, po_id, our_ref, rn_date)').eq('id', c.rn_item_id).single()); setPn({ id: it.part_number_id, pn: it.pn, npn: !it.part_number_id && it.pn === 'NPN' }) }
-    if (!fromJo && c.jo_id) await pickJo({ value: c.jo_id, label: '' })
-  }
-  const searchUs = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('us_components').select('id, description, pn, sn, customer_name, status').neq('status', 'Delivered').order('received_date', { ascending: false }).limit(25)
-    const s = searchTerm(q); if (s) r = r.or(`pn.ilike.*${s}*,sn.ilike.*${s}*,description.ilike.*${s}*,customer_name.ilike.*${s}*`)
-    return (await must<UsComponent[]>(r)).map((c) => ({ value: c.id, label: `${c.description} · SN ${c.sn || '-'}`, sub: `${c.pn} · ${c.customer_name} · ${c.status}` }))
-  }, [])
+  const switchSrc = (v: 'RN' | 'JO') => { setSrc(v); setRn(null); setJo(undefined); setPnText(''); set({ jo_id: '', jo_no: '' }) }
 
   const save = () => act.run(async () => {
     setErr(null)
-    if (!rn && !pn.id && !pn.npn) return setErr('(4) Pilih Part Number dari Master, ambil dari item RN, atau centang NPN.')
-    if (!f.part_name.trim() && !rn && !pn.id) return setErr('(3) Part Name wajib diisi.')
+    if (src === 'RN' && !rn) return setErr('Pilih item Receiving Notice sebagai sumber PDR.')
+    if (src === 'JO' && !f.jo_id) return setErr('Pilih Job Order sebagai sumber PDR.')
+    if (src === 'LEGACY' && !pn.id && !pn.npn) return setErr('(4) Pilih Part Number dari Master atau centang NPN.')
+    if (!f.part_name.trim()) return setErr('(3) Part Name wajib diisi.')
     if (!f.description.trim()) return setErr('(14) Description of Discrepancy wajib diisi.')
     const rec = f.total_received === '' ? null : Number(f.total_received); const rej = f.total_rejected === '' ? null : Number(f.total_rejected)
     if ((rec !== null && (Number.isNaN(rec) || rec < 0)) || (rej !== null && (Number.isNaN(rej) || rej < 0))) return setErr('(10)/(11) Qty harus angka ≥ 0.')
     if (rec !== null && rej !== null && rej > rec) return setErr('(11) Total Rejected tidak boleh melebihi (10) Total Received.')
     try {
-      const pid = await rpc<string>('pdr_save', { p_id: id ?? null, p: { ...f, us_component_id: f.us_component_id || null, jo_id: f.jo_id || null, total_received: rec, total_rejected: rej,
-        rn_item_id: rn?.id ?? null, part_number_id: rn ? null : pn.id, npn: !rn && pn.npn } })
+      const legacy = src === 'LEGACY'
+      const pid = await rpc<string>('pdr_save', { p_id: id ?? null, p: { ...f, us_component_id: f.us_component_id || null, jo_id: src === 'JO' ? f.jo_id || null : null, total_received: rec, total_rejected: rej,
+        rn_item_id: src === 'RN' ? rn?.id ?? null : null, part_number_id: legacy ? pn.id : null, npn: legacy && pn.npn, pn: legacy ? '' : pnText } })
       toast('success', id ? 'PDR diperbarui.' : 'PDR dibuat.'); nav(`/pdr/${pid}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -163,26 +168,28 @@ function PdrForm() {
         actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         <Alert kind="info">Isi sesuai Completion Guide. Tulis <b>N/R</b> (Not Required), <b>N/A</b> (Not Applicable), <b>NPN</b> (no Part Number), atau <b>NSN</b> (no Serial Number) bila perlu.</Alert>
-        <Card title="Sumber part" subtitle="Ambil dari item Receiving Notice yang Rejected/Hold agar data PO, supplier, dan qty terisi otomatis. Atau pilih Part Number dari Master.">
+        <Card title="Sumber PDR" subtitle="RN untuk temuan di store, JO untuk temuan saat produksi. Part Name, PN, SN, Supplier, Buyer Code, PO No., dan Total Received terisi otomatis dan tetap dapat diubah.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Item Receiving Notice (opsional)">{(fid) => <AsyncCombobox id={fid} value={rn?.id ?? null} label={rn ? `${rn.pn} · ${rn.receiving_notices?.no ?? ''}` : undefined} search={searchRn}
-              onChange={(o) => o ? void pickRn(o.value).catch((e: Error) => setErr(e.message)) : (setRn(null), setPn({ id: null, pn: '', npn: false }))} placeholder="Cari PN / SN item Rejected/Hold…" />}</Field>
-            {!rn && <div className="space-y-2">
+            {src !== 'LEGACY' && <Field label="Sumber" required>{(fid) => <select id={fid} className="input" value={src} disabled={!!id} onChange={(e) => switchSrc(e.target.value as 'RN' | 'JO')}>
+              <option value="RN">RN (temuan di store)</option><option value="JO">JO (temuan saat produksi)</option></select>}</Field>}
+            {src === 'RN' && <Field label="Item Receiving Notice" required>{(fid) => <AsyncCombobox id={fid} value={rn?.id ?? null} label={rn ? `${rn.pn} · ${rn.receiving_notices?.no ?? ''}` : undefined} search={searchRn}
+              onChange={(o) => o ? void pickRn(o.value).catch((e: Error) => setErr(e.message)) : (setRn(null), set({ jo_no: '' }))} placeholder="Cari PN / SN / deskripsi item RN…" />}</Field>}
+            {src === 'JO' && <Field label="Job Order" required>{(fid) => <AsyncCombobox id={fid} value={f.jo_id || null} label={jo} search={searchJo} onChange={(o) => void pickJo(o).catch((e: Error) => setErr(e.message))} placeholder="Cari Job Order…" />}</Field>}
+            {src === 'LEGACY' && <div className="space-y-2">
               <Field label="(4) Part Number (Master PN)" required>{(fid) => <PnPicker id={fid} value={pn.id} label={pn.id ? pn.pn : undefined} onChange={(p: PartNumber | null) => { setPn({ id: p?.id ?? null, pn: p?.pn ?? '', npn: false }); if (p) set({ part_name: f.part_name || p.description }) }} />}</Field>
               <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={pn.npn} onChange={(e) => setPn({ id: null, pn: e.target.checked ? 'NPN' : '', npn: e.target.checked })} />NPN — part tidak memiliki Part Number</label>
             </div>}
-            {rn && <KVGrid><KV k="(4) Part Number" v={rn.pn} mono /><KV k="RN" v={rn.receiving_notices?.no} mono /><KV k="Inspeksi" v={<StatusBadge value={rn.inspection_status} />} /></KVGrid>}
+            {rn && <KVGrid><KV k="RN" v={rn.receiving_notices?.no} mono /><KV k="Inspeksi" v={<StatusBadge value={rn.inspection_status} />} /></KVGrid>}
           </div>
         </Card>
         <Card title="Blok (1)–(13)">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="US Component (opsional)" className="sm:col-span-2" hint="PDR akan tampil di halaman komponen & Job Order terkait.">{(fid) => <AsyncCombobox id={fid} value={f.us_component_id || null} label={us} search={searchUs}
-              onChange={(o) => o ? void pickUs(o.value).catch((e: Error) => setErr(e.message)) : (set({ us_component_id: '' }), setUs(undefined))} placeholder="Cari komponen customer…" />}</Field>
             <Field label="Tanggal PDR">{(fid) => <input id={fid} type="date" className="input" value={f.pdr_date} onChange={(e) => set({ pdr_date: e.target.value })} />}</Field>
-            <Field label="(1) JO">{(fid) => <AsyncCombobox id={fid} value={f.jo_id || null} label={jo} search={searchJo} onChange={(o) => void pickJo(o).catch((e: Error) => setErr(e.message))} placeholder="Cari Job Order…" />}</Field>
-            {!f.jo_id && txt('jo_no', '(1) JO (manual, bila tidak ada di sistem)', { mono: true })}
+            {src === 'JO' ? <Field label="(1) JO">{(fid) => <input id={fid} className="input font-mono" readOnly value={f.jo_no} />}</Field>
+              : txt('jo_no', '(1) JO', { mono: true, hint: src === 'RN' ? 'Terisi nomor RN.' : undefined })}
             {txt('wo_no', '(2) WO / Customer Order', { mono: true })}
             {txt('part_name', '(3) Part Name', { cls: 'sm:col-span-2' })}
+            {src !== 'LEGACY' && <Field label="(4) Part Number" hint="NPN bila tidak ada part number.">{(fid) => <input id={fid} className="input font-mono" value={pnText} onChange={(e) => setPnText(e.target.value)} />}</Field>}
             {txt('sn', '(5) Serial Number', { mono: true, hint: 'NSN bila tidak ada serial number.' })}
             {txt('part_req_no', '(6) Part Requisition Number', { mono: true, hint: 'Mis. nomor Material Ticket.' })}
             {txt('supplier', '(7) Supplier Name')}

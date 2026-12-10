@@ -140,8 +140,8 @@ Sumber: `ISIAN FIELD SESUAI DENGAN FORM.xlsx`. Semua opsional, tidak tampil di P
 | Dokumen | Isian tambahan |
 |---|---|
 | RQ / SQ | Reff. (WO/PO) Customer (kolom Reference), Date Approved (saat approval customer) |
-| RN | Manufacture, Reason Customer, Location, Location Rack, Condition, Expired Date, Project Name |
-| JO | Caplist / No Caplist, Manual, Shop, Scope, Mhrs Plan, Mhrs Actual, Progress; isian form A/C Reg., MSN, A/C Hours |
+| RN | Others (catatan), Manufacture, Reason Customer, Location, Location Rack, Condition, Expired Date, Project Name |
+| JO | Jalur (Workshop/Hangar), Kode lokasi (Hangar), Caplist / No Caplist, Manual, Shop, Scope, Mhrs Plan, Mhrs Actual; isian form A/C Reg., MSN, A/C Hours. Progress dipindah ke US Component Monitoring |
 | MT | SQ Number |
 | PDR | Number Pick List |
 | PO | SQ No., Project Name, Kode Project, PIB / CN, Biaya PH & Storage |
@@ -165,3 +165,13 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | RQ | Repair Quotation | Sebagian besar sesuai | RQ.431 - 440.xlsx |
 | SQ | Sales Quotation | Sebagian besar sesuai | 2-SQ.151 - 160.xlsx |
 | AT-059R1 | Product Discrepancy Report (PDR) | Sebagian besar sesuai | Form AT-059R1 PDR Completion Guide Accomplishment.docx |
+
+## E. Revisi Pak Donny (Desember 2026)
+
+| Bagian | Perubahan |
+|---|---|
+| RN | Manufacture otomatis dari Master PN (dapat diubah). Received by = user login, tanda tangan digital (diatur di Profil) ikut tercetak. Others hanya di sistem, tidak dicetak. |
+| PDR | Sumber hanya RN (temuan di store) atau JO (temuan saat produksi). Part Name, PN, SN, Supplier, Buyer Code, PO No., Total Received terisi otomatis dan dapat diubah. Nomor RN masuk ke (1) JO. |
+| JO Workshop | Nomor JO.0001/MM/YY (satu counter untuk semua jenis). ECD opsional, dapat diubah, dan diisi tanggal close aktual saat JO ditutup. Progress dipindah ke US Component Monitoring (laporan dapat diunduh). |
+| JO Hangar | Jalur Hangar dengan jenis Caplist / No Caplist. Nomor JO-HR.0001/<LOKASI>/<REG>/MM/YY; kode lokasi dan register pesawat wajib. |
+| Semua form | Isian teks otomatis huruf kapital (kecuali email, password, dan halaman login). |
