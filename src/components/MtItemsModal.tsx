@@ -50,7 +50,7 @@ export function MtItemsModal({ mtId, onClose, onDecided }: { mtId: string | null
     ])
     return { m, items }
   }, [mtId], { live: false })
-  const canDecide = !!data && canDo(role, 'mt.approve') && data.m.stage === 'Pending Approval'
+  const canDecide = !!data && canDo(role, 'mt.approve') && (data.m.stage === 'Pending Approval' || (data.m.mt_kind === 'RO' && data.m.stage === 'Submitted' && data.items.every((i) => i.pn_status === 'OK')))
   const decide = (d: 'Approved' | 'Rejected') => act.run(async () => {
     if (d === 'Rejected' && !note.trim()) return toast('error', 'Isi alasan penolakan.')
     try { await rpc('mt_decide', { p_id: mtId, p_decision: d, p_note: note.trim() }); toast('success', d === 'Approved' ? 'MT disetujui.' : 'MT ditolak.'); setNote(''); onDecided?.(); onClose() }

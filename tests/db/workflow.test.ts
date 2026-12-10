@@ -12,7 +12,9 @@ const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).reje
 /** Item MT jenis RO yang sudah disetujui MM (sumber Repair Order). */
 const roMtItem = async (pn: string, qty = 1, jo?: string) => {
   const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO', ...(jo ? { jo_id: jo } : {}) }, [{ part_number_id: id[pn], qty }]])
-  await t.rpc(u.store, 'mt_stock_check', [m, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+  // MT RO tanpa stock check Store: langsung menunggu approval MM
+  expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Pending Approval')
+  await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
   return (await t.one<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [m])).id
 }
 const acceptRn = async (rn: string) => { for (const r of await t.as<{ id: string }>(u.store, `select id from public.rn_items where rn_id = $1 and inspection_status = 'Pending'`, [rn])) await t.rpc(u.store, 'rn_inspect', [r.id, 'Accepted', '', '', '']) }
@@ -349,6 +351,32 @@ describe('Material Ticket → PO → RN → stok', () => {
     const pb = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_id: vb, vendor_name: 'Vendor B Multi' }, [{ mt_item_id: a1.id, qty: 0.001 }]]).catch((e: Error) => e.message)
     expect(String(pb)).toMatch(/sudah dipesan seluruhnya/)
     expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '10.000' }, { qty_ordered: '6.000' }])
+  })
+  it('edit MT: pemilik mengajukan, MM membuka akses, pemilik mengedit, MM approve lagi; MM bebas mengedit semua MT', async () => {
+    const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' },
+      [{ part_number_id: id['M83248/1-012'], qty: 2 }, { part_number_id: id['AN737TW74'], qty: 1 }]])
+    await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    const [a1, a2] = await t.as<{ id: string }>(u.production, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
+    const edit = [{ id: a1.id, qty: 5, sn: 'SN-1', remarks: 'tambah' }, { part_number_id: id['LPS 2'], qty: 1 }]
+    await fails(t.rpc(u.production, 'mt_update', [mt, {}, edit]), /Ajukan edit/)
+    await fails(t.rpc(u.store, 'mt_edit_request', [mt, 'ubah']), /milik sendiri/)
+    await t.rpc(u.production, 'mt_edit_request', [mt, 'Qty kurang'])
+    await fails(t.rpc(u.production, 'mt_edit_open', [mt, '']), /tidak berwenang/)
+    await t.rpc(u.maintenance_manager, 'mt_edit_open', [mt, ''])
+    await fails(t.rpc(u.store, 'mt_update', [mt, {}, edit]), /bukan untuk Anda/)
+    await t.rpc(u.production, 'mt_update', [mt, { customer: 'PT EDIT' }, edit])
+    expect(await t.as(u.production, 'select line_no, pn, qty_request::text, sn from public.mt_items where mt_id = $1 order by line_no', [mt]))
+      .toEqual([{ line_no: 1, pn: 'M83248/1-012', qty_request: '5.000', sn: 'SN-1' }, { line_no: 2, pn: 'LPS 2', qty_request: '1.000', sn: '' }])
+    expect(await t.one(u.production, 'select header_customer, stage::text, edit_open from public.material_tickets where id = $1', [mt])).toEqual({ header_customer: 'PT EDIT', stage: 'Pending Approval', edit_open: true })
+    expect(a2.id).toBeTruthy()
+    await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    await fails(t.rpc(u.production, 'mt_update', [mt, {}, edit]), /Ajukan edit/)
+    // MM mengedit langsung tanpa pengajuan; status tetap
+    const [b1] = await t.as<{ id: string }>(u.maintenance_manager, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
+    await t.rpc(u.maintenance_manager, 'mt_update', [mt, { ecd: '2027-01-31' }, [{ id: b1.id, qty: 4 }]])
+    expect(await t.one(u.maintenance_manager, `select stage::text, ecd::text, (select count(*)::int from public.mt_items where mt_id = $1) as n from public.material_tickets where id = $1`, [mt]))
+      .toEqual({ stage: 'Approved', ecd: '2027-01-31', n: 1 })
+    await t.rpc(u.production, 'mt_cancel', [mt, 'uji']).catch(() => undefined)
   })
   it('MOQ: qty PO boleh melebihi kebutuhan MT dengan alasan; MT tidak berubah; batal PO mengembalikan bagian MT saja', async () => {
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },

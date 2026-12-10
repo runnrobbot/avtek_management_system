@@ -92,8 +92,11 @@ function RoForm() {
   const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
-  const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_sn, header_description, mt_items(*)')
+  const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_sn, header_description, mt_items!mt_items_mt_id_fkey(*)')
     .eq('stage', 'Approved').eq('mt_kind', 'RO').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => roRest(i) > 0)), [])
+  // MT jenis RO yang belum di-approve MM: ditampilkan agar jelas mengapa belum dapat ditarik
+  const waiting = useAsync(async () => must<Pick<MaterialTicket, 'id' | 'no' | 'stage' | 'requested_by_name'>[]>(sb().from('material_tickets').select('id, no, stage, requested_by_name')
+    .eq('mt_kind', 'RO').in('stage', ['Submitted', 'Pending Approval']).order('mt_date', { ascending: true }).limit(50)), [])
   const picked = [...new Set(lines.map((l) => l.mt.id))]
   const addMt = (m: PendingRoMt) => {
     const open = [...m.mt_items].sort((a, b) => a.line_no - b.line_no).filter((i) => roRest(i) > 0)
@@ -137,6 +140,7 @@ function RoForm() {
                 <span className="text-[12px] text-ink-500">{fmtDate(m.mt_date)} · {m.requested_by_name}{m.header_customer ? ` · ${m.header_customer}` : ''}</span>
                 <span className="ml-auto text-[12px] text-ink-600">{m.mt_items.filter((i) => roRest(i) > 0).length} item</span>
               </label></li>) })}</ul>}
+          {!!waiting.data?.length && <div className="border-t border-ink-100 px-4 py-2 text-[12px] text-ink-500">Menunggu approval MM (belum dapat dibuatkan RO): {waiting.data.map((m, k) => <span key={m.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link></span>)}</div>}
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

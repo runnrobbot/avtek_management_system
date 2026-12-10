@@ -94,7 +94,7 @@ export interface MaterialTicket {
   /** AT-011R1: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
   /** Keterangan bila Requirement = Others (diketik manual). */ requirement_other?: string
   /** Edit interchange PN: dibuka MM (MT kembali Pending Approval), ditutup saat MM approve lagi. */
-  edit_open?: boolean; edit_note?: string; edit_requested_at?: string | null; edit_requested_by_name?: string
+  edit_open?: boolean; edit_note?: string; edit_requested_at?: string | null; edit_requested_by_name?: string; edit_for?: string | null
 }
 /** Teks Requirement MT untuk tampilan & cetak (kolom 3. Requirement): Others → teks yang diketik manual. */
 export const mtRequirementText = (m: Pick<MaterialTicket, 'requirement' | 'requirement_other'>) =>
