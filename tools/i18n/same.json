@@ -699,5 +699,18 @@
 "PENDING",
 "MT {0} item {1}",
 "Alt. P/N",
-"Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO"
+"Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO",
+"Date of Shipment",
+"Duty",
+"Duty Tax (IDR)",
+"Exp",
+"Freight / Duty (IDR)",
+"Freight Cost (IDR)",
+"Freight Cost Export",
+"Freight Cost Import",
+"Imp",
+"Interchange {0} → {1}. {2}",
+"MOQ item {0}: PO QTY {1} (MT QTY {2}) - {3}",
+"MOQ · MT",
+"· qty"
 ]

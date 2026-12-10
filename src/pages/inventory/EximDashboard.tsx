@@ -17,7 +17,7 @@ interface EximItem {
   id: string; line_no: number; pn: string; sn: string; description: string; qty: number; uom: string; qty_received: number
   internal_ref: string; reference: string; exp_shipper: string; exp_awb: string; exp_ship_date: string | null
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string; last_rn_no: string | null; last_rn_date: string | null; stage: string
-  freight_cost: number; duty_tax: number; exim_currency: string; eo_no: string
+  freight_cost: number; duty_tax: number; exim_currency: string; eo_no: string; pib_cn: string; exp_freight_cost: number
 }
 
 const STAGES: { value: string; tone: Tone }[] = [
@@ -26,15 +26,16 @@ const STAGES: { value: string; tone: Tone }[] = [
 ]
 const toneOf = (s: string) => STAGES.find((x) => x.value === s)?.tone ?? 'neutral'
 const OPEN = ['Belum ada data Exim', 'Dikirim ke vendor', 'Dalam pengiriman', 'Diterima sebagian']
-const SEARCH = ['doc_no', 'vendor_name', 'pn', 'sn', 'description', 'internal_ref', 'reference', 'imp_awb', 'exp_awb', 'imp_shipper', 'exp_shipper', 'exim_note', 'last_rn_no']
+const SEARCH = ['pib_cn', 'doc_no', 'vendor_name', 'pn', 'sn', 'description', 'internal_ref', 'reference', 'imp_awb', 'exp_awb', 'imp_shipper', 'exp_shipper', 'exim_note', 'last_rn_no']
 
 const REKAP: CsvColumn<EximItem>[] = [
   { header: 'Dokumen', value: (r) => r.doc }, { header: 'Nomor', value: (r) => r.doc_no }, { header: 'Tanggal', value: (r) => r.doc_date }, { header: 'Vendor', value: (r) => r.vendor_name },
   { header: 'Status Dokumen', value: (r) => r.doc_status }, { header: 'Line', value: (r) => r.line_no }, { header: 'Part Number', value: (r) => r.pn }, { header: 'S/N', value: (r) => r.sn },
   { header: 'Description', value: (r) => r.description }, { header: 'Qty', value: (r) => r.qty }, { header: 'UoM', value: (r) => r.uom }, { header: 'Internal Ref (MT)', value: (r) => r.internal_ref },
   { header: 'Reff / Scope', value: (r) => r.reference }, { header: 'Shipper Export', value: (r) => r.exp_shipper }, { header: 'AWB Export', value: (r) => r.exp_awb },
-  { header: 'Tgl Export', value: (r) => r.exp_ship_date }, { header: 'Shipper Import', value: (r) => r.imp_shipper }, { header: 'AWB Import', value: (r) => r.imp_awb },
-  { header: 'Tgl Import', value: (r) => r.imp_ship_date }, { header: 'Freight Cost', value: (r) => Number(r.freight_cost) || '' }, { header: 'Duty Tax', value: (r) => Number(r.duty_tax) || '' },
+  { header: 'Tgl Export', value: (r) => r.exp_ship_date }, { header: 'Freight Cost Export', value: (r) => Number(r.exp_freight_cost) || '' },
+  { header: 'PIB / CN', value: (r) => r.pib_cn }, { header: 'Shipper Import', value: (r) => r.imp_shipper }, { header: 'AWB Import', value: (r) => r.imp_awb },
+  { header: 'Tgl Import', value: (r) => r.imp_ship_date }, { header: 'Freight Cost Import', value: (r) => Number(r.freight_cost) || '' }, { header: 'Duty Tax', value: (r) => Number(r.duty_tax) || '' },
   { header: 'Mata Uang Biaya', value: (r) => r.exim_currency }, { header: 'No. EO', value: (r) => r.eo_no }, { header: 'Catatan Exim', value: (r) => r.exim_note }, { header: 'Qty Diterima', value: (r) => r.qty_received },
   { header: 'RN Terakhir', value: (r) => r.last_rn_no }, { header: 'Tgl RN', value: (r) => r.last_rn_date }, { header: 'Tahap', value: (r) => r.stage },
 ]
@@ -67,7 +68,9 @@ export default function EximDashboard() {
     { key: 'item', header: 'Item', cell: (r) => <span><span className="font-mono text-[12px]">{r.pn}</span>{r.sn && <span className="text-ink-500"> · S/N {r.sn}</span>}<br /><span className="text-xs text-ink-500">{r.description}</span></span> },
     { key: 'qty', header: 'Diterima / Qty', cell: (r) => <span className="tabular">{fmtQty(r.qty_received)} / {fmtQty(r.qty)} {r.uom}</span> },
     { key: 'awb', header: 'Pengiriman (AWB)', cell: shipment },
-    { key: 'cost', header: 'Freight / Duty', cell: (r) => Number(r.freight_cost) || Number(r.duty_tax) ? <span className="text-[12px]">{fmtMoney(Number(r.freight_cost), r.exim_currency)}<br /><span className="text-ink-500">{fmtMoney(Number(r.duty_tax), r.exim_currency)}</span></span> : <span className="text-ink-400">-</span> },
+    { key: 'cost', header: 'Freight / Duty (IDR)', cell: (r) => Number(r.freight_cost) || Number(r.duty_tax) || Number(r.exp_freight_cost) ? <span className="text-[12px]">
+      {Number(r.exp_freight_cost) > 0 && <span className="block">Exp {fmtMoney(Number(r.exp_freight_cost), r.exim_currency)}</span>}
+      <span className="block">{r.doc === 'RO' ? 'Imp ' : ''}{fmtMoney(Number(r.freight_cost), r.exim_currency)}</span><span className="text-ink-500">Duty {fmtMoney(Number(r.duty_tax), r.exim_currency)}</span></span> : <span className="text-ink-400">-</span> },
     { key: 'rn', header: 'RN terakhir', cell: (r) => r.last_rn_no ? <span className="font-mono text-[12px]">{r.last_rn_no}</span> : '-' },
     { key: 'stage', header: 'Tahap', sortKey: 'stage', cell: (r) => <Badge tone={toneOf(r.stage)}>{r.stage}</Badge> },
   ]

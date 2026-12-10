@@ -45,7 +45,7 @@ export default function PoDetail() {
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'vendor', header: 'Vendor', cell: (i) => i.vendor_name || '-' },
     { key: 'mt', header: 'Ref MT', cell: (i) => i.mt_id ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${i.mt_id}`}>{i.material_tickets?.no}</Link> : <span className="text-ink-400">tanpa MT</span> },
-    { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (i) => i.moq_note ? <span>{fmtQty(i.qty)} {i.uom}<span className="block text-[11px] text-amber-700">MOQ · MT {fmtQty(Number(i.mt_qty ?? i.qty))}: {i.moq_note}</span></span> : `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'cond', header: 'Cond / lead', cell: (i) => `${i.condition} · ${i.lead_time || '-'}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, o.currency) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, o.currency) },
@@ -89,7 +89,7 @@ export default function PoDetail() {
         <ExtraFieldsPanel canEdit={canDo(role, 'po.create')} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
           { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Agar dari SQ terlihat PO apa saja yang sudah dibeli.' },
           { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },
-          { key: 'pib_cn', label: 'PIB / CN' }, { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
+          { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
         ]} />
         <Card title="Receiving Notice" pad={false}>
           {rns.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada penerimaan.</p> : <ul className="divide-y divide-ink-100">{rns.map((r) => <li key={r.id}><Link to={`/receiving/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{r.no}</DocNo><Badge>{r.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(r.rn_date)}</span></Link></li>)}</ul>}

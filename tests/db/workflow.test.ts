@@ -316,7 +316,7 @@ describe('Material Ticket → PO → RN → stok', () => {
       [{ mt_item_id: id.mi1, qty: 100, unit_price: 2.5 }, { mt_item_id: id.mi2, qty: 4, unit_price: 10 }]])
     const po = await t.one<{ no: string; internal_ref: string }>(u.purchasing, 'select no, internal_ref from public.purchase_orders where id = $1', [id.po])
     expect(po.no).toMatch(/^PO\.0001\/\d\d\/\d\d$/); expect(po.internal_ref).toMatch(/\/BRK\b/)
-    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /melebihi kebutuhan/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /sudah dipesan seluruhnya/)
     await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
   })
   it('item dari vendor berbeda terbit sebagai PO terpisah per vendor; qty item dapat dipecah; total tidak melebihi kebutuhan', async () => {
@@ -328,7 +328,7 @@ describe('Material Ticket → PO → RN → stok', () => {
     const vb = await t.rpc<string>(u.purchasing, 'vendor_quick_create', [{ name: 'Vendor B Multi' }])
     await fails(t.rpc(u.purchasing, 'po_create', [{}, [{ mt_item_id: a1.id, qty: 1 }]]), /Vendor wajib diisi/)
     // vendor berbeda = PO terpisah: tiap PO bernomor sendiri, satu vendor, hanya item vendor itu; qty item kedua dipecah ke vendor A dan B
-    await fails(t.rpc(u.purchasing, 'po_create_many', [[{ p: { vendor_id: va, vendor_name: 'Vendor A Multi' }, items: [{ mt_item_id: a1.id, qty: 10 }] }, { p: { vendor_id: vb, vendor_name: 'Vendor B Multi' }, items: [{ mt_item_id: a1.id, qty: 1 }] }]]), /melebihi kebutuhan/)
+    await fails(t.rpc(u.purchasing, 'po_create_many', [[{ p: { vendor_id: va, vendor_name: 'Vendor A Multi' }, items: [{ mt_item_id: a1.id, qty: 10 }] }, { p: { vendor_id: vb, vendor_name: 'Vendor B Multi' }, items: [{ mt_item_id: a1.id, qty: 1 }] }]]), /sudah dipesan seluruhnya/)
     expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '0.000' }, { qty_ordered: '0.000' }])   // gagal = tidak ada PO yang terbit
     const ids = await t.rpc<string[]>(u.purchasing, 'po_create_many', [[
       { p: { vendor_id: va, vendor_name: 'Vendor A Multi' }, items: [{ mt_item_id: a1.id, qty: 10, unit_price: 1 }, { mt_item_id: a2.id, qty: 4, unit_price: 2 }] },
@@ -336,13 +336,44 @@ describe('Material Ticket → PO → RN → stok', () => {
     expect(ids).toHaveLength(2)
     // Vat dan currency dapat berbeda per vendor
     expect(await t.as(u.purchasing, 'select currency, vat_rate::text from public.purchase_orders where id = any($1::uuid[]) order by no', [ids])).toEqual([{ currency: 'IDR', vat_rate: '0.00' }, { currency: 'USD', vat_rate: '11.00' }])
-    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: a2.id, qty: 1 }]]), /melebihi kebutuhan/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: a2.id, qty: 1 }]]), /sudah dipesan seluruhnya/)
     const pos = await t.as<{ no: string; vendor_id: string; vendor_name: string; items: number }>(u.purchasing, 'select o.no, o.vendor_id, o.vendor_name, (select count(*)::int from public.po_items i where i.po_id = o.id and i.vendor_id = o.vendor_id) as items from public.purchase_orders o where o.id = any($1::uuid[]) order by o.no', [ids])
     expect(pos.map((x) => [x.vendor_id, x.vendor_name, x.items])).toEqual([[va, 'Vendor A Multi', 2], [vb, 'Vendor B Multi', 1]])
     expect(new Set(pos.map((x) => x.no)).size).toBe(2)
     const pb = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_id: vb, vendor_name: 'Vendor B Multi' }, [{ mt_item_id: a1.id, qty: 0.001 }]]).catch((e: Error) => e.message)
-    expect(String(pb)).toMatch(/melebihi kebutuhan/)
+    expect(String(pb)).toMatch(/sudah dipesan seluruhnya/)
     expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '10.000' }, { qty_ordered: '6.000' }])
+  })
+  it('MOQ: qty PO boleh melebihi kebutuhan MT dengan alasan; MT tidak berubah; batal PO mengembalikan bagian MT saja', async () => {
+    const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
+      [{ part_number_id: id['M83248/1-012'], qty: 3 }, { part_number_id: id['AN737TW74'], qty: 2 }]])
+    await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    const [a1, a2] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10 }]]), /alasan MOQ/)
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10, moq_note: 'MOQ vendor 10 EA' }, { mt_item_id: a2.id, qty: 2, moq_note: 'abaikan' }]])
+    expect(await t.as(u.purchasing, 'select qty::text, mt_qty::text, moq_note from public.po_items where po_id = $1 order by line_no', [po]))
+      .toEqual([{ qty: '10.000', mt_qty: '3.000', moq_note: 'MOQ vendor 10 EA' }, { qty: '2.000', mt_qty: '2.000', moq_note: '' }])
+    expect(await t.as(u.purchasing, 'select qty_request::text, qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt]))
+      .toEqual([{ qty_request: '3.000', qty_ordered: '3.000' }, { qty_request: '2.000', qty_ordered: '2.000' }])
+    // MT yang sudah punya PO terkunci untuk edit
+    await fails(t.rpc(u.maintenance_manager, 'mt_edit_open', [mt, '']), /sudah memiliki PO/)
+    await t.rpc(u.purchasing, 'po_cancel', [po, 'Ganti PN'])
+    expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '0.000' }, { qty_ordered: '0.000' }])
+    // interchange PN: Purchasing ajukan → MM buka edit → Purchasing ganti PN → MM approve lagi (terkunci); nomor MT tetap
+    const no = (await t.one<{ no: string }>(u.purchasing, 'select no from public.material_tickets where id = $1', [mt])).no
+    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['LPS 2'], '']), /belum dibuka untuk edit/)
+    await fails(t.rpc(u.purchasing, 'mt_edit_open', [mt, '']), /tidak berwenang/)
+    await t.rpc(u.purchasing, 'mt_edit_request', [mt, 'PN pengganti dari vendor'])
+    await t.rpc(u.maintenance_manager, 'mt_edit_open', [mt, ''])
+    expect(await t.one(u.purchasing, 'select stage::text, edit_open from public.material_tickets where id = $1', [mt])).toEqual({ stage: 'Pending Approval', edit_open: true })
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 1 }]]), /disetujui Maintenance Manager/)
+    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['M83248/1-012'], '']), /sama dengan PN/)
+    await t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['LPS 2'], 'Interchangeable'])
+    expect(await t.one(u.purchasing, 'select pn, original_pn, qty_request::text, qty_available::text from public.mt_items where id = $1', [a1.id]))
+      .toEqual({ pn: 'LPS 2', original_pn: 'M83248/1-012', qty_request: '3.000', qty_available: '0.000' })
+    await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', 'Kunci kembali'])
+    expect(await t.one(u.purchasing, 'select no, stage::text, edit_open from public.material_tickets where id = $1', [mt])).toEqual({ no, stage: 'Approved', edit_open: false })
+    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a2.id, id['LPS 2'], '']), /belum dibuka untuk edit/)
   })
   it('RN tidak boleh melebihi outstanding PO (termasuk barang yang masih diinspeksi)', async () => {
     const pis = await t.as<{ id: string; pn: string }>(u.store, 'select id, pn from public.po_items where po_id = $1 order by line_no', [id.po])
@@ -478,6 +509,12 @@ describe('Data Exim PO/RO (tidak dicetak, muncul di rekap)', () => {
     const po = await t.as<{ po_no: string; imp_awb: string; rn_no: string | null }>(u.purchasing, 'select po_no, imp_awb, rn_no from public.v_rekap_po where po_id = $1 order by line_no, rn_no', [id.po])
     expect(po.length).toBeGreaterThan(0); expect(po.every((r) => r.imp_awb === '2190978300')).toBe(true); expect(po.some((r) => r.rn_no)).toBe(true)
     await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_shipper: 'FedEx', exp_awb: 'EX-1', exp_ship_date: '2026-02-01', imp_awb: 'IM-1', exim_note: 'Re-export' }])
+    // PO hanya Impor; RO Ekspor dan Impor disimpan terpisah (kunci yang tidak dikirim tidak berubah); biaya selalu IDR
+    await fails(t.rpc(u.purchasing, 'exim_update', ['po', id.po, { exp_awb: 'X' }]), /hanya terhubung ke proses Impor/)
+    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_freight_cost: 500000 }])
+    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { pib_cn: 'PIB-77', freight_cost: 100, duty_tax: 20, exim_currency: 'USD' }])
+    expect(await t.one(u.purchasing, 'select exp_awb, exp_freight_cost::text, pib_cn, imp_awb, freight_cost::text, exim_currency from public.repair_orders where id = $1', [id.ro]))
+      .toEqual({ exp_awb: 'EX-1', exp_freight_cost: '500000.00', pib_cn: 'PIB-77', imp_awb: 'IM-1', freight_cost: '100.00', exim_currency: 'IDR' })
     const ro = await t.as<{ exp_awb: string; imp_awb: string; exim_note: string; rn_no: string | null }>(u.purchasing, 'select exp_awb, imp_awb, exim_note, rn_no from public.v_rekap_ro where ro_id = $1', [id.ro])
     expect(ro[0]).toMatchObject({ exp_awb: 'EX-1', imp_awb: 'IM-1', exim_note: 'Re-export' })
     await fails(t.rpc(u.purchasing, 'exim_update', ['do', id.ro, {}]), /PO atau RO/)

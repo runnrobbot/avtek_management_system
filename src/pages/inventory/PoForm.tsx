@@ -19,15 +19,26 @@ import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/comp
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
-interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null }
+interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null; moq_note: string }
 let seq = 0
 const NONE = 'none'
 const vkey = (l: MtLine) => l.vendor?.id ?? NONE
-/** Comments PO ringkas: nomor MT beserta nomor item PO-nya, mis. "MT MT.0001/12/26/BRK item 1, 2". */
-const commentsFor = (lines: MtLine[]) => {
+/** Comments PO ringkas: nomor MT beserta nomor item PO-nya, mis. "MT MT.0001/12/26/BRK item 1, 2", lalu alasan MOQ per item bila qty PO melebihi kebutuhan MT. */
+const commentsFor = (lines: MtLine[], ex: Map<number, number>) => {
   const by = new Map<string, { no: string; items: number[] }>()
   lines.forEach((l, i) => { const x = by.get(l.mt.id) ?? { no: l.mt.no, items: [] }; x.items.push(i + 1); by.set(l.mt.id, x) })
-  return [...by.values()].map((x) => `MT ${x.no} item ${x.items.join(', ')}`).join('\n')
+  const moq = lines.flatMap((l, i) => { const e = ex.get(l.key) ?? 0; return e > 0 ? [`MOQ item ${i + 1}: PO QTY ${fmtQty(l.qty)} (MT QTY ${fmtQty(l.qty - e)}) - ${l.moq_note.trim()}`] : [] })
+  return [...[...by.values()].map((x) => `MT ${x.no} item ${x.items.join(', ')}`), ...moq].join('\n')
+}
+/** Kelebihan qty di atas kebutuhan MT (MOQ) per baris, dihitung seperti server: PO per vendor sesuai urutan, lalu urutan baris. */
+const excessOf = (lines: MtLine[], order: string[]) => {
+  const used = new Map<string, number>(); const ex = new Map<number, number>()
+  for (const k of order) for (const l of lines) {
+    if (!l.use || vkey(l) !== k) continue
+    const u = used.get(l.item.id) ?? 0; const rest = Math.max(0, purchaseNeed(l.item) - u)
+    ex.set(l.key, Math.max(0, l.qty - rest)); used.set(l.item.id, u + Math.min(l.qty, rest))
+  }
+  return ex
 }
 type PendingMt = Pick<MaterialTicket, 'id' | 'no' | 'mt_date' | 'requested_by_name' | 'header_customer'> & { mt_items: Pick<MtItem, 'qty_request' | 'qty_available' | 'qty_ordered'>[] }
 
@@ -48,7 +59,7 @@ export default function PoForm() {
     const items = await must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', mtId).order('line_no'))
     const open = items.filter((i) => purchaseNeed(i) > 0)
     if (!open.length) { setErr(`MT ${m.no} tidak memiliki kebutuhan pembelian yang belum dipesan.`); return }
-    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null }))])
+    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null, moq_note: '' }))])
   }, [mts])
   const dropMt = (id: string) => { setMts((x) => x.filter((m) => m.id !== id)); setMtLines((x) => x.filter((l) => l.mt.id !== id)) }
   // daftar MT pending (Approved, masih ada kebutuhan pembelian) yang dapat dipilih sekaligus untuk digabung ke PO
@@ -75,7 +86,8 @@ export default function PoForm() {
   const totOf = (k: string) => poTotals(groupLines(k).map((l) => ({ qty: l.qty, unit_price: l.unit_price })), vatOf(k), otherOf(k))
   const sumKey = poGroups[0]?.[0] ?? NONE
   const tot = totOf(sumKey)
-  const autoComments = poGroups.length === 1 ? commentsFor(groupLines(sumKey)) : ''
+  const ex = excessOf(mtLines, groups.map(([k]) => k))
+  const autoComments = poGroups.length === 1 ? commentsFor(groupLines(sumKey), ex) : ''
   // vendor yang sama untuk semua item yang belum memilih vendor
   const applyVendor = (v: Vendor | null) => v && setMtLines((x) => x.map((l) => (l.vendor ? l : { ...l, vendor: v })))
   const submit = () => act.run(async () => {
@@ -84,20 +96,22 @@ export default function PoForm() {
     if (!ml.length) return setErr('PO minimal berisi satu item dari Material Ticket yang disetujui.')
     const noV = ml.find((l) => !l.vendor)
     if (noV) return setErr(`${noV.item.pn} (MT ${noV.mt.no}): pilih vendor untuk item ini.`)
-    const sumBy = new Map<string, number>(); ml.forEach((l) => sumBy.set(l.item.id, (sumBy.get(l.item.id) ?? 0) + l.qty))
-    const over = ml.find((l) => (sumBy.get(l.item.id) ?? 0) > purchaseNeed(l.item))
-    if (over) return setErr(`${over.item.pn}: total qty semua vendor (${fmtQty(sumBy.get(over.item.id) ?? 0)}) melebihi kebutuhan pembelian (${fmtQty(purchaseNeed(over.item))}).`)
-    const badMt = ml.find((l) => !(l.qty > 0) || l.qty > purchaseNeed(l.item) || l.unit_price < 0)
+    // MOQ: qty boleh melebihi kebutuhan MT asalkan alasan diisi; baris yang kebutuhannya sudah habis oleh baris lain ditolak
+    const done = ml.find((l) => l.qty > 0 && (ex.get(l.key) ?? 0) >= l.qty)
+    if (done) return setErr(`${done.item.pn} (MT ${done.mt.no}): kebutuhan pembelian sudah tertutup baris lain; hapus baris ini atau kurangi qty baris lain.`)
+    const noMoq = ml.find((l) => (ex.get(l.key) ?? 0) > 0 && !l.moq_note.trim())
+    if (noMoq) return setErr(`${noMoq.item.pn} (MT ${noMoq.mt.no}): qty melebihi kebutuhan MT, isi alasan MOQ.`)
+    const badMt = ml.find((l) => !(l.qty > 0) || l.unit_price < 0)
     if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
-    if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0 dan ≤ kebutuhan pembelian (${fmtQty(purchaseNeed(badMt.item))}); harga ≥ 0.`)
+    if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0; harga ≥ 0.`)
     // satu PO per vendor: tiap PO punya nomor sendiri, satu vendor, dan hanya item vendor itu
     try {
       const p_groups = poGroups.map(([k, v]) => {
         const gl = groupLines(k)
         return {
           p: { ...h, vendor_name: v!.name, vendor_id: v!.id, vendor_lines: vendorLines(v!), other_amount: otherOf(k), vat_rate: vatOf(k), currency: curOf(k),
-            comments: commentsTouched && h.comments.trim() ? h.comments : commentsFor(gl) },
-          items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time })),
+            comments: commentsTouched && h.comments.trim() ? h.comments : commentsFor(gl, ex) },
+          items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, moq_note: (ex.get(l.key) ?? 0) > 0 ? l.moq_note.trim() : '' })),
         }
       })
       const ids = await rpc<string[]>('po_create_many', { p_groups })
@@ -114,7 +128,7 @@ export default function PoForm() {
   })
   const setML = (i: number, p: Partial<MtLine>) => setMtLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   // pecah baris ke vendor lain: salinan baris dengan qty sisa (0 bila sudah habis), vendor dipilih kemudian
-  const splitML = (i: number) => setMtLines((x) => { const l = x[i]; const usedQty = x.filter((y) => y.item.id === l.item.id).reduce((n, y) => n + y.qty, 0); const rest = Math.max(0, purchaseNeed(l.item) - usedQty); return [...x.slice(0, i + 1), { ...l, key: ++seq, qty: rest, vendor: null, unit_price: 0 }, ...x.slice(i + 1)] })
+  const splitML = (i: number) => setMtLines((x) => { const l = x[i]; const usedQty = x.filter((y) => y.item.id === l.item.id).reduce((n, y) => n + y.qty, 0); const rest = Math.max(0, purchaseNeed(l.item) - usedQty); return [...x.slice(0, i + 1), { ...l, key: ++seq, qty: rest, vendor: null, unit_price: 0, moq_note: '' }, ...x.slice(i + 1)] })
   const removeML = (i: number) => setMtLines((x) => x.filter((_, k) => k !== i))
   return (
     <>
@@ -148,11 +162,13 @@ export default function PoForm() {
                     <div key={l.key} className="grid items-end gap-2 p-3 sm:grid-cols-6 lg:grid-cols-12">
                       <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setML(i, { use: e.target.checked })} />
                         <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · kebutuhan {fmtQty(purchaseNeed(l.item))} {l.item.uom}</span></span></label>
-                      <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} max={purchaseNeed(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
+                      <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
                       <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
                       <Field label="Vendor" required={l.use} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate invalid={!!err && l.use && !l.vendor} value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
+                      {(ex.get(l.key) ?? 0) > 0 && <Field label="Alasan MOQ (dicetak di Comments)" required hint={`Qty PO melebihi kebutuhan MT sebanyak ${fmtQty(ex.get(l.key) ?? 0)} ${l.item.uom}. Data MT tidak berubah.`} className="sm:col-span-6 lg:col-span-12">{(id) =>
+                        <input id={id} className="input" value={l.moq_note} placeholder="Mis. MOQ VENDOR 10 EA" onChange={(e) => setML(i, { moq_note: e.target.value })} />}</Field>}
                       <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-4">
                         <Button size="sm" v="ghost" icon={Split} disabled={!l.use} onClick={() => splitML(i)}>Pecah ke vendor lain</Button>
                         {mtLines.filter((y) => y.item.id === l.item.id).length > 1 && <Button size="sm" v="ghost" icon={Trash2} onClick={() => removeML(i)}>Hapus baris</Button>}
@@ -193,7 +209,7 @@ export default function PoForm() {
             <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label={poGroups.length > 1 ? 'Vat (%) (nilai awal tiap PO)' : 'Vat (%)'} >{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             {poGroups.length <= 1 && <Field label="Other (potongan)" hint="Mengurangi total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>}
-            <Field label="Comments or Special Instruction (dicetak)" hint={poGroups.length > 1 ? 'Kosong = otomatis per PO: nomor MT beserta nomor item PO-nya. Isian di sini dipakai untuk semua PO.' : 'Otomatis: nomor MT beserta nomor item PO-nya; dapat disunting.'} className="sm:col-span-2 lg:col-span-4">{(id) =>
+            <Field label="Comments or Special Instruction (dicetak)" hint={poGroups.length > 1 ? 'Kosong = otomatis per PO: nomor MT beserta nomor item PO-nya dan alasan MOQ. Isian di sini dipakai untuk semua PO.' : 'Otomatis: nomor MT beserta nomor item PO-nya dan alasan MOQ; dapat disunting.'} className="sm:col-span-2 lg:col-span-4">{(id) =>
               <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={commentsTouched ? h.comments : autoComments} placeholder={poGroups.length > 1 ? 'MT … item 1, 2' : undefined} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
             <Field label="(3) Attn — Ship To" hint="Nama penerima di gudang tujuan; kosongkan bila tidak ada." className="sm:col-span-2">{(id) => <input id={id} className="input" value={pf.ship_attn} onChange={(e) => setPf({ ...pf, ship_attn: e.target.value })} />}</Field>
             <Field label="Catatan internal (tidak dicetak)" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={h.internal_note} onChange={(e) => setH({ ...h, internal_note: e.target.value })} />}</Field>

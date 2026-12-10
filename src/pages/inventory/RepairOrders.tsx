@@ -217,7 +217,7 @@ function RoDetail() {
         <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
         <ExtraFieldsPanel canEdit={canDo(role, 'ro.create')} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
           { key: 'rq_id', label: 'RQ No.', type: 'quotation', qtype: 'RQ', qlabel: rqNo, hint: 'Agar dari RQ terlihat RO apa saja yang sudah direpair.' },
-          { key: 'pib_cn', label: 'PIB / CN' }, { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
+          { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
         ]} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
         <AuditTrail docType="ro" docId={r.id} />

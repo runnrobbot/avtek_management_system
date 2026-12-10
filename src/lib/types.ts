@@ -93,6 +93,8 @@ export interface MaterialTicket {
   /** Jenis MT (lihat MT_KINDS). */ mt_kind: MtKind
   /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
   /** Keterangan bila Requirement = Others (diketik manual). */ requirement_other?: string
+  /** Edit interchange PN: dibuka MM (MT kembali Pending Approval), ditutup saat MM approve lagi. */
+  edit_open?: boolean; edit_note?: string; edit_requested_at?: string | null; edit_requested_by_name?: string
 }
 /** Teks Requirement MT untuk tampilan & cetak (kolom 3. Requirement): Others → teks yang diketik manual. */
 export const mtRequirementText = (m: Pick<MaterialTicket, 'requirement' | 'requirement_other'>) =>
@@ -102,6 +104,7 @@ export interface MtItem {
   qty_available: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
   /** PN baru yang diketik pemohon: Pending sampai Engineering mendaftarkannya (part_number_id masih kosong). */
   pn_status: 'OK' | 'Pending' | 'Rejected'; pn_request_id: string | null
+  /** PN awal sebelum interchange oleh Purchasing (kosong bila tidak pernah diganti). */ original_pn?: string
 }
 
 export interface PurchaseOrder {
@@ -118,11 +121,13 @@ export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
   unit_price: number; qty_received: number; mt_id: string | null; mt_item_id: string | null
   vendor_id: string | null; vendor_name: string
+  /** MOQ: bagian qty yang menutup kebutuhan MT (sisanya kelebihan MOQ) dan alasannya. */ mt_qty?: number | null; moq_note?: string
 }
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
   method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
   vendor_id: string | null; currency: string; print_currency: string | null; fx_rate: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
+  /** Freight Cost Ekspor (IDR); freight_cost = Freight Cost Impor. */ exp_freight_cost?: number
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string

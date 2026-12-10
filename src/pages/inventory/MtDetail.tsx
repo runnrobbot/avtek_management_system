@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, ShoppingCart, XCircle } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Replace, ShoppingCart, Unlock, XCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -8,14 +8,14 @@ import { must, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
-import { mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PickList, type Quotation } from '@/lib/types'
+import { mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PartNumber, type PickList, type Quotation } from '@/lib/types'
 import { MtItemsTable } from '@/components/MtItemsModal'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
-import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
@@ -43,10 +43,13 @@ export default function MtDetail() {
   const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
   const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; remarks: string }> | null>(null)
   const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[] })
+  // edit interchange PN: Purchasing mengajukan, MM membuka akses, Purchasing mengganti PN, MM approve lagi (terkunci)
+  const [editReq, setEditReq] = useState(false); const [editOpen, setEditOpen] = useState(false)
+  const [swap, setSwap] = useState<{ item: MtItem; pn: PartNumber | null; note: string } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
   const { m, items, jo, q, pls, pos, sqNo } = data
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setSwap(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id }) : 0] as const)))
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
@@ -60,6 +63,10 @@ export default function MtDetail() {
     catch (e) { toast('error', (e as Error).message) }
   })
   const need = items.reduce((n, i) => n + purchaseNeed(i), 0)
+  // MT terkunci untuk edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
+  const hasPo = pos.some((p) => p.purchase_orders?.status !== 'Cancelled')
+  const editable = m.stage === 'Approved' && !m.edit_open && !hasPo
+  const canSwap = !!m.edit_open && canDo(role, 'po.create')
   const steps: Step[] = [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
     { label: 'Stock check Store', state: m.checked_at ? 'done' : m.stage === 'Submitted' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo' },
@@ -69,7 +76,9 @@ export default function MtDetail() {
   ]
   const cols: Column<MtItem>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
-    { key: 'pn', header: 'P/N', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'P/N', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>
+      {i.original_pn && <span className="block text-[11px] text-amber-700">Interchange dari {i.original_pn}</span>}
+      {canSwap && i.qty_issued === 0 && <Button size="sm" v="ghost" icon={Replace} className="mt-1" onClick={() => setSwap({ item: i, pn: null, note: '' })}>Ganti PN</Button>}</> },
     { key: 'req', header: 'Qty request', align: 'right', cell: (i) => `${fmtQty(i.qty_request)} ${i.uom}` },
     { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => fmtQty(i.qty_available) },
     { key: 'need', header: 'Perlu beli', align: 'right', cell: (i) => i.qty_available === null ? '-' : fmtQty(purchaseNeed(i) + i.qty_ordered) },
@@ -88,17 +97,21 @@ export default function MtDetail() {
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/mt')}>Daftar</Button>
           <PrintButton kind="mt" id={m.id} />
           {canDo(role, 'mt.check') && m.stage === 'Submitted' && <Button icon={PackageSearch} busy={act.busy} disabled={pendingPn + rejectedPn > 0} title={pendingPn + rejectedPn > 0 ? 'Menunggu verifikasi PN baru oleh Engineering' : undefined} onClick={() => void openCheck()}>Stock check</Button>}
-          {canDo(role, 'mt.approve') && m.stage === 'Pending Approval' && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>Approve</Button></>}
+          {canDo(role, 'mt.approve') && m.stage === 'Pending Approval' && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>{m.edit_open ? 'Approve & kunci kembali' : 'Approve'}</Button></>}
+          {canDo(role, 'mt.approve') && editable && <Button v="ghost" icon={Unlock} onClick={() => setEditOpen(true)}>Buka akses edit</Button>}
+          {canDo(role, 'po.create') && !canDo(role, 'mt.approve') && editable && !m.edit_requested_at && <Button v="ghost" icon={Replace} onClick={() => setEditReq(true)}>Ajukan edit (interchange PN)</Button>}
           {canDo(role, 'pl.issue') && m.stage === 'Approved' && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
           {canDo(role, 'po.create') && m.stage === 'Approved' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
-          {isRequester && (m.stage === 'Submitted' || m.stage === 'Pending Approval') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
+          {isRequester && !m.edit_open && (m.stage === 'Submitted' || m.stage === 'Pending Approval') && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
         {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).</Alert>}
         {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
+        {m.edit_open && <Alert kind="warn" title="MT dibuka untuk edit interchange PN">Purchasing dapat mengganti PN item dengan PN pengganti yang sudah didaftarkan Engineering di Master Part Number (tombol “Ganti PN” pada tabel item). Nomor MT tetap. MT tidak dapat dibuatkan PO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
+        {m.stage === 'Approved' && !m.edit_open && m.edit_requested_at && <Alert kind="info" title={`Purchasing mengajukan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{canDo(role, 'mt.approve') && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
         {m.stage === 'Approved' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
         <Card title="Header (AT-011R2)">
           <KVGrid>
@@ -165,6 +178,22 @@ export default function MtDetail() {
         <MtItemsTable items={items} />
         {decide === 'Approved' && need > 0 && <p>MT memerlukan pembelian {fmtQty(need)} qty; setelah disetujui Purchasing dapat menerbitkan PO.</p>}
       </ConfirmDialog>
+      <ConfirmDialog open={editReq} title="Ajukan edit MT (interchange PN)" busy={act.busy} note={{ label: 'Alasan / PN pengganti', required: true }} onClose={() => setEditReq(false)}
+        onConfirm={(note) => void run(() => rpc('mt_edit_request', { p_id: m.id, p_note: note }), 'Pengajuan edit dikirim ke Maintenance Manager.')}>
+        <p>PN pengganti harus sudah didaftarkan Engineering di Master Part Number. Setelah Maintenance Manager membuka akses edit, ganti PN pada item MT; nomor MT tetap.</p>
+      </ConfirmDialog>
+      <ConfirmDialog open={editOpen} title="Buka akses edit MT untuk Purchasing" busy={act.busy} note={{ label: 'Catatan (opsional)' }} onClose={() => setEditOpen(false)}
+        onConfirm={(note) => void run(() => rpc('mt_edit_open', { p_id: m.id, p_note: note }), 'Akses edit dibuka; MT kembali menunggu approval.')}>
+        <p>MT kembali ke status Pending Approval dan tidak dapat dibuatkan PO selama diedit. Setelah Purchasing mengganti PN, approve MT lagi untuk mengunci kembali.</p>
+      </ConfirmDialog>
+      <Modal open={!!swap} onClose={() => setSwap(null)} title={`Ganti PN item ${swap?.item.line_no ?? ''}`}
+        footer={<><Button v="secondary" onClick={() => setSwap(null)}>Batal</Button><Button busy={act.busy} disabled={!swap?.pn} onClick={() => swap?.pn && void run(() => rpc('mt_item_interchange', { p_item: swap.item.id, p_part_number: swap.pn!.id, p_note: swap.note }), 'PN item diganti.')}>Simpan</Button></>}>
+        {swap && <div className="space-y-3">
+          <p className="text-[13px] text-ink-600">PN saat ini: <span className="font-mono">{swap.item.pn}</span> · qty {fmtQty(swap.item.qty_request)} {swap.item.uom}. Qty tidak berubah; seluruh qty menjadi kebutuhan pembelian PN pengganti.</p>
+          <Field label="PN pengganti (Master Part Number)" required hint="Bila belum ada, minta Engineering mendaftarkan PN pengganti terlebih dahulu.">{(fid) => <PnPicker id={fid} value={swap.pn?.id ?? null} label={swap.pn?.pn} onChange={(p) => setSwap({ ...swap, pn: p })} />}</Field>
+          <Field label="Keterangan">{(fid) => <input id={fid} className="input" value={swap.note} onChange={(e) => setSwap({ ...swap, note: e.target.value })} />}</Field>
+        </div>}
+      </Modal>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan.')} />
       <ConfirmDialog open={close} title="Tutup MT dengan saldo tersisa" busy={act.busy} note={{ label: 'Alasan penutupan', required: true }} onClose={() => setClose(false)} onConfirm={(note) => void run(() => rpc('mt_close', { p_id: m.id, p_note: note }), 'MT ditutup.')}>
         <p>Sisa saldo tidak akan dikeluarkan lagi. Tidak dapat dilakukan bila masih ada item PO dari MT ini yang belum diterima.</p>
