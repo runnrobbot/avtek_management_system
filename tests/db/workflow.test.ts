@@ -522,6 +522,10 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     await t.rpc(u.engineering, 'us_set_svc', [id.comp, 'SVC', '', null])
     await fails(t.rpc(u.store, 'do_create', [{ ...doArgs[0] as object, docs_shipped: { Foo: true } }, []]), /tidak dikenal/)
     const d = await t.rpc<string>(u.store, 'do_create', doArgs)
+    // Note dan Shipped by dapat diisi manual; Shipped by kosong = tetap nama pembuat DO
+    await t.rpc(u.store, 'do_set_print_fields', [d, { note: 'Handle with care', shipped_by_name: 'Budi Store' }])
+    await t.rpc(u.store, 'do_set_print_fields', [d, { shipped_by_name: '' }])
+    expect(await t.one(u.store, 'select note, shipped_by_name from public.delivery_orders where id = $1', [d])).toEqual({ note: 'Handle with care', shipped_by_name: 'Budi Store' })
     expect((await t.one<{ no: string }>(u.store, 'select no from public.delivery_orders where id = $1', [d])).no).toMatch(/^DO\.0001\/\d\d\/\d\d$/)
     expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('Delivered')
     await fails(t.rpc(u.store, 'do_create', doArgs), /sudah dikirim/)

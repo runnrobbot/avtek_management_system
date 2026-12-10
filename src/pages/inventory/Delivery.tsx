@@ -55,7 +55,8 @@ function DoForm() {
   const [comp, setComp] = useState<UsComponent | null>(null)
   const ros = useAsync(() => must<RoRef[]>(sb().from('repair_orders').select('id, no, ro_date, reference, vendor_name, vendor_lines, status').neq('status', 'Cancelled').order('created_at', { ascending: false }).limit(200)), [])
   const [roId, setRoId] = useState('')
-  const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '' })
+  const { profile } = useAuth()
+  const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '', note: '', shipped_by_name: profile?.full_name ?? '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   // RO: tujuan = vendor RO, (3) Ref Customer = Reference RO, (5) Reff Internal = nomor RO, (6) tanggal RO, item dari RO
   const pickRo = async (rid: string) => {
@@ -93,7 +94,7 @@ function DoForm() {
     try {
       const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, us_component_id: comp?.id ?? null, ro_id: roId || null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
-      await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name } })
+      await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, shipped_by_name: h.shipped_by_name, note: h.note } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -126,12 +127,16 @@ function DoForm() {
               <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
         </Card>
+        <Card>
+          <Field label="Note">{(id) => <textarea id={id} className="input min-h-16" value={h.note} onChange={(e) => setH({ ...h, note: e.target.value })} />}</Field>
+        </Card>
         <Card title="13. Put Tick On Appropriate Box">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{DO_DOCS.map((d) => <label key={d} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={!!docs[d]} onChange={(e) => setDocs({ ...docs, [d]: e.target.checked })} />{d}</label>)}</div>
         </Card>
         <Card>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <Field label="14. Customer Comment">{(id) => <input id={id} className="input" value={h.comment} onChange={(e) => setH({ ...h, comment: e.target.value })} />}</Field>
+            <Field label="15. Sign of Shipper">{(id) => <input id={id} className="input" value={h.shipped_by_name} onChange={(e) => setH({ ...h, shipped_by_name: e.target.value })} />}</Field>
             <Field label="16. Sign of Receiver">{(id) => <input id={id} className="input" value={h.received_by_name} onChange={(e) => setH({ ...h, received_by_name: e.target.value })} />}</Field>
           </div>
         </Card>
@@ -169,11 +174,11 @@ function DoDetail() {
           <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} />
             <KV k="15. Sign of Shipper" v={d.shipped_by_name} /><KV k="16. Sign of Receiver" v={d.received_by_name} /><KV k="13. Put Tick On Appropriate Box" v={Object.keys(d.docs_shipped).filter((k) => d.docs_shipped[k]).join(', ') || '-'} />
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
-            {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
+            {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.note && <KV k="Note" v={<span className="whitespace-pre-line">{d.note}</span>} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
         </Card>
         <Card title="Item" pad={false}><DataTable columns={cols} rows={items} /></Card>
         <PrintFieldsPanel subtitle="Tercetak pada AT-031." canEdit={canDo(role, 'do.create')} onSaved={reload}
-          fields={[{ key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'received_by_name', label: '16. Sign of Receiver' }]}
+          fields={[{ key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note' }, { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }]}
           values={d} save={(v) => ({ fn: 'do_set_print_fields', args: { p_id: d.id, p: v } })} />
         <AttachmentsPanel docType="do" docId={d.id} canUpload={canDo(role, 'do.create')} />
         <AuditTrail docType="do" docId={d.id} />

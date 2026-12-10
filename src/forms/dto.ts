@@ -25,11 +25,11 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
 
 // ---------- DO · AT-031
 export const DO_DOCS = ['Certificate of Maintenance', 'DGCA FORM 21-18', 'FAA 8130-3', 'C of C', 'ATA 106', 'Strip report', '01(C) MAA01-01-2019', 'Other'] as const
-export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
+export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; note?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
 export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B8', 'F7:F10', 'B13:H24', 'D31:D34', 'G31:G33', 'B39'], items: { first: 13, last: 24, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2', 'TextBox 5'] }
 const yesNo = (v: boolean) => `${v ? '☑' : '☐'} Yes      ${v ? '☐' : '☑'} No`
 export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
+  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy'), B25: 'Note :  ' + (p.note ?? '') }
   c.D31 = yesNo(!!p.docs['Certificate of Maintenance']); c.D32 = yesNo(!!p.docs['DGCA FORM 21-18']); c.D33 = yesNo(!!p.docs['FAA 8130-3']); c.D34 = yesNo(!!p.docs['C of C'])
   c.G31 = yesNo(!!p.docs['ATA 106']); c.G32 = yesNo(!!p.docs['Strip report']); c.G33 = yesNo(!!p.docs['01(C) MAA01-01-2019'])
   const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: i.sn, F: String(i.qty), G: i.uom, H: i.remarks }))

@@ -179,7 +179,7 @@ export interface PickListItem { id: string; pick_list_id: string; line_no: numbe
 export interface DeliveryOrder {
   id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>
   comment: string; received_by_name: string; shipped_by_name: string; us_component_id: string | null; created_at: string
-  your_ref_date: string | null; our_ref_date: string | null
+  your_ref_date: string | null; our_ref_date: string | null; note?: string
   /** DO ke vendor untuk RO (jenis Material). */
   ro_id: string | null
 }
