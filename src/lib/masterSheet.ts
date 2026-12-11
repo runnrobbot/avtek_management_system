@@ -31,8 +31,14 @@ export interface MasterSpec {
 }
 
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
-const yes = (v: string) => /^(y|ya|yes|1|true|x|v|✓)$/i.test(v.trim())
-const CAP_HELP = 'Isi Y bila dicentang, N untuk menghapus centang. Kosong = tidak dicentang (data baru) atau tidak diubah (perbarui).'
+/** Isian centang: Y/Ya/Yes/V/X/✓/√/1/TRUE (termasuk checkbox Excel) = dicentang; N/No/Tidak/0/FALSE/- = tidak; kosong = tidak. null = tidak dikenal. */
+export const capOf = (v: string): boolean | null => {
+  const s = v.trim()
+  if (/^(y|ya|yes|v|x|ok|1|true|benar|✓|✔|√|☑)$/i.test(s)) return true
+  if (!s || /^(n|no|tidak|0|false|salah|-|✗|✘|☐)$/i.test(s)) return false
+  return null
+}
+const CAP_HELP = 'Isi Y (atau V, X, ✓, √, 1, TRUE, checkbox Excel) bila dicentang; N untuk menghapus centang. Kosong = tidak dicentang (data baru) atau tidak diubah (perbarui).'
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const f = (field: string) => (r: Rec) => str(r[field])
 const flag = (field: string) => (r: Rec) => (r[field] ? 'Y' : '')
@@ -58,7 +64,10 @@ export const PN_SPEC: MasterSpec = {
     if (!g('description')) return 'Description kosong.'
     const category = g('category').toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') as MatCategory
     if (!CATS.includes(category)) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
-    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: yes(g('cap_civil')), cap_military: yes(g('cap_military')), remarks: g('remarks') }
+    const civil = capOf(g('cap_civil')); const military = capOf(g('cap_military'))
+    if (civil === null) return `${'CAP CIVIL'} "${g('cap_civil')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
+    if (military === null) return `${'CAP MILITARY'} "${g('cap_military')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
+    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks') }
   },
 }
 

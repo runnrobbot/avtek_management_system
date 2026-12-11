@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readXlsx, writeXlsx } from '@/lib/xlsx'
-import { CUSTOMER_SPEC, findHeader, PN_SPEC, planImport, VENDOR_SPEC, type Rec } from '@/lib/masterSheet'
+import { capOf, CUSTOMER_SPEC, findHeader, PN_SPEC, planImport, VENDOR_SPEC, type Rec } from '@/lib/masterSheet'
 import { customerLines, parseCsv, placeLine, vendorLines } from '@/lib/rules'
 
 describe('file Excel (.xlsx) tanpa library', () => {
@@ -18,7 +18,8 @@ describe('file Excel (.xlsx) tanpa library', () => {
   const dir = path.resolve(import.meta.dirname, '../src/template')
   it.skipIf(!existsSync(dir))('membaca template master asli dan menemukan baris judul kolom', async () => {
     for (const [file, spec] of [['MASTER PART NUMBER', PN_SPEC], ['MASTER CUSTOMER', CUSTOMER_SPEC], ['MASTER VENDOR-SUPPLIER', VENDOR_SPEC]] as const) {
-      const table = await readXlsx(readFileSync(path.join(dir, `${file}.xlsx`)))
+      const p = path.join(dir, `${file}.xlsx`); if (!existsSync(p)) continue
+      const table = await readXlsx(readFileSync(p))
       expect(findHeader(spec, table).row).toBe(1)
       const plan = planImport(spec, table, [], false)
       expect(plan.missing).toEqual([])
@@ -72,6 +73,15 @@ describe('impor master: preview per baris', () => {
     expect(p.rows[0].data).not.toHaveProperty('type_code')
     expect(p.rows[1]).toMatchObject({ status: 'error', note: 'Material Category "SPAREPART" tidak valid.' })
     expect(planImport(PN_SPEC, [['pn', 'description', 'category'], ['A', 'B', 'TOOLS']], [], false).rows[0].status).toBe('new')
+  })
+  it('isian centang Cap: berbagai tanda centang dikenali, checkbox Excel (TRUE/FALSE = 1/0), selain itu Error', () => {
+    for (const v of ['Y', 'ya', 'v', 'X', '✓', '√', '1', 'TRUE', 'Benar']) expect(capOf(v)).toBe(true)
+    for (const v of ['', 'N', 'tidak', '0', 'false', '-']) expect(capOf(v)).toBe(false)
+    expect(capOf('mungkin')).toBeNull()
+    const head = ['PART NUMBER', 'DESCRIPTION', 'MATERIAL CATEGORY', 'CAP CIVIL', 'CAP MILITARY']
+    const p = planImport(PN_SPEC, [head, ['A', 'B', 'TOOLS', '√', ''], ['C', 'D', 'TOOLS', 'ada', 'Y']], [], false)
+    expect(p.rows[0].data).toMatchObject({ cap_civil: true, cap_military: false })
+    expect(p.rows[1]).toMatchObject({ status: 'error', note: 'CAP CIVIL "ada" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).' })
   })
 })
 
