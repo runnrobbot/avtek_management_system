@@ -49,7 +49,7 @@ export type Action = keyof typeof ACT
 export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: string }[] = [
   { key: 'part_number', label: 'Master Part Number & Pengajuan PN', note: 'Menu saja — data PN tetap dapat dipilih di form lain.' },
   { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
-  { key: 'vendor', label: 'Master Vendor / Supplier', note: 'Menu saja — data vendor tetap dapat dipilih di form lain.' },
+  { key: 'vendor', label: 'Master Vendor/Supplier', note: 'Menu saja — data vendor tetap dapat dipilih di form lain.' },
   { key: 'quotation', label: 'Repair & Sales Quotation (RQ/SQ)' },
   { key: 'mt', label: 'Material Ticket (AT-011R1)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },

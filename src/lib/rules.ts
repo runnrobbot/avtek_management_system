@@ -51,7 +51,9 @@ export const quoteTotals = (items: { qty: number; unit_price: number }[], taxRat
 
 /** Parser CSV sederhana (koma atau titik koma, tanda kutip ganda). Dipakai import Master PN & saldo awal. */
 export function parseCsv(text: string): string[][] {
-  const delim = (text.split('\n')[0].match(/;/g)?.length ?? 0) > (text.split('\n')[0].match(/,/g)?.length ?? 0) ? ';' : ','
+  const first = text.split('\n')[0]; const n = (re: RegExp) => first.match(re)?.length ?? 0
+  // pemisah: koma, titik koma (Excel lokal Indonesia), atau tab (file ekspor rekap)
+  const delim = n(/\t/g) > Math.max(n(/;/g), n(/,/g)) ? '\t' : n(/;/g) > n(/,/g) ? ';' : ','
   const rows: string[][] = []; let row: string[] = []; let cell = ''; let q = false
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]

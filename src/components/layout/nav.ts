@@ -14,7 +14,7 @@ export const NAV: NavSection[] = [
   { title: 'Master Data', items: [
     { to: '/master/part-numbers', label: 'Master Part Number', icon: Layers, read: 'part_number' },
     { to: '/master/customers', label: 'Master Customer', icon: Users, read: 'customer' },
-    { to: '/master/vendors', label: 'Master Vendor / Supplier', icon: Warehouse, read: 'vendor' },
+    { to: '/master/vendors', label: 'Master Vendor/Supplier', icon: Warehouse, read: 'vendor' },
     { to: '/sales/pn-requests', label: 'Pengajuan PN Baru', icon: FilePlus2, read: 'part_number' },
   ] },
   { title: 'Sales', items: [

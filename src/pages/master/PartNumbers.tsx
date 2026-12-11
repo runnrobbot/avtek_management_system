@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { FileSpreadsheet, Layers, Pencil, Plus } from 'lucide-react'
+import { Layers, Pencil, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { sb } from '@/lib/supabase'
 import { toDbError } from '@/services/db'
 import { canDo } from '@/lib/roles'
-import { parseCsv } from '@/lib/rules'
+import { PN_SPEC } from '@/lib/masterSheet'
 import type { MatCategory, PartNumber } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components/ui/primitives'
+import { Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
-import { Drawer, Modal, useToast } from '@/components/ui/overlay'
+import { Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { MasterIoButtons } from '@/components/MasterImport'
 
 export const CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 const typeOf = (c: MatCategory) => (c === 'ROTABLE' ? 'ROT' : c === 'CONSUMABLE' ? 'CON' : null)
@@ -59,54 +60,12 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
   )
 }
 
-const HEAD = ['pn', 'description', 'category', 'alt_pn', 'manufacturer', 'effectivity', 'remarks', 'cap_civil', 'cap_military'] as const
-const yes = (v: string) => /^(y|ya|yes|1|true|x|v)$/i.test(v.trim())
-function ImportCsv({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [rows, setRows] = useState<Form[]>([]); const [problems, setProblems] = useState<string[]>([]); const [result, setResult] = useState<string[] | null>(null); const [busy, setBusy] = useState(false)
-  const read = async (file: File) => {
-    const data = parseCsv(await file.text()); const head = data[0]?.map((h) => h.toLowerCase().trim()) ?? []
-    const idx = Object.fromEntries(HEAD.map((h) => [h, head.indexOf(h)]))
-    const p: string[] = []; const out: Form[] = []; const seen = new Set<string>()
-    if (idx.pn < 0 || idx.description < 0 || idx.category < 0) p.push('Header wajib memuat kolom: pn, description, category.')
-    else data.slice(1).forEach((r, i) => {
-      const g = (k: (typeof HEAD)[number]) => (idx[k] >= 0 ? r[idx[k]] ?? '' : '').trim()
-      const cat = g('category').toUpperCase() as MatCategory
-      if (!g('pn') || !g('description')) return p.push(`Baris ${i + 2}: pn/description kosong.`)
-      if (!CATEGORIES.includes(cat)) return p.push(`Baris ${i + 2}: kategori "${g('category')}" tidak valid.`)
-      if (seen.has(g('pn').toUpperCase())) return p.push(`Baris ${i + 2}: PN ${g('pn')} duplikat di file.`)
-      seen.add(g('pn').toUpperCase())
-      out.push({ ...EMPTY, pn: g('pn'), description: g('description'), category: cat, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), remarks: g('remarks'), cap_civil: yes(g('cap_civil')), cap_military: yes(g('cap_military')) })
-    })
-    setRows(out); setProblems(p); setResult(null)
-  }
-  const run = async () => {
-    setBusy(true); const msgs: string[] = []; let ok = 0
-    for (let i = 0; i < rows.length; i += 200) {
-      const batch = rows.slice(i, i + 200)
-      const { error } = await sb().from('part_numbers').insert(batch)
-      if (!error) { ok += batch.length; continue }
-      for (const r of batch) { const { error: e } = await sb().from('part_numbers').insert(r); if (e) msgs.push(`${r.pn}: ${toDbError(e).code === '23505' ? 'sudah terdaftar' : toDbError(e).message}`); else ok++ }
-    }
-    setBusy(false); setResult([`${ok} PN berhasil diimpor.`, ...msgs]); if (ok) onDone()
-  }
-  return (
-    <Modal open onClose={onClose} size="lg" title="Import Master Part Number (CSV)" footer={<><Button v="secondary" onClick={onClose}>Tutup</Button><Button busy={busy} disabled={!rows.length || !!result} onClick={run}>Impor {rows.length} PN</Button></>}>
-      <div className="space-y-3 text-[13px]">
-        <p>Kolom: <code className="rounded bg-ink-100 px-1">{HEAD.join(', ')}</code>. Pemisah koma atau titik koma. cap_civil / cap_military diisi Y bila dicentang. PN yang sudah terdaftar dilewati dan dilaporkan.</p>
-        <input type="file" accept=".csv,text/csv" className="input" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
-        {problems.length > 0 && <Alert kind="warn" title={`${problems.length} baris dilewati`}><ul className="max-h-32 list-disc overflow-auto pl-5">{problems.slice(0, 50).map((x) => <li key={x}>{x}</li>)}</ul></Alert>}
-        {rows.length > 0 && !result && <Alert kind="info">{rows.length} baris valid siap diimpor.</Alert>}
-        {result && <Alert kind={result.length > 1 ? 'warn' : 'success'} title={result[0]}>{result.length > 1 && <ul className="max-h-40 list-disc overflow-auto pl-5">{result.slice(1, 80).map((x) => <li key={x}>{x}</li>)}</ul>}</Alert>}
-      </div>
-    </Modal>
-  )
-}
-
 export default function PartNumbers() {
   const { role } = useAuth()
   const [cat, setCat] = useState(''); const [active, setActive] = useState('true')
-  const [edit, setEdit] = useState<PartNumber | 'new' | null>(null); const [view, setView] = useState<PartNumber | null>(null); const [imp, setImp] = useState(false)
-  const t = useServerTable<PartNumber>({ table: 'part_numbers', searchCols: ['pn', 'description', 'alt_pn', 'manufacturer'], eq: { category: cat, active: active === '' ? undefined : active === 'true' }, defaultSort: { col: 'pn', asc: true } })
+  const [edit, setEdit] = useState<PartNumber | 'new' | null>(null); const [view, setView] = useState<PartNumber | null>(null)
+  const searchCols = ['pn', 'description', 'alt_pn', 'manufacturer']; const eq = { category: cat, active: active === '' ? undefined : active === 'true' }
+  const t = useServerTable<PartNumber>({ table: 'part_numbers', searchCols, eq, defaultSort: { col: 'pn', asc: true } })
   const can = canDo(role, 'pn.manage')
   const cols: Column<PartNumber>[] = [
     { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (p) => <span className="font-mono font-medium">{p.pn}</span> },
@@ -121,7 +80,8 @@ export default function PartNumbers() {
     <>
       <PageHeader title="Master Part Number" crumbs={[{ label: 'Master Data' }, { label: 'Part Number' }]}
         subtitle="Referensi utama transaksi material. Dikelola Engineering; role lain hanya memilih PN yang tersedia. Perubahan master tidak mengubah dokumen yang sudah terbit."
-        actions={can && <><Button v="secondary" icon={FileSpreadsheet} onClick={() => setImp(true)}>Import CSV</Button><Button icon={Plus} onClick={() => setEdit('new')}>Daftarkan PN</Button></>} />
+        actions={<><MasterIoButtons spec={PN_SPEC} can={can} query={{ search: t.search, searchCols, eq }} onDone={t.reload} />
+          {can && <Button icon={Plus} onClick={() => setEdit('new')}>Daftarkan PN</Button>}</>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar>
@@ -136,7 +96,6 @@ export default function PartNumbers() {
         </Card>
       </PageBody>
       {edit && <PnForm initial={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setView(null); t.reload() }} />}
-      {imp && <ImportCsv onClose={() => setImp(false)} onDone={t.reload} />}
       <Drawer open={!!view} onClose={() => setView(null)} title={view ? `PN ${view.pn}` : ''} footer={can && view && <Button icon={Pencil} onClick={() => setEdit(view)}>Ubah</Button>}>
         {view && <div className="space-y-4">
           <KVGrid><KV k="Description" v={view.description} /><KV k="Alt PN" v={view.alt_pn} mono /><KV k="Category" v={view.category} /><KV k="Type" v={view.type_code ?? 'Belum ditetapkan'} /><KV k="Manufacturer" v={view.manufacturer} /><KV k="Effectivity" v={view.effectivity} /><KV k="Capability" v={capText(view)} /><KV k="Status" v={<Badge>{view.active ? 'Active' : 'Inactive'}</Badge>} /></KVGrid>

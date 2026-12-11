@@ -10,6 +10,8 @@ import { Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Drawer, useToast } from '@/components/ui/overlay'
 import { AuditTrail } from '@/components/shared'
+import { MasterIoButtons } from '@/components/MasterImport'
+import { CUSTOMER_SPEC } from '@/lib/masterSheet'
 
 type Form = Pick<Customer, 'code' | 'name' | 'address' | 'contact' | 'country' | 'phone' | 'email' | 'active'>
 const EMPTY: Form = { code: '', name: '', address: '', contact: '', country: 'Indonesia', phone: '', email: '', active: true }
@@ -51,7 +53,8 @@ export default function Customers() {
   const { role } = useAuth(); const toast = useToast()
   const [st, setSt] = useState(''); const [edit, setEdit] = useState<Customer | 'new' | null>(null); const [view, setView] = useState<Customer | null>(null)
   const [toggle, setToggle] = useState<Customer | null>(null); const [busy, setBusy] = useState(false)
-  const t = useServerTable<Customer>({ table: 'customers', searchCols: ['name', 'code', 'contact', 'country'], eq: { active: st === '' ? '' : st === 'Active' ? 'true' : 'false' }, defaultSort: { col: 'name', asc: true } })
+  const searchCols = ['name', 'code', 'contact', 'country']; const eq = { active: st === '' ? '' : st === 'Active' ? 'true' : 'false' }
+  const t = useServerTable<Customer>({ table: 'customers', searchCols, eq, defaultSort: { col: 'name', asc: true } })
   const can = canDo(role, 'customer.manage')
   const doToggle = async () => {
     if (!toggle) return
@@ -70,7 +73,8 @@ export default function Customers() {
   return (
     <>
       <PageHeader title="Master Customer" crumbs={[{ label: 'Master Data' }, { label: 'Customer' }]} subtitle="Referensi RQ, SQ, dan US Component. Status dikelola Maintenance Manager; customer Deactive tidak dapat dipilih di halaman lain. RQ/SQ menyimpan snapshot data customer saat dibuat."
-        actions={can && <Button icon={Plus} onClick={() => setEdit('new')}>Tambah customer</Button>} />
+        actions={<><MasterIoButtons spec={CUSTOMER_SPEC} can={can} query={{ search: t.search, searchCols, eq }} onDone={t.reload} />
+          {can && <Button icon={Plus} onClick={() => setEdit('new')}>Tambah customer</Button>}</>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari nama, PIC, kode, negara" /><FilterSelect label="Status" value={st} onChange={setSt} options={['Active', 'Deactive']} /></Toolbar>

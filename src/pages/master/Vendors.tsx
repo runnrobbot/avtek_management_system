@@ -13,6 +13,8 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleto
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { MasterIoButtons } from '@/components/MasterImport'
+import { VENDOR_SPEC } from '@/lib/masterSheet'
 
 type Form = Pick<Vendor, 'code' | 'name' | 'address' | 'contact' | 'country' | 'phone' | 'email' | 'active'>
 const EMPTY: Form = { code: '', name: '', address: '', contact: '', country: 'Indonesia', phone: '', email: '', active: true }
@@ -71,7 +73,8 @@ export default function Vendors() {
   const { role } = useAuth(); const toast = useToast()
   const [st, setSt] = useState(''); const [edit, setEdit] = useState<Vendor | 'new' | null>(null); const [view, setView] = useState<Vendor | null>(null)
   const [toggle, setToggle] = useState<Vendor | null>(null); const [busy, setBusy] = useState(false)
-  const t = useServerTable<Vendor>({ table: 'vendors', searchCols: ['name', 'code', 'contact', 'country'], eq: { active: st === '' ? '' : st === 'Active' ? 'true' : 'false' }, defaultSort: { col: 'name', asc: true } })
+  const searchCols = ['name', 'code', 'contact', 'country']; const eq = { active: st === '' ? '' : st === 'Active' ? 'true' : 'false' }
+  const t = useServerTable<Vendor>({ table: 'vendors', searchCols, eq, defaultSort: { col: 'name', asc: true } })
   const can = canDo(role, 'vendor.manage')
   const doToggle = async () => {
     if (!toggle) return
@@ -89,8 +92,9 @@ export default function Vendors() {
   ]
   return (
     <>
-      <PageHeader title="Master Vendor / Supplier" crumbs={[{ label: 'Master Data' }, { label: 'Vendor / Supplier' }]} subtitle="Referensi vendor dan supplier untuk Purchase Order dan Repair Order. Status dikelola Maintenance Manager; vendor Deactive tidak dapat dipilih di halaman lain. PO/RO menyimpan nama dan alamat vendor saat dibuat."
-        actions={can && <Button icon={Plus} onClick={() => setEdit('new')}>Tambah vendor</Button>} />
+      <PageHeader title="Master Vendor/Supplier" crumbs={[{ label: 'Master Data' }, { label: 'Vendor/Supplier' }]} subtitle="Referensi vendor dan supplier untuk Purchase Order dan Repair Order. Status dikelola Maintenance Manager; vendor Deactive tidak dapat dipilih di halaman lain. PO/RO menyimpan nama dan alamat vendor saat dibuat."
+        actions={<><MasterIoButtons spec={VENDOR_SPEC} can={can} query={{ search: t.search, searchCols, eq }} onDone={t.reload} />
+          {can && <Button icon={Plus} onClick={() => setEdit('new')}>Tambah vendor</Button>}</>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari nama, PIC, kode, negara" /><FilterSelect label="Status" value={st} onChange={setSt} options={['Active', 'Deactive']} /></Toolbar>
