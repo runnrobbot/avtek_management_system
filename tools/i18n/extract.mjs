@@ -7,7 +7,9 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // Layar login/daftar akun selalu berbahasa Inggris (translate="no"), jadi tidak masuk kamus.
-const SKIP_DIRS = ['src/pages/auth/AuthScreens.tsx', 'src/auth/AuthProvider.tsx', 'src/i18n', 'src/forms', 'src/print/build.ts', 'src/print/Docs.tsx', 'src/print/PdrDoc.tsx', 'src/lib/types.ts', 'src/lib/supabase.ts', 'src/vite-env.d.ts']
+const SKIP_DIRS = ['src/pages/auth/AuthScreens.tsx', 'src/auth/AuthProvider.tsx', 'src/i18n', 'src/forms', 'src/print/build.ts', 'src/print/Docs.tsx', 'src/print/PdrDoc.tsx', 'src/lib/types.ts', 'src/lib/supabase.ts', 'src/vite-env.d.ts',
+  // isi XML file Excel, bukan teks tampilan (pesan galatnya tetap diterjemahkan lewat en.json)
+  'src/lib/xlsx.ts']
 // argumen fungsi/properti yang berisi nama teknis, bukan teks tampilan
 const TECH_CALLS = new Set(['from', 'select', 'eq', 'neq', 'in', 'is', 'not', 'order', 'or', 'ilike', 'like', 'gte', 'lte', 'gt', 'lt', 'rpc', 'cx', 'import', 'require', 'getItem', 'setItem', 'removeItem', 'get', 'set', 'has', 'startsWith', 'endsWith', 'includes', 'split', 'join', 'replace', 'test', 'match', 'querySelector', 'querySelectorAll', 'addEventListener', 'removeEventListener', 'createElement', 'getAttribute', 'setAttribute', 'useServerTable', 'listAll', 'count', 'many', 'one', 'toLocaleString', 'toFixed', 'padStart', 'slice', 'canRead', 'canDo', 'nav', 'navigate', 'Navigate', 'uploadAttachment', 'listAttachments', 'toString', 'localeCompare', 'Error'])
 const TECH_KEYS = new Set(['className', 'key', 'to', 'href', 'id', 'type', 'table', 'col', 'sortKey', 'searchCols', 'select', 'kind', 'icon', 'read', 'role', 'v', 'tone', 'size', 'align', 'mobile', 'mode', 'path', 'element', 'docType', 'by', 'inputMode', 'autoComplete', 'accept', 'target', 'rel', 'method', 'fn', 'variant', 'layoutId', 'ease', 'transition', 'animate', 'initial', 'exit', 'style', 'fill', 'stroke', 'd', 'viewBox', 'xmlns', 'src', 'loading', 'decoding', 'sortCol', 'field', 'column', 'format', 'pattern', 'step', 'min', 'max', 'lang', 'dir', 'htmlFor', 'width', 'height', 'code', 'doc', 'eqKey', 'filterKey', 'storageKey', 'kindKey'])

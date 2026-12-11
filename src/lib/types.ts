@@ -13,12 +13,12 @@ export interface PartNumber {
   effectivity: string; specification: string; remarks: string; active: boolean; created_at: string; updated_at: string
   /** Capability list: komponen dapat dikerjakan untuk customer sipil / militer. */ cap_civil: boolean; cap_military: boolean
 }
-export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
+export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; city: string; province: string; phone: string; email: string; active: boolean; created_at: string }
 
 export type QuotationStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled'
 /** Master Vendor / Supplier (field sama dengan Master Customer). */
-export interface Vendor { id: string; code: string; name: string; address: string; contact: string; country: string; phone: string; email: string; active: boolean; created_at: string }
-export interface CustomerSnapshot { name: string; code: string; category: CivMil | null; address: string; country?: string; contact: string; phone: string; email: string }
+export interface Vendor { id: string; code: string; name: string; address: string; contact: string; country: string; city: string; province: string; phone: string; email: string; active: boolean; created_at: string }
+export interface CustomerSnapshot { name: string; code: string; category: CivMil | null; address: string; country?: string; city?: string; province?: string; contact: string; phone: string; email: string }
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]

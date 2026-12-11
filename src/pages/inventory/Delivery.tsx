@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
-import { searchTerm } from '@/lib/rules'
+import { placeLine, searchTerm } from '@/lib/rules'
 import type { Customer, DeliveryOrder, DoItem, JobOrder, PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
@@ -75,7 +75,7 @@ function DoForm() {
     const cust = c.customer_id ? await must<Customer>(sb().from('customers').select('*').eq('id', c.customer_id).single()).catch(() => null) : null
     const jo = c.jo_id ? await must<JobOrder>(sb().from('job_orders').select('*').eq('id', c.jo_id).single()).catch(() => null) : null
     const mp = c.pn ? (await must<PartNumber[]>(sb().from('part_numbers').select('*').eq('pn', c.pn).limit(1)).catch(() => []))[0] : undefined
-    setH((x) => ({ ...x, deliver_to: [c.customer_name, cust?.address].filter(Boolean).join('\n'), your_ref: c.customer_wo || x.your_ref, our_ref: jo?.jo_no ?? x.our_ref, our_ref_date: jo?.jo_date ?? x.our_ref_date }))
+    setH((x) => ({ ...x, deliver_to: [c.customer_name, cust?.address, cust && placeLine({ city: cust.city, province: cust.province }, [cust.address])].filter(Boolean).join('\n'), your_ref: c.customer_wo || x.your_ref, our_ref: jo?.jo_no ?? x.our_ref, our_ref_date: jo?.jo_date ?? x.our_ref_date }))
     setLines([{ part_number_id: mp?.id ?? null, pn: c.pn, description: c.description, sn: c.sn, qty: 1, uom: mp?.uom ?? 'EA', remarks: '' }])
   }
   useEffect(() => { const id = sp.get('us'); if (id) void must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single()).then(pick, (e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps

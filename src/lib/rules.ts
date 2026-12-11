@@ -15,10 +15,20 @@ export function poOutstanding(item: Pick<PoItem, 'id' | 'qty'>, rnItems: Pick<Rn
 export const returnable = (issued: number, returnedBefore: number) => Math.max(0, issued - returnedBefore)
 
 export type MtItemState = 'Menunggu Stock Check' | 'Tersedia' | 'Sebagian Tersedia' | 'Perlu Pembelian' | 'Dipesan' | 'Diterima Sebagian' | 'Terpenuhi Sebagian' | 'Terpenuhi'
-/** Baris alamat vendor untuk cetak PO/RO: nama, alamat (per baris), negara, Attn PIC. Maks. 5 baris. */
-export function vendorLines(v: { name: string; address: string; country: string; contact: string }): string[] {
+/** Baris "Kota, Provinsi, Negara" di bawah alamat cetak; bagian yang sudah tertulis di alamat tidak diulang. */
+export function placeLine(p: { city?: string; province?: string; country?: string }, addr: string[]): string {
+  const text = addr.join(' ').toLowerCase()
+  return [p.city, p.province, p.country].map((x) => (x ?? '').trim()).filter((x) => x && !text.includes(x.toLowerCase())).join(', ')
+}
+/** Blok customer pada cetak RQ/SQ: nama, alamat (per baris), kota/provinsi/negara. */
+export function customerLines(c: { name: string; address: string; country?: string; city?: string; province?: string }): string[] {
+  const addr = c.address.split('\n').map((x) => x.trim()).filter(Boolean)
+  return [c.name, ...addr, placeLine(c, addr)].filter(Boolean)
+}
+/** Baris alamat vendor untuk cetak PO/RO: nama, alamat (per baris), kota/provinsi/negara, Attn PIC. Maks. 5 baris. */
+export function vendorLines(v: { name: string; address: string; country: string; city?: string; province?: string; contact: string }): string[] {
   const addr = v.address.split('\n').map((x) => x.trim()).filter(Boolean)
-  return [v.name, ...addr, v.country && !addr.some((a) => a.toLowerCase().includes(v.country.toLowerCase())) ? v.country : '', v.contact ? `Attn : ${v.contact}` : ''].filter(Boolean).slice(0, 5)
+  return [v.name, ...addr, placeLine(v, addr), v.contact ? `Attn : ${v.contact}` : ''].filter(Boolean).slice(0, 5)
 }
 export function mtItemState(i: MtItem): MtItemState {
   if (i.qty_issued >= i.qty_request) return 'Terpenuhi'

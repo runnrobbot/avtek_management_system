@@ -13,8 +13,8 @@ import { AuditTrail } from '@/components/shared'
 import { MasterIoButtons } from '@/components/MasterImport'
 import { CUSTOMER_SPEC } from '@/lib/masterSheet'
 
-type Form = Pick<Customer, 'code' | 'name' | 'address' | 'contact' | 'country' | 'phone' | 'email' | 'active'>
-const EMPTY: Form = { code: '', name: '', address: '', contact: '', country: 'Indonesia', phone: '', email: '', active: true }
+type Form = Pick<Customer, 'code' | 'name' | 'address' | 'contact' | 'country' | 'city' | 'province' | 'phone' | 'email' | 'active'>
+const EMPTY: Form = { code: '', name: '', address: '', contact: '', country: 'Indonesia', city: '', province: '', phone: '', email: '', active: true }
 const StatusBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'green' : 'red'}>{active ? 'Active' : 'Deactive'}</Badge>
 
 function CustomerForm({ initial, onSaved, onClose }: { initial?: Customer; onSaved: () => void; onClose: () => void }) {
@@ -40,6 +40,8 @@ function CustomerForm({ initial, onSaved, onClose }: { initial?: Customer; onSav
         <Field label="Nama PIC" hint="Contact person; dipakai sebagai Attn pada quotation.">{(id) => <input id={id} className="input" value={f.contact} onChange={(e) => set('contact', e.target.value)} />}</Field>
         <Field label="Kode" hint="Opsional, unik.">{(id) => <input id={id} className="input uppercase" value={f.code} onChange={(e) => set('code', e.target.value)} />}</Field>
         <Field label="Alamat" className="sm:col-span-2" hint="Satu baris alamat per baris; dicetak pada RQ/SQ.">{(id) => <textarea id={id} className="input min-h-20" value={f.address} onChange={(e) => set('address', e.target.value)} />}</Field>
+        <Field label="Kota">{(id) => <input id={id} className="input" value={f.city} onChange={(e) => set('city', e.target.value)} />}</Field>
+        <Field label="Provinsi / State">{(id) => <input id={id} className="input" value={f.province} onChange={(e) => set('province', e.target.value)} />}</Field>
         <Field label="Negara">{(id) => <input id={id} className="input" value={f.country} onChange={(e) => set('country', e.target.value)} />}</Field>
         <Field label="Telepon">{(id) => <input id={id} className="input" inputMode="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} />}</Field>
         <Field label="Email" error={err.email} className="sm:col-span-2">{(id) => <input id={id} type="email" className="input" value={f.email} onChange={(e) => set('email', e.target.value)} />}</Field>
@@ -86,7 +88,7 @@ export default function Customers() {
       {edit && <CustomerForm initial={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setView(null); t.reload() }} />}
       <Drawer open={!!view} onClose={() => setView(null)} title={view?.name ?? ''} footer={can && view && <><Button v="secondary" icon={Power} onClick={() => setToggle(view)}>{view.active ? 'Deactive' : 'Active'}</Button><Button icon={Pencil} onClick={() => setEdit(view)}>Ubah</Button></>}>
         {view && <div className="space-y-4">
-          <KVGrid><KV k="Nama PIC" v={view.contact} /><KV k="Kode" v={view.code} /><KV k="Negara" v={view.country} /><KV k="Telepon" v={view.phone} /><KV k="Email" v={view.email} /><KV k="Status" v={<StatusBadge active={view.active} />} /></KVGrid>
+          <KVGrid><KV k="Nama PIC" v={view.contact} /><KV k="Kode" v={view.code} /><KV k="Kota" v={view.city} /><KV k="Provinsi / State" v={view.province} /><KV k="Negara" v={view.country} /><KV k="Telepon" v={view.phone} /><KV k="Email" v={view.email} /><KV k="Status" v={<StatusBadge active={view.active} />} /></KVGrid>
           <div><p className="text-xs font-semibold text-ink-700">Alamat</p><p className="whitespace-pre-line text-[13px] text-ink-700">{view.address || '-'}</p></div>
           <AuditTrail docType="customer" docId={view.id} />
         </div>}

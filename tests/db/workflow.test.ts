@@ -819,3 +819,19 @@ describe('Penomoran & audit', () => {
     expect(d.description).toBe('O-RING')
   })
 })
+
+describe('Master Customer & Vendor: Kota dan Provinsi/State (template Excel master)', () => {
+  it('kota & provinsi dirapikan, tersimpan di vendor, dan ikut snapshot customer RQ/SQ', async () => {
+    const c = await t.one<{ id: string; city: string; province: string }>(u.maintenance_manager,
+      `insert into public.customers (name, address, country, city, province) values ('PT. GUNUNG SELATAN', 'JL. R. E. Martadinata No. 216', 'INDONESIA', ' NABIRE ', ' PAPUA') returning id, city, province`)
+    expect(c).toMatchObject({ city: 'NABIRE', province: 'PAPUA' })
+    const v = await t.one(u.maintenance_manager, `insert into public.vendors (name, city, province) values ('AVIONIC INDUSTRIES INC', ' West Melbourne', 'Florida ') returning city, province`)
+    expect(v).toEqual({ city: 'West Melbourne', province: 'Florida' })
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: c.id }, [{ pn: 'A-1464', description: 'LINK PIN UNIT', qty: 1, unit_price: 1 }]])
+    const snap = async () => (await t.one<{ s: { city: string; province: string; name: string } }>(u.sales, 'select customer_snapshot s from public.quotations where id = $1', [q])).s
+    expect(await snap()).toMatchObject({ name: 'PT. GUNUNG SELATAN', city: 'NABIRE', province: 'PAPUA' })
+    // perubahan master sesudahnya tidak mengubah snapshot sampai quotation disimpan ulang
+    await t.as(u.maintenance_manager, `update public.customers set city = 'BIAK' where id = $1`, [c.id])
+    expect((await snap()).city).toBe('NABIRE')
+  })
+})

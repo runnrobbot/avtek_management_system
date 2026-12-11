@@ -1,15 +1,26 @@
 /**
- * Template, ekspor, dan impor Excel untuk Master Part Number, Customer, dan Vendor / Supplier.
- * Satu definisi kolom dipakai untuk ketiganya: file hasil ekspor dapat diubah lalu diimpor kembali.
+ * Template, ekspor, dan impor Excel untuk Master Part Number, Customer, dan Vendor/Supplier.
+ * Kolom dan tata letak mengikuti file template master (judul baris 1, judul kolom baris 2 mulai kolom B, data mulai baris 4).
+ * Definisi yang sama dipakai untuk ekspor dan impor, jadi file hasil ekspor dapat diubah lalu diimpor kembali.
  */
-import type { Customer, MatCategory, PartNumber, Vendor } from '@/lib/types'
+import type { MatCategory } from '@/lib/types'
 import { downloadXlsx } from '@/lib/xlsx'
 
-export interface MasterCol { field: string; header: string; required?: boolean; aliases?: string[]; width?: number; help: string }
 export type Rec = Record<string, unknown> & { id: string }
-export interface MasterSpec<R extends Rec = Rec> {
+export interface MasterCol {
+  field: string; header: string; help: string; width?: number
+  required?: boolean
+  /** Hanya untuk ekspor (mis. NO., TYPE); diabaikan saat impor. */
+  readonly?: boolean
+  /** Nama kolom lain yang juga dikenali saat impor (mis. file CSV lama). */
+  aliases?: string[]
+  value: (r: Rec, i: number) => string
+}
+export interface MasterSpec {
   table: 'part_numbers' | 'customers' | 'vendors'
-  title: string; file: string; noun: string
+  title: string; file: string
+  /** Teks judul pada baris 1 template (boleh kosong). */
+  sheetTitle: string
   /** Kolom kunci pencocokan dengan data yang sudah terdaftar (huruf besar/kecil dan spasi tepi diabaikan). */
   key: string
   /** Kolom lain yang wajib unik bila diisi. */
@@ -17,93 +28,94 @@ export interface MasterSpec<R extends Rec = Rec> {
   cols: MasterCol[]
   /** Satu baris file → data siap simpan, atau pesan kesalahan. */
   parse: (get: (field: string) => string) => Record<string, unknown> | string
-  cells: (r: R) => string[]
 }
 
 const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 const yes = (v: string) => /^(y|ya|yes|1|true|x|v|✓)$/i.test(v.trim())
-/** Status kosong = aktif. Hasil null = nilai tidak dikenali. */
-const activeOf = (v: string): boolean | null => {
-  const s = v.trim().toLowerCase()
-  if (!s || /^(active|aktif|y|ya|yes|1|true)$/.test(s)) return true
-  if (/^(deactive|inactive|nonaktif|non aktif|non-aktif|tidak aktif|n|no|tidak|0|false)$/.test(s)) return false
-  return null
-}
+const CAP_HELP = 'Isi Y bila dicentang, N untuk menghapus centang. Kosong = tidak dicentang (data baru) atau tidak diubah (perbarui).'
+const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+const f = (field: string) => (r: Rec) => str(r[field])
+const flag = (field: string) => (r: Rec) => (r[field] ? 'Y' : '')
+const OPTIONAL = 'Opsional.'
 
-export const PN_SPEC: MasterSpec<PartNumber & Rec> = {
-  table: 'part_numbers', title: 'Master Part Number', file: 'Master Part Number', noun: 'PN', key: 'pn',
+export const PN_SPEC: MasterSpec = {
+  table: 'part_numbers', title: 'Master Part Number', file: 'MASTER PART NUMBER', sheetTitle: '', key: 'pn',
   cols: [
-    { field: 'pn', header: 'Part Number', required: true, aliases: ['pn'], width: 24, help: 'Kode PN. Unik; PN yang sama dianggap data yang sudah terdaftar.' },
-    { field: 'description', header: 'Description', required: true, width: 36, help: 'Nama / deskripsi part.' },
-    { field: 'category', header: 'Material Category', required: true, aliases: ['category', 'kategori'], width: 18, help: `Salah satu: ${CATS.join(', ')}. Type (ROT/CON) diturunkan otomatis.` },
-    { field: 'alt_pn', header: 'Alt. Part Number', aliases: ['alt_pn', 'alt pn'], width: 22, help: 'Part number alternatif (opsional).' },
-    { field: 'manufacturer', header: 'Manufacturer', width: 20, help: 'Opsional.' },
-    { field: 'effectivity', header: 'Effectivity', width: 18, help: 'Opsional.' },
-    { field: 'cap_civil', header: 'Cap Civil', width: 11, help: 'Isi Y bila dicentang; kosong = tidak.' },
-    { field: 'cap_military', header: 'Cap Military', width: 12, help: 'Isi Y bila dicentang; kosong = tidak.' },
-    { field: 'remarks', header: 'Remarks', width: 30, help: 'Opsional.' },
-    { field: 'active', header: 'Status', width: 11, help: 'Active atau Inactive. Kosong = Active.' },
+    { field: 'no', header: 'NO.', readonly: true, width: 6, help: 'Nomor urut; tidak disimpan.', value: (_, i) => String(i + 1) },
+    { field: 'description', header: 'DESCRIPTION', required: true, width: 36, help: 'Nama / deskripsi part.', value: f('description') },
+    { field: 'pn', header: 'PART NUMBER', required: true, aliases: ['pn'], width: 22, help: 'Kode PN. Unik; PN yang sama dianggap data yang sudah terdaftar.', value: f('pn') },
+    { field: 'alt_pn', header: 'ALT. PART NUMBER', aliases: ['alt_pn'], width: 20, help: 'Part number alternatif (opsional).', value: f('alt_pn') },
+    { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${CATS.join(', ')}.`, value: f('category') },
+    { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (ROT/CON); tidak perlu diisi.', value: f('type_code') },
+    { field: 'manufacturer', header: 'MANUFACTURE', aliases: ['manufacturer'], width: 20, help: OPTIONAL, value: f('manufacturer') },
+    { field: 'effectivity', header: 'EFFECTIVITY', width: 18, help: OPTIONAL, value: f('effectivity') },
+    { field: 'cap_civil', header: 'CAP CIVIL', aliases: ['cap_civil'], width: 11, help: CAP_HELP, value: flag('cap_civil') },
+    { field: 'cap_military', header: 'CAP MILITARY', aliases: ['cap_military'], width: 13, help: CAP_HELP, value: flag('cap_military') },
+    { field: 'remarks', header: 'REMARKS', width: 24, help: OPTIONAL, value: f('remarks') },
   ],
   parse: (g) => {
     if (!g('pn')) return 'Part Number kosong.'
     if (!g('description')) return 'Description kosong.'
     const category = g('category').toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') as MatCategory
     if (!CATS.includes(category)) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
-    const active = activeOf(g('active')); if (active === null) return `Status "${g('active')}" tidak dikenal (Active / Inactive).`
-    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: yes(g('cap_civil')), cap_military: yes(g('cap_military')), remarks: g('remarks'), active }
+    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: yes(g('cap_civil')), cap_military: yes(g('cap_military')), remarks: g('remarks') }
   },
-  cells: (p) => [p.pn, p.description, p.category, p.alt_pn, p.manufacturer, p.effectivity, p.cap_civil ? 'Y' : '', p.cap_military ? 'Y' : '', p.remarks, p.active ? 'Active' : 'Inactive'],
 }
 
-const partyCols = (who: string): MasterCol[] => [
-  { field: 'name', header: 'Nama Perusahaan', required: true, aliases: ['name', 'nama'], width: 34, help: `Nama ${who}. Unik; nama yang sama dianggap data yang sudah terdaftar.` },
-  { field: 'contact', header: 'Nama PIC', aliases: ['contact', 'pic'], width: 22, help: 'Contact person (opsional).' },
-  { field: 'code', header: 'Kode', aliases: ['code'], width: 12, help: 'Opsional; bila diisi harus unik.' },
-  { field: 'address', header: 'Alamat', aliases: ['address'], width: 40, help: 'Boleh beberapa baris dalam satu sel (Alt+Enter).' },
-  { field: 'country', header: 'Negara', aliases: ['country'], width: 16, help: 'Opsional, mis. Indonesia.' },
-  { field: 'phone', header: 'Telepon', aliases: ['phone', 'telp'], width: 18, help: 'Opsional.' },
-  { field: 'email', header: 'Email', width: 28, help: 'Opsional; harus format email yang valid.' },
-  { field: 'active', header: 'Status', width: 11, help: 'Active atau Deactive. Kosong = Active.' },
+interface PartyLabels { code: string; name: string; address: string; contact: string; who: string }
+const partyCols = (l: PartyLabels): MasterCol[] => [
+  { field: 'code', header: l.code, aliases: ['code', 'kode'], width: 12, help: 'Opsional; bila diisi harus unik.', value: f('code') },
+  { field: 'name', header: l.name, required: true, aliases: ['name', 'nama', 'nama_perusahaan', 'company_name'], width: 34, help: `Nama ${l.who}. Unik; nama yang sama dianggap data yang sudah terdaftar.`, value: f('name') },
+  { field: 'address', header: l.address, aliases: ['address', 'alamat', 'company_address'], width: 40, help: 'Boleh beberapa baris dalam satu sel (Alt+Enter).', value: f('address') },
+  { field: 'country', header: 'COUNTRY', aliases: ['country', 'negara'], width: 16, help: 'Opsional, mis. Indonesia.', value: f('country') },
+  { field: 'city', header: 'CITY', aliases: ['city', 'kota'], width: 18, help: OPTIONAL, value: f('city') },
+  { field: 'province', header: 'PROVINCE / STATE', aliases: ['province', 'provinsi', 'state'], width: 18, help: OPTIONAL, value: f('province') },
+  { field: 'phone', header: 'PHONE', aliases: ['phone', 'telepon', 'telp'], width: 20, help: OPTIONAL, value: f('phone') },
+  { field: 'email', header: 'EMAIL', width: 28, help: 'Opsional; harus format email yang valid.', value: f('email') },
+  { field: 'contact', header: l.contact, aliases: ['contact', 'pic', 'nama_pic', 'pic_name', 'contact_person'], width: 24, help: 'Contact person (opsional).', value: f('contact') },
 ]
 const partyParse = (g: (f: string) => string) => {
-  if (!g('name')) return 'Nama Perusahaan kosong.'
-  if (g('email') && !/^\S+@\S+\.\S+$/.test(g('email'))) return `Email "${g('email')}" tidak valid.`
-  const active = activeOf(g('active')); if (active === null) return `Status "${g('active')}" tidak dikenal (Active / Deactive).`
-  return { name: g('name'), contact: g('contact'), code: g('code').toUpperCase(), address: g('address'), country: g('country'), phone: g('phone'), email: g('email'), active }
+  if (!g('name')) return 'Nama perusahaan kosong.'
+  const email = g('email')
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return `Email "${email}" tidak valid.`
+  return { code: g('code').toUpperCase(), name: g('name'), address: g('address'), country: g('country'), city: g('city'), province: g('province'), phone: g('phone'), email, contact: g('contact') }
 }
-const partyCells = (c: Customer | Vendor) => [c.name, c.contact, c.code, c.address, c.country, c.phone, c.email, c.active ? 'Active' : 'Deactive']
 
-export const CUSTOMER_SPEC: MasterSpec<Customer & Rec> = {
-  table: 'customers', title: 'Master Customer', file: 'Master Customer', noun: 'customer', key: 'name', unique: ['code'],
-  cols: partyCols('customer'), parse: partyParse, cells: partyCells,
+export const CUSTOMER_SPEC: MasterSpec = {
+  table: 'customers', title: 'Master Customer', file: 'MASTER CUSTOMER', sheetTitle: 'MASTER CUSTOMER', key: 'name', unique: ['code'],
+  cols: partyCols({ code: 'CODE', name: 'COMPANY NAME', address: 'ADDRESS', contact: 'PIC NAME', who: 'customer' }), parse: partyParse,
 }
-export const VENDOR_SPEC: MasterSpec<Vendor & Rec> = {
-  table: 'vendors', title: 'Master Vendor/Supplier', file: 'Master Vendor-Supplier', noun: 'vendor', key: 'name', unique: ['code'],
-  cols: partyCols('vendor/supplier'), parse: partyParse, cells: partyCells,
+export const VENDOR_SPEC: MasterSpec = {
+  table: 'vendors', title: 'Master Vendor/Supplier', file: 'MASTER VENDOR-SUPPLIER', sheetTitle: 'MASTER VENDOR / SUPPLIER', key: 'name', unique: ['code'],
+  cols: partyCols({ code: 'VENDOR CODE', name: 'VENDOR NAME', address: 'COMPANY ADDRESS', contact: 'CONTACT PERSON', who: 'vendor/supplier' }), parse: partyParse,
 }
 
 // ---------------------------------------------------------------- template & ekspor
 
 const today = () => new Date().toISOString().slice(0, 10)
-const headerOf = (c: MasterCol) => (c.required ? `${c.header}*` : c.header)
+/** Tata letak template: kolom A kosong, judul di baris 1, judul kolom di baris 2, baris 3 kosong, data mulai baris 4. */
+function dataSheet(spec: MasterSpec, body: string[][]) {
+  return { name: 'Data', headerRow: 1, titleRow: 0, freeze: 3, widths: [3, ...spec.cols.map((c) => c.width ?? 18)],
+    rows: [['', spec.sheetTitle], ['', ...spec.cols.map((c) => c.header)], [], ...body.map((r) => ['', ...r])] }
+}
 
-export function downloadTemplate(spec: MasterSpec<never>) {
+export function downloadTemplate(spec: MasterSpec) {
   downloadXlsx(`Template ${spec.file}.xlsx`, [
-    { name: 'Data', header: true, rows: [spec.cols.map(headerOf)], widths: spec.cols.map((c) => c.width ?? 18) },
-    { name: 'Petunjuk', header: true, widths: [22, 8, 80], rows: [
+    dataSheet(spec, []),
+    { name: 'Petunjuk', headerRow: 0, freeze: 1, widths: [22, 8, 80], rows: [
       ['Kolom', 'Wajib', 'Keterangan'],
       ...spec.cols.map((c) => [c.header, c.required ? 'Ya' : '', c.help]),
       [], ['Cara import', '', ''],
-      ['1.', '', 'Isi data mulai baris 2 pada sheet "Data". Jangan ubah judul kolom di baris 1; urutan kolom boleh berbeda.'],
+      ['1.', '', 'Isi data mulai baris 4 pada sheet "Data". Jangan ubah judul kolom di baris 2.'],
       ['2.', '', 'Simpan sebagai .xlsx, lalu buka menu Import Excel dan pilih file ini. Periksa preview sebelum menekan Impor.'],
-      ['3.', '', 'Data yang sudah terdaftar dilewati, kecuali opsi "Perbarui data yang sudah terdaftar" dicentang saat import.'],
+      ['3.', '', 'Data yang sudah terdaftar dilewati, kecuali opsi "Perbarui data yang sudah terdaftar" dicentang saat import. Saat memperbarui, sel kosong tidak mengubah data yang sudah ada.'],
       ['4.', '', 'File hasil Export Excel memakai kolom yang sama, jadi dapat diubah lalu diimpor kembali.'],
     ] },
   ])
 }
 
-export function exportMaster<R extends Rec>(spec: MasterSpec<R>, rows: R[]) {
-  downloadXlsx(`${spec.file} ${today()}.xlsx`, [{ name: 'Data', header: true, rows: [spec.cols.map(headerOf), ...rows.map((r) => spec.cells(r).map((v) => v ?? ''))], widths: spec.cols.map((c) => c.width ?? 18) }])
+export function exportMaster(spec: MasterSpec, rows: Rec[]) {
+  downloadXlsx(`${spec.file} ${today()}.xlsx`, [dataSheet(spec, rows.map((r, i) => spec.cols.map((c) => c.value(r, i))))])
 }
 
 // ---------------------------------------------------------------- impor: rencana per baris (untuk preview)
@@ -111,50 +123,61 @@ export function exportMaster<R extends Rec>(spec: MasterSpec<R>, rows: R[]) {
 export type PlanStatus = 'new' | 'update' | 'same' | 'exists' | 'error'
 export interface PlanRow { line: number; status: PlanStatus; data: Record<string, unknown> | null; raw: Record<string, string>; id?: string; note?: string }
 
-const norm = (s: string) => s.toLowerCase().replace(/\*/g, '').replace(/[^a-z0-9]/g, '')
-export const keyOf = (v: unknown) => String(v ?? '').trim().toUpperCase()
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+export const keyOf = (v: unknown) => str(v).trim().toUpperCase()
+const headerOf = (spec: MasterSpec, field: string) => spec.cols.find((c) => c.field === field)?.header ?? field
 
-/** Cocokkan judul kolom file dengan definisi; hasil: field → indeks kolom, serta kolom wajib yang tidak ada. */
-export function mapHeader(spec: MasterSpec<never>, head: string[]) {
-  const h = head.map(norm); const idx: Record<string, number> = {}
-  for (const c of spec.cols) idx[c.field] = h.findIndex((x) => x && [c.header, c.field, ...(c.aliases ?? [])].some((n) => norm(n) === x))
+/** Cocokkan judul kolom satu baris dengan definisi; hasil: field → indeks kolom, serta kolom wajib yang tidak ada. */
+export function mapHeader(spec: MasterSpec, head: string[]) {
+  const h = head.map((x) => norm(x ?? '')); const idx: Record<string, number> = {}
+  for (const c of spec.cols) if (!c.readonly) idx[c.field] = h.findIndex((x) => x && [c.header, c.field, ...(c.aliases ?? [])].some((n) => norm(n) === x))
   return { idx, missing: spec.cols.filter((c) => c.required && idx[c.field] < 0).map((c) => c.header) }
 }
 
-const differs = (a: unknown, b: unknown) => (typeof b === 'boolean' ? Boolean(a) !== b : String(a ?? '').trim() !== String(b ?? '').trim())
+/** Baris judul kolom = baris pertama (dari 10 baris teratas) yang memuat semua kolom wajib. */
+export function findHeader(spec: MasterSpec, table: string[][]) {
+  for (let i = 0; i < Math.min(10, table.length); i++) { const m = mapHeader(spec, table[i] ?? []); if (!m.missing.length) return { row: i, ...m } }
+  return { row: -1, ...mapHeader(spec, table[0] ?? []) }
+}
 
-/** Tabel file + data terdaftar → status tiap baris. update = perbarui data yang sudah terdaftar. */
-export function planImport<R extends Rec>(spec: MasterSpec<R>, table: string[][], existing: R[], update: boolean): { rows: PlanRow[]; missing: string[] } {
-  const { idx, missing } = mapHeader(spec as MasterSpec<never>, table[0] ?? [])
-  if (missing.length) return { rows: [], missing }
+const differs = (a: unknown, b: unknown) => (typeof b === 'boolean' ? Boolean(a) !== b : str(a).trim() !== str(b).trim())
+
+/** Tabel file + data terdaftar → status tiap baris. update = perbarui data yang sudah terdaftar. Kolom yang tidak ada di file tidak diubah. */
+export function planImport(spec: MasterSpec, table: string[][], existing: Rec[], update: boolean): { rows: PlanRow[]; missing: string[] } {
+  const { row: head, idx, missing } = findHeader(spec, table)
+  if (head < 0) return { rows: [], missing }
+  const present = spec.cols.filter((c) => !c.readonly && idx[c.field] >= 0).map((c) => c.field)
   const byKey = new Map(existing.map((r) => [keyOf(r[spec.key]), r]))
   const uniq = new Map((spec.unique ?? []).map((u) => [u, new Map(existing.filter((r) => keyOf(r[u])).map((r) => [keyOf(r[u]), r]))]))
   const seen = new Map<string, number>(); const seenU = new Map((spec.unique ?? []).map((u) => [u, new Map<string, number>()]))
   const rows: PlanRow[] = []
-  table.slice(1).forEach((r, i) => {
-    const line = i + 2
-    if (r.every((c) => !c.trim())) return
-    const raw = Object.fromEntries(spec.cols.map((c) => [c.field, idx[c.field] >= 0 ? (r[idx[c.field]] ?? '').trim() : '']))
-    const data = spec.parse((f) => raw[f] ?? '')
-    if (typeof data === 'string') return rows.push({ line, status: 'error', data: null, raw, note: data })
-    const k = keyOf(data[spec.key]); const label = spec.cols.find((c) => c.field === spec.key)!.header
-    if (seen.has(k)) return rows.push({ line, status: 'error', data, raw, note: `${label} sama dengan baris ${seen.get(k)}.` })
+  table.forEach((r, i) => {
+    if (i <= head || r.every((c) => !(c ?? '').trim())) return
+    const line = i + 1
+    const raw = Object.fromEntries(present.map((fl) => [fl, (r[idx[fl]] ?? '').trim()]))
+    const parsed = spec.parse((fl) => raw[fl] ?? '')
+    if (typeof parsed === 'string') return rows.push({ line, status: 'error', data: null, raw, note: parsed })
+    const data = Object.fromEntries(Object.entries(parsed).filter(([fl]) => present.includes(fl)))
+    const k = keyOf(data[spec.key])
+    if (seen.has(k)) return rows.push({ line, status: 'error', data, raw, note: `${headerOf(spec, spec.key)} sama dengan baris ${seen.get(k)}.` })
     seen.set(k, line)
     const old = byKey.get(k)
     for (const u of spec.unique ?? []) {
       const v = keyOf(data[u]); if (!v) continue
-      const h = spec.cols.find((c) => c.field === u)?.header ?? u
-      if (seenU.get(u)!.has(v)) return rows.push({ line, status: 'error', data, raw, note: `${h} ${v} sama dengan baris ${seenU.get(u)!.get(v)}.` })
+      if (seenU.get(u)!.has(v)) return rows.push({ line, status: 'error', data, raw, note: `${headerOf(spec, u)} ${v} sama dengan baris ${seenU.get(u)!.get(v)}.` })
       seenU.get(u)!.set(v, line)
       const owner = uniq.get(u)!.get(v)
-      if (owner && owner.id !== old?.id) return rows.push({ line, status: 'error', data, raw, note: `${h} ${v} sudah dipakai ${String(owner[spec.key])}.` })
+      if (owner && owner.id !== old?.id) return rows.push({ line, status: 'error', data, raw, note: `${headerOf(spec, u)} ${v} sudah dipakai ${str(owner[spec.key])}.` })
     }
     if (!old) return rows.push({ line, status: 'new', data, raw })
-    const changed = Object.keys(data).filter((f) => f !== spec.key && differs(old[f], data[f]))
     if (!update) return rows.push({ line, status: 'exists', data, raw, id: old.id, note: 'Sudah terdaftar; dilewati.' })
+    // perbarui: sel kosong tidak mengubah data lama; yang dikirim hanya kolom yang berubah
+    const changed = Object.keys(data).filter((fl) => fl !== spec.key && raw[fl] !== '' && differs(old[fl], data[fl]))
     if (!changed.length) return rows.push({ line, status: 'same', data, raw, id: old.id, note: 'Sama dengan data terdaftar.' })
-    const names = changed.map((f) => spec.cols.find((c) => c.field === f)?.header ?? f)
-    rows.push({ line, status: 'update', data, raw, id: old.id, note: `Berubah: ${names.join(', ')}` })
+    rows.push({ line, status: 'update', data: Object.fromEntries(changed.map((fl) => [fl, data[fl]])), raw, id: old.id, note: `Berubah: ${changed.map((fl) => headerOf(spec, fl)).join(', ')}` })
   })
   return { rows, missing: [] }
 }
+
+/** Kolom yang ditampilkan di preview impor. */
+export const importCols = (spec: MasterSpec) => spec.cols.filter((c) => !c.readonly)
