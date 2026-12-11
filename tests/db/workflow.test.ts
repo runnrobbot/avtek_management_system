@@ -820,6 +820,25 @@ describe('Penomoran & audit', () => {
   })
 })
 
+describe('Delivery Order mengurangi stok', () => {
+  it('DO barang stok: PN wajib terdaftar, stok harus cukup, dikurangi FEFO dengan S/N sama didahulukan', async () => {
+    const pn = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('DO-STOCK-1', 'Barang kirim', 'EA', 'CONSUMABLE') returning id`)
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO DO' }, [{ part_number_id: pn.id, qty: 3 }, { part_number_id: pn.id, qty: 2, sn: 'SN-9' }, { part_number_id: pn.id, qty: 4, status: 'Hold' }]])
+    const avail = async () => Number(await t.rpc(u.store, 'stock_available', [pn.id]))
+    expect(await avail()).toBe(5)
+    await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X' }, [{ pn: 'NOT-REG', description: 'Bebas', qty: 1 }]]), /belum terdaftar di Master Part Number/)
+    await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X' }, [{ pn: ' do-stock-1 ', description: 'x', qty: 6 }]]), /tidak cukup untuk DO: dikirim 6, tersedia 5/)   // Hold tidak dihitung
+    expect(await avail()).toBe(5)   // gagal = tidak ada yang terpotong
+    const d = await t.rpc<string>(u.store, 'do_create', [{ deliver_to: 'PT. X' }, [{ pn: 'DO-STOCK-1', description: 'x', sn: 'SN-9', qty: 2 }, { part_number_id: pn.id, qty: 1 }]])
+    expect(await avail()).toBe(2)
+    expect(await t.as(u.store, `select sn, qty::text from public.stock_lots where part_number_id = $1 and status = 'Available' order by sn`, [pn.id])).toEqual([{ sn: '', qty: '2.000' }, { sn: 'SN-9', qty: '0.000' }])
+    const g = await t.as<{ movement: string; qty: string; doc_no: string }>(u.store, `select movement::text, qty::text, doc_no from public.stock_ledger where doc_type = 'do' and doc_id = $1 order by id`, [d])
+    expect(g.map((x) => `${x.movement}:${x.qty}`)).toEqual(['DELIVERY:-2.000', 'DELIVERY:-1.000'])
+    expect(await t.as(u.store, 'select part_number_id, description from public.do_items where do_id = $1 order by line_no', [d])).toEqual([{ part_number_id: pn.id, description: 'Barang kirim' }, { part_number_id: pn.id, description: 'Barang kirim' }])
+    expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+  })
+})
+
 describe('Master Customer & Vendor: Kota dan Provinsi/State (template Excel master)', () => {
   it('kota & provinsi dirapikan, tersimpan di vendor, dan ikut snapshot customer RQ/SQ', async () => {
     const c = await t.one<{ id: string; city: string; province: string }>(u.maintenance_manager,

@@ -10,12 +10,12 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 
-const ROUTE: Record<string, string> = { rn: '/receiving/', pl: '/picklists/', so: '/stock/opening#' }
+const ROUTE: Record<string, string> = { rn: '/receiving/', pl: '/picklists/', do: '/delivery/', so: '/stock/opening#' }
 export function docLink(l: Pick<LedgerRow, 'doc_type' | 'doc_id' | 'doc_no'>) {
   const base = ROUTE[l.doc_type]
   return base ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`${base}${l.doc_id}`} onClick={(e) => e.stopPropagation()}>{l.doc_no}</Link> : <span className="font-mono text-[12px]">{l.doc_no}</span>
 }
-const MOVES: Movement[] = ['OPENING', 'RECEIPT', 'RECEIPT_HOLD', 'HOLD_RELEASE', 'REJECT', 'ISSUE', 'RETURN', 'RETURN_HOLD']
+const MOVES: Movement[] = ['OPENING', 'RECEIPT', 'RECEIPT_HOLD', 'HOLD_RELEASE', 'REJECT', 'ISSUE', 'DELIVERY', 'RETURN', 'RETURN_HOLD']
 type Row = LedgerRow & { part_numbers: { pn: string; description: string; uom: string } | null; job_orders: { jo_no: string } | null }
 
 export default function Ledger() {

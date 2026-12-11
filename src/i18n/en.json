@@ -610,7 +610,6 @@
 "Material Ticket diterbitkan dan menunggu stock check Store.": "Material Ticket issued and awaiting Store stock check.",
 "Material dicatat sebagai lot Hold dan tidak dihitung tersedia.": "Material is recorded as a Hold lot and is not counted as available.",
 "Material hanya dapat dikeluarkan dari MT yang sudah disetujui (saat ini {0}).": "Material can only be issued from an approved MT (currently {0}).",
-"Material keluar (Pick List)": "Material issued (Pick List)",
 "Material kembali ke stok tersedia (lot asal bila masih Available, atau lot baru).": "Material returns to available stock (original lot if still Available, or a new lot).",
 "Material langsung dari quotation (tanpa JO)": "Material directly from quotation (without JO)",
 "Material masuk": "Material in",
@@ -1791,7 +1790,6 @@
 "Barang transit untuk diservis vendor: tanpa stock check dan approval MM, langsung dapat ditarik ke Repair Order. Nomor: MT.0001/MM/YY/RO": "Goods in transit to be serviced by a vendor: no stock check or MM approval, can be pulled into a Repair Order right away. Number: MT.0001/MM/YY/RO",
 "Belum ada RO.": "No RO yet.",
 "Belum dapat ditarik (PN menunggu Engineering / sedang diedit):": "Cannot be pulled yet (PN awaiting Engineering / being edited):",
-"DO tidak mengubah stok; material keluar melalui Pick List.": "A DO does not change stock; material is issued through a Pick List.",
 "MT jenis RO yang belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya; MT otomatis Closed setelah seluruh item dibuatkan RO.": "RO-type MTs that do not yet fully have an RO. Tick an MT to pull its items; the MT closes automatically once all items have an RO.",
 "MT RO otomatis siap ditarik ke Repair Order setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).": "The RO MT is automatically ready to be pulled into a Repair Order once Engineering registers the PN in Master Part Number (PN Requests menu).",
 "Pilih salah satu referensi: RO atau US Component.": "Choose one reference: RO or US Component.",
@@ -1858,5 +1856,15 @@
 "Nomor urut; tidak disimpan.": "Sequence number; not saved.",
 "Provinsi / State": "Province / State",
 "Salah satu: {0}.": "One of: {0}.",
-"File harus memuat kolom: {0}. Gunakan template yang disediakan.": "The file must contain the columns: {0}. Use the provided template."
+"File harus memuat kolom: {0}. Gunakan template yang disediakan.": "The file must contain the columns: {0}. Use the provided template.",
+"Baris {0}: PN {1} belum terdaftar di Master Part Number. DO barang stok mengurangi stok, jadi PN wajib terdaftar dan ada stoknya. Pengiriman komponen customer / ke vendor pilih referensi US Component atau Repair Order.": "Row {0}: PN {1} is not registered in Master Part Number. A stock DO reduces stock, so the PN must be registered and in stock. For customer components / shipments to a vendor, choose a US Component or Repair Order reference.",
+"DO barang stok mengurangi stok; DO dengan referensi Repair Order / US Component tidak mengubah stok.": "A stock DO reduces stock; a DO referencing a Repair Order / US Component does not change stock.",
+"DO dengan referensi Repair Order / US Component tidak mengurangi stok (barang vendor / customer).": "A DO referencing a Repair Order / US Component does not reduce stock (vendor / customer goods).",
+"DO ini mengurangi stok: Part Number wajib terdaftar di Master Part Number dan stok Available harus cukup (FEFO, lot dengan S/N yang sama didahulukan). Jangan kirim lagi material yang sudah dikeluarkan lewat Pick List.": "This DO reduces stock: the Part Number must be registered in Master Part Number and Available stock must be sufficient (FEFO, lots with the same S/N first). Do not ship material already issued through a Pick List again.",
+"Material keluar (Pick List & DO)": "Material out (Pick List & DO)",
+"Mengurangi stok": "Reduces stock",
+"Stok eligible {0} tidak cukup untuk DO: dikirim {1}, tersedia {2} (Hold / Rejected / Expired tidak dihitung).": "Insufficient eligible stock of {0} for the DO: shipping {1}, available {2} (Hold / Rejected / Expired are not counted).",
+"Stok keluar": "Stock out",
+"Tidak mengubah stok": "Does not change stock",
+"Tidak mengurangi stok (DO lama)": "Does not reduce stock (old DO)"
 }

@@ -73,6 +73,7 @@ async function countUsActive() {
 const PERIODS = [{ value: '7', label: '7 hari' }, { value: '30', label: '30 hari' }, { value: '90', label: '90 hari' }] as const
 type Period = (typeof PERIODS)[number]['value']
 const IN: LedgerRow['movement'][] = ['OPENING', 'RECEIPT', 'RECEIPT_HOLD', 'RETURN', 'RETURN_HOLD']
+const OUT: LedgerRow['movement'][] = ['ISSUE', 'DELIVERY']
 
 function Movement({ days }: { days: Period }) {
   const since = new Date(Date.now() - Number(days) * 864e5).toISOString()
@@ -81,13 +82,13 @@ function Movement({ days }: { days: Period }) {
   if (loading && !data) return <Skeleton rows={2} />
   const rows = data ?? []
   const inQ = rows.filter((r) => IN.includes(r.movement)).reduce((n, r) => n + r.qty, 0)
-  const outQ = rows.filter((r) => r.movement === 'ISSUE').reduce((n, r) => n + -r.qty, 0)
+  const outQ = rows.filter((r) => OUT.includes(r.movement)).reduce((n, r) => n + -r.qty, 0)
   const rej = rows.filter((r) => r.movement === 'REJECT').reduce((n, r) => n + -r.qty, 0)
   const tx = (m: LedgerRow['movement'][]) => rows.filter((r) => m.includes(r.movement)).length
   const max = Math.max(1, inQ, outQ)
   return (
     <div className="space-y-4">
-      {[{ k: 'Material masuk', v: inQ, n: tx(IN), icon: ArrowDownLeft, c: 'bg-emerald-500' }, { k: 'Material keluar (Pick List)', v: outQ, n: tx(['ISSUE']), icon: ArrowUpRight, c: 'bg-brand-500' }].map((x) => (
+      {[{ k: 'Material masuk', v: inQ, n: tx(IN), icon: ArrowDownLeft, c: 'bg-emerald-500' }, { k: 'Material keluar (Pick List & DO)', v: outQ, n: tx(OUT), icon: ArrowUpRight, c: 'bg-brand-500' }].map((x) => (
         <div key={x.k}>
           <div className="mb-1 flex items-center justify-between text-[13px]"><span className="flex items-center gap-2 font-medium"><x.icon size={15} />{x.k}</span><span className="tabular text-ink-600">{fmtQty(x.v)} qty · {x.n} transaksi</span></div>
           <div className="h-2.5 overflow-hidden rounded-full bg-ink-100"><motion.div className={cx('h-full rounded-full', x.c)} initial={{ width: 0 }} animate={{ width: `${(x.v / max) * 100}%` }} transition={{ duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} /></div>

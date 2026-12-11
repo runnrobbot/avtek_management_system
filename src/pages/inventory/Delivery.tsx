@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { placeLine, searchTerm } from '@/lib/rules'
-import type { Customer, DeliveryOrder, DoItem, JobOrder, PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
+import type { Customer, DeliveryOrder, DoItem, JobOrder, LedgerRow, PartNumber, RepairOrder, RoItem, UsComponent } from '@/lib/types'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
 import { StatusPage } from '@/components/ui/StatusPage'
@@ -33,7 +33,7 @@ function DoList() {
   ]
   return (
     <>
-      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO tidak mengubah stok; material keluar melalui Pick List."
+      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO barang stok mengurangi stok; DO dengan referensi Repair Order / US Component tidak mengubah stok."
         actions={canDo(role, 'do.create') && <Button icon={Plus} onClick={() => nav('/delivery/new')}>Buat DO</Button>} />
       <PageBody>
         <Card pad={false}>
@@ -116,7 +116,10 @@ function DoForm() {
           </div>
         </Card>
         <Card title="Item" actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button>}>
-          <div className="space-y-2">{lines.map((l, i) => (
+          <Alert kind={roId || comp ? 'info' : 'warn'}>{roId || comp
+            ? 'DO dengan referensi Repair Order / US Component tidak mengurangi stok (barang vendor / customer).'
+            : 'DO ini mengurangi stok: Part Number wajib terdaftar di Master Part Number dan stok Available harus cukup (FEFO, lot dengan S/N yang sama didahulukan). Jangan kirim lagi material yang sudah dikeluarkan lewat Pick List.'}</Alert>
+          <div className="mt-3 space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
               <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-4">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
@@ -153,17 +156,23 @@ function DoDetail() {
     const d = await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single())
     const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
     const ro = d.ro_id ? await must<Pick<RepairOrder, 'id' | 'no'>>(sb().from('repair_orders').select('id, no').eq('id', d.ro_id).single()).catch(() => null) : null
-    return { d, items, ro }
+    const moves = canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_type', 'do').eq('doc_id', id).order('id')).catch(() => []) : []
+    return { d, items, ro, moves }
   }, [id])
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('DO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { d, items, ro } = data
+  const { d, items, ro, moves } = data
+  const stockOut = !d.ro_id && !d.us_component_id
+  const outOf = (i: DoItem) => moves.filter((m) => m.doc_line_id === i.id)
   const cols: Column<DoItem>[] = [
     { key: 'desc', header: 'Description Item', mobile: 'title', cell: (i) => i.description },
     { key: 'pn', header: 'Part Number Item', cell: (i) => <span className="font-mono">{i.pn}</span> },
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty. Uom', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remarks', cell: (i) => i.remarks || '-' },
+    ...(stockOut && canRead(role, 'ledger') ? [{ key: 'stock', header: 'Stok keluar', align: 'right' as const, cell: (i: DoItem) => {
+      const m = outOf(i); return m.length ? <Link className="tabular text-brand-600 hover:underline" to={`/stock/${i.part_number_id}`}>{fmtQty(m.reduce((n, x) => n - x.qty, 0))} {i.uom}</Link> : '-'
+    } }] : []),
   ]
   return (
     <>
@@ -176,7 +185,7 @@ function DoDetail() {
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
             {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.note && <KV k="Note" v={<span className="whitespace-pre-line">{d.note}</span>} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
         </Card>
-        <Card title="Item" pad={false}><DataTable columns={cols} rows={items} /></Card>
+        <Card title="Item" pad={false} actions={<Badge tone={stockOut && moves.length ? 'brand' : 'neutral'}>{stockOut ? (moves.length || !canRead(role, 'ledger') ? 'Mengurangi stok' : 'Tidak mengurangi stok (DO lama)') : 'Tidak mengubah stok'}</Badge>}><DataTable columns={cols} rows={items} /></Card>
         <PrintFieldsPanel subtitle="Tercetak pada AT-031." canEdit={canDo(role, 'do.create')} onSaved={reload}
           fields={[{ key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note' }, { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }]}
           values={d} save={(v) => ({ fn: 'do_set_print_fields', args: { p_id: d.id, p: v } })} />

@@ -128,7 +128,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 
 ### Delivery dan US Component
 
-- DO tidak mengurangi stok. Stok keluar lewat Pick List.
+- ~~DO tidak mengurangi stok. Stok keluar lewat Pick List.~~ Diubah Desember 2026: DO barang stok (tanpa referensi RO / US Component) mengurangi stok; Pick List untuk pemakaian internal (produksi/JO). Lihat baris "DO mengurangi stok" di bawah.
 - DO ke vendor merujuk RO: tujuan (vendor), Our Ref (No. RO), dan item diambil dari RO. DO ke customer memakai US Component.
 - Release komponen (8130-3/CRS) di luar lingkup sistem. MM hanya menandatangani MT. DO US Component tidak menunggu dokumen release.
 - Hasil U/S dan RAI wajib disertai catatan.
@@ -200,3 +200,4 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Master Customer & Vendor (Kota, Provinsi/State) | Field Kota dan Provinsi / State ditambahkan sesuai kolom CITY dan PROVINCE / STATE di template Excel; tercetak di blok alamat RQ/SQ, PO/RO (satu baris "Kota, Provinsi, Negara") dan Deliver To DO dari US Component. Migrasi 20260101005700. |
 | Sidebar Master Vendor/Supplier | Nama menu dan judul halaman menjadi "Master Vendor/Supplier" (juga di bahasa Inggris). |
 | Import Master PN (Cap Civil / Cap Military) | Isian centang di Excel dikenali bila diisi Y, Ya, V, X, ✓, √, 1, TRUE, atau checkbox Excel; N, Tidak, 0, FALSE, atau - berarti tidak dicentang. Isian lain ditandai Error di preview (tidak lagi diam-diam dianggap tidak dicentang). |
+| DO mengurangi stok | DO tanpa referensi (barang stok AVTEK) mengurangi stok saat diterbitkan: PN wajib terdaftar di Master PN (PN yang diketik dicocokkan otomatis), stok Available belum kedaluwarsa harus cukup, dikurangi FEFO dengan lot ber-S/N sama didahulukan; tercatat di Stock Ledger sebagai DELIVERY dengan dokumen DO. DO dengan referensi Repair Order atau US Component tidak mengubah stok karena barangnya memang tidak pernah masuk stok. DO yang sudah terbit sebelum perubahan ini tidak diubah. Migrasi 20260101005800. |

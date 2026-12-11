@@ -154,7 +154,7 @@ export interface RnItem {
 }
 
 export type LotStatus = 'Available' | 'Hold' | 'Rejected'
-export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'RETURN' | 'RETURN_HOLD'
+export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'DELIVERY' | 'RETURN' | 'RETURN_HOLD'
 export interface StockLot {
   id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
   status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
@@ -165,7 +165,7 @@ export interface StockSummary {
 }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number
-  doc_type: string; doc_id: string; doc_no: string; jo_id: string | null; mt_id: string | null; note: string; created_by: string
+  doc_type: string; doc_id: string; doc_no: string; doc_line_id: string | null; jo_id: string | null; mt_id: string | null; note: string; created_by: string
 }
 export interface StockOpening { id: string; no: string; so_date: string; reference: string; note: string; created_at: string }
 
