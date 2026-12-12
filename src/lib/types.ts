@@ -163,6 +163,8 @@ export interface StockLot {
 export interface StockSummary {
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
+  /** Lot Available dengan kondisi U/S, AR, BER, Scrap: tidak dihitung tersedia dan tidak dapat dikeluarkan. */
+  qty_unserviceable: number
 }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number

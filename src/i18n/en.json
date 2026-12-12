@@ -1914,5 +1914,8 @@
 "Tidak ada {0} Approved yang cocok.": "No matching approved {0}.",
 "Nama {0} sudah terdaftar sebagai {1}.": "Name {0} is already registered as {1}.",
 "sebagai {0}": "as {0}",
-"Sudah terdaftar{0}; dilewati.": "Already registered{0}; skipped."
+"Sudah terdaftar{0}; dilewati.": "Already registered{0}; skipped.",
+"Kondisi U/S, AR, BER, Scrap: tidak dapat dikeluarkan": "Condition U/S, AR, BER, Scrap: cannot be issued",
+"Stok eligible {0} tidak cukup untuk DO: dikirim {1}, tersedia {2} (Hold / Rejected / Expired / kondisi U/S tidak dihitung).": "Not enough eligible stock of {0} for the DO: shipping {1}, available {2} (Hold / Rejected / Expired / U/S condition not counted).",
+"Stok eligible {0} tidak cukup: diminta {1}, tersedia {2} (Hold / Rejected / Expired / kondisi U/S tidak dihitung).": "Not enough eligible stock of {0}: requested {1}, available {2} (Hold / Rejected / Expired / U/S condition not counted)."
 }

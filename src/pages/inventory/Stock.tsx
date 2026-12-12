@@ -27,6 +27,7 @@ function Summary() {
     { key: 'type', header: 'Type', cell: (r) => r.type_code ?? '-' },
     { key: 'av', header: 'Available', align: 'right', sortKey: 'qty_available', cell: (r) => <b className={r.qty_available > 0 ? 'text-emerald-700' : 'text-ink-400'}>{fmtQty(r.qty_available)}</b> },
     { key: 'hold', header: 'Hold', align: 'right', sortKey: 'qty_hold', cell: (r) => <span className={r.qty_hold > 0 ? 'text-gold-600' : 'text-ink-400'}>{fmtQty(r.qty_hold)}</span> },
+    { key: 'us', header: 'U/S', align: 'right', cell: (r) => <span className={r.qty_unserviceable > 0 ? 'text-signal-500' : 'text-ink-400'} title="Kondisi U/S, AR, BER, Scrap: tidak dapat dikeluarkan">{fmtQty(r.qty_unserviceable)}</span> },
     { key: 'exp', header: 'Expired', align: 'right', cell: (r) => <span className={r.qty_expired > 0 ? 'text-signal-500' : 'text-ink-400'}>{fmtQty(r.qty_expired)}</span> },
     { key: 'uom', header: 'UOM', cell: (r) => r.uom },
   ]
