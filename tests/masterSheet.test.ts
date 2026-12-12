@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readXlsx, writeXlsx } from '@/lib/xlsx'
-import { capOf, CUSTOMER_SPEC, findHeader, PN_SPEC, planImport, VENDOR_SPEC, type Rec } from '@/lib/masterSheet'
+import { capOf, companyKey, CUSTOMER_SPEC, findHeader, PN_SPEC, planImport, VENDOR_SPEC, type Rec } from '@/lib/masterSheet'
 import { customerLines, parseCsv, placeLine, vendorLines } from '@/lib/rules'
 
 describe('file Excel (.xlsx) tanpa library', () => {
@@ -59,6 +59,15 @@ describe('impor master: preview per baris', () => {
     expect(rows.map((r) => r.status)).toEqual(['new', 'same', 'update'])
     expect(rows[2]).toMatchObject({ id: '2', note: 'Berubah: CITY', data: { city: 'JAKARTA' } })   // CODE kosong di file: kode lama tetap
     expect(rows[2].data).toEqual({ city: 'JAKARTA' })
+  })
+  it('nama perusahaan: tanda baca & spasi ganda diabaikan; PN tetap dicocokkan persis', () => {
+    expect(companyKey(' pt.  Airfast,Indonesia ')).toBe('PT AIRFAST INDONESIA')
+    const p = planImport(CUSTOMER_SPEC, [...head, ['', '', 'PT AIRFAST  INDONESIA'], ['', '', 'PT.LAMA'], ['', '', 'P T BARU'], ['', '', 'P.T. BARU']], existing, false)
+    expect(p.rows.map((r) => [r.status, r.note])).toEqual([
+      ['exists', 'Sudah terdaftar sebagai PT. AIRFAST INDONESIA; dilewati.'], ['exists', 'Sudah terdaftar sebagai PT. LAMA; dilewati.'],
+      ['new', undefined], ['error', 'COMPANY NAME sama dengan baris 6.']])
+    const pn = planImport(PN_SPEC, [['PART NUMBER', 'DESCRIPTION', 'MATERIAL CATEGORY'], ['2606672-4', 'A', 'TOOLS'], ['26066724', 'B', 'TOOLS'], [' 2606672-4 ', 'C', 'TOOLS']], [], false)
+    expect(pn.rows.map((r) => r.status)).toEqual(['new', 'new', 'error'])
   })
   it('kolom yang tidak ada di file tidak ikut diubah; kolom wajib hilang dilaporkan', () => {
     const p = planImport(VENDOR_SPEC, [['VENDOR NAME', 'CITY'], ['PT. LAMA', 'BEKASI']], existing, true)

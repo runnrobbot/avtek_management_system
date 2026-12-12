@@ -23,6 +23,8 @@ export interface MasterSpec {
   sheetTitle: string
   /** Kolom kunci pencocokan dengan data yang sudah terdaftar (huruf besar/kecil dan spasi tepi diabaikan). */
   key: string
+  /** Cara mencocokkan kolom kunci dengan data lain (bawaan: huruf besar, tanpa spasi awal/akhir). */
+  keyNorm?: (v: unknown) => string
   /** Kolom lain yang wajib unik bila diisi. */
   unique?: string[]
   cols: MasterCol[]
@@ -91,11 +93,11 @@ const partyParse = (g: (f: string) => string) => {
 }
 
 export const CUSTOMER_SPEC: MasterSpec = {
-  table: 'customers', title: 'Master Customer', file: 'MASTER CUSTOMER', sheetTitle: 'MASTER CUSTOMER', key: 'name', unique: ['code'],
+  table: 'customers', title: 'Master Customer', file: 'MASTER CUSTOMER', sheetTitle: 'MASTER CUSTOMER', key: 'name', keyNorm: (v) => companyKey(str(v)), unique: ['code'],
   cols: partyCols({ code: 'CODE', name: 'COMPANY NAME', address: 'ADDRESS', contact: 'PIC NAME', who: 'customer' }), parse: partyParse,
 }
 export const VENDOR_SPEC: MasterSpec = {
-  table: 'vendors', title: 'Master Vendor/Supplier', file: 'MASTER VENDOR-SUPPLIER', sheetTitle: 'MASTER VENDOR / SUPPLIER', key: 'name', unique: ['code'],
+  table: 'vendors', title: 'Master Vendor/Supplier', file: 'MASTER VENDOR-SUPPLIER', sheetTitle: 'MASTER VENDOR / SUPPLIER', key: 'name', keyNorm: (v) => companyKey(str(v)), unique: ['code'],
   cols: partyCols({ code: 'VENDOR CODE', name: 'VENDOR NAME', address: 'COMPANY ADDRESS', contact: 'CONTACT PERSON', who: 'vendor/supplier' }), parse: partyParse,
 }
 
@@ -134,6 +136,9 @@ export interface PlanRow { line: number; status: PlanStatus; data: Record<string
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 export const keyOf = (v: unknown) => str(v).trim().toUpperCase()
+/** Kunci nama perusahaan, sama dengan public._company_key di database: tanda baca & spasi ganda diabaikan
+ *  ("PT. ABC", "PT ABC", "pt.  abc" dianggap sama). */
+export const companyKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
 const headerOf = (spec: MasterSpec, field: string) => spec.cols.find((c) => c.field === field)?.header ?? field
 
 /** Cocokkan judul kolom satu baris dengan definisi; hasil: field → indeks kolom, serta kolom wajib yang tidak ada. */
@@ -156,7 +161,8 @@ export function planImport(spec: MasterSpec, table: string[][], existing: Rec[],
   const { row: head, idx, missing } = findHeader(spec, table)
   if (head < 0) return { rows: [], missing }
   const present = spec.cols.filter((c) => !c.readonly && idx[c.field] >= 0).map((c) => c.field)
-  const byKey = new Map(existing.map((r) => [keyOf(r[spec.key]), r]))
+  const kOf = spec.keyNorm ?? keyOf
+  const byKey = new Map(existing.map((r) => [kOf(r[spec.key]), r]))
   const uniq = new Map((spec.unique ?? []).map((u) => [u, new Map(existing.filter((r) => keyOf(r[u])).map((r) => [keyOf(r[u]), r]))]))
   const seen = new Map<string, number>(); const seenU = new Map((spec.unique ?? []).map((u) => [u, new Map<string, number>()]))
   const rows: PlanRow[] = []
@@ -167,7 +173,7 @@ export function planImport(spec: MasterSpec, table: string[][], existing: Rec[],
     const parsed = spec.parse((fl) => raw[fl] ?? '')
     if (typeof parsed === 'string') return rows.push({ line, status: 'error', data: null, raw, note: parsed })
     const data = Object.fromEntries(Object.entries(parsed).filter(([fl]) => present.includes(fl)))
-    const k = keyOf(data[spec.key])
+    const k = kOf(data[spec.key])
     if (seen.has(k)) return rows.push({ line, status: 'error', data, raw, note: `${headerOf(spec, spec.key)} sama dengan baris ${seen.get(k)}.` })
     seen.set(k, line)
     const old = byKey.get(k)
@@ -179,7 +185,8 @@ export function planImport(spec: MasterSpec, table: string[][], existing: Rec[],
       if (owner && owner.id !== old?.id) return rows.push({ line, status: 'error', data, raw, note: `${headerOf(spec, u)} ${v} sudah dipakai ${str(owner[spec.key])}.` })
     }
     if (!old) return rows.push({ line, status: 'new', data, raw })
-    if (!update) return rows.push({ line, status: 'exists', data, raw, id: old.id, note: 'Sudah terdaftar; dilewati.' })
+    const as = str(old[spec.key]) !== str(data[spec.key]) ? ` sebagai ${str(old[spec.key])}` : ''
+    if (!update) return rows.push({ line, status: 'exists', data, raw, id: old.id, note: `Sudah terdaftar${as}; dilewati.` })
     // perbarui: sel kosong tidak mengubah data lama; yang dikirim hanya kolom yang berubah
     const changed = Object.keys(data).filter((fl) => fl !== spec.key && raw[fl] !== '' && differs(old[fl], data[fl]))
     if (!changed.length) return rows.push({ line, status: 'same', data, raw, id: old.id, note: 'Sama dengan data terdaftar.' })

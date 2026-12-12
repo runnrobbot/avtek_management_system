@@ -75,7 +75,7 @@ describe('Master Data', () => {
     const c = await t.one<{ id: string; code: string }>(u.maintenance_manager, `insert into public.customers (code, name, category, address, contact) values ('nam', 'NAM AIR', 'Civil', 'Jakarta', 'Bapak A') returning id, code`)
     expect(c.code).toBe('NAM'); id.cust = c.id
     id.mil = (await t.one<{ id: string }>(u.maintenance_manager, `insert into public.customers (name, category) values ('PNGDF', 'Military') returning id`)).id
-    await fails(t.as(u.maintenance_manager, `insert into public.customers (name, category) values ('nam air', 'Civil')`), /duplicate key/)
+    await fails(t.as(u.maintenance_manager, `insert into public.customers (name, category) values ('nam air', 'Civil')`), /sudah terdaftar sebagai NAM AIR/)
   })
 })
 
@@ -893,6 +893,20 @@ describe('Delivery Order mengurangi stok', () => {
     expect(g.map((x) => `${x.movement}:${x.qty}`)).toEqual(['DELIVERY:-2.000', 'DELIVERY:-1.000'])
     expect(await t.as(u.store, 'select part_number_id, description from public.do_items where do_id = $1 order by line_no', [d])).toEqual([{ part_number_id: pn.id, description: 'Barang kirim' }, { part_number_id: pn.id, description: 'Barang kirim' }])
     expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+  })
+})
+
+describe('Master Customer & Vendor: nama perusahaan tidak boleh dobel', () => {
+  it('beda huruf besar/kecil, tanda baca, atau spasi dianggap sama; spasi ganda dirapikan', async () => {
+    for (const tb of ['customers', 'vendors']) {
+      const a = await t.one<{ id: string; name: string }>(u.maintenance_manager, `insert into public.${tb} (name) values ('PT.  DUP   TEST') returning id, name`)
+      expect(a.name).toBe('PT. DUP TEST')
+      await fails(t.as(u.maintenance_manager, `insert into public.${tb} (name) values ('pt dup test')`), /sudah terdaftar sebagai PT\. DUP TEST/)
+      await fails(t.as(u.maintenance_manager, `insert into public.${tb} (name) values ('PT.DUP-TEST')`), /sudah terdaftar/)
+      const b = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.${tb} (name) values ('PT. DUP TEST 2') returning id`)
+      await fails(t.as(u.maintenance_manager, `update public.${tb} set name = 'PT DUP TEST' where id = $1`, [b.id]), /sudah terdaftar/)
+      await t.as(u.maintenance_manager, `update public.${tb} set name = 'PT DUP TEST', address = 'Jl. X' where id = $1`, [a.id])   // nama sendiri boleh dirapikan
+    }
   })
 })
 

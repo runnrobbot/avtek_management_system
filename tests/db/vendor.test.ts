@@ -18,7 +18,7 @@ describe('Master Vendor / Supplier', () => {
     const v = await t.one<{ id: string; code: string; name: string }>(u.maintenance_manager,
       `insert into public.vendors (code, name, address, contact, country) values (' plt ', '  PT. Plating Jaya ', 'Jl. A\nBekasi', 'Pak Budi', 'Indonesia') returning id, code, name`)
     expect(v).toMatchObject({ code: 'PLT', name: 'PT. Plating Jaya' })
-    await fails(t.as(u.maintenance_manager, `insert into public.vendors (name) values ('pt. plating jaya')`), /duplicate key/)
+    await fails(t.as(u.maintenance_manager, `insert into public.vendors (name) values ('pt. plating jaya')`), /sudah terdaftar sebagai PT\. Plating Jaya/)
     await fails(t.as(u.maintenance_manager, `insert into public.vendors (code, name) values ('PLT', 'Lain')`), /duplicate key/)
     const a = await t.as<{ action: string }>(u.maintenance_manager, `select action from public.audit_log where doc_type = 'vendor' and doc_id = $1 order by id`, [v.id])
     expect(a.map((x) => x.action)).toEqual(['Create'])

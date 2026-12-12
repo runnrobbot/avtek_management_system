@@ -1831,7 +1831,6 @@
 "Preview {0} baris:": "Preview of {0} rows:",
 "Sama dengan data terdaftar.": "Same as the registered record.",
 "Simpan sebagai .xlsx, lalu buka menu Import Excel dan pilih file ini. Periksa preview sebelum menekan Impor.": "Save as .xlsx, then open Import Excel and choose this file. Check the preview before pressing Import.",
-"Sudah terdaftar; dilewati.": "Already registered; skipped.",
 "Tampilkan semua": "Show all",
 "Tidak ada baris data di file.": "There are no data rows in the file.",
 "Tidak berubah": "Unchanged",
@@ -1912,5 +1911,8 @@
 "Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut.": "Approved RQs only. Used when the RO does not come from an MT/JO/US Component; those are linked automatically.",
 "Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.": "Approved SQs only. Used for PO lines without an MT; lines from an MT automatically follow that MT's SQ/RQ.",
 "Referensi bila material dibeli untuk pesanan Sales (SQ). Hanya SQ yang sudah Approved.": "Reference when the material is bought for a Sales order (SQ). Approved SQs only.",
-"Tidak ada {0} Approved yang cocok.": "No matching approved {0}."
+"Tidak ada {0} Approved yang cocok.": "No matching approved {0}.",
+"Nama {0} sudah terdaftar sebagai {1}.": "Name {0} is already registered as {1}.",
+"sebagai {0}": "as {0}",
+"Sudah terdaftar{0}; dilewati.": "Already registered{0}; skipped."
 }
