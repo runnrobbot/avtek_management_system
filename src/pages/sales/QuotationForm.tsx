@@ -23,6 +23,8 @@ import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/comp
 
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string }
 const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '' })
+/** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
+const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
 export default function QuotationForm() {
   const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
@@ -34,13 +36,14 @@ export default function QuotationForm() {
   const [sig, setSig] = useState<string | null>(null)
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [wp, setWp] = useState<WorkPackage>({})
+  const [intro, setIntro] = useState(DEFAULT_INTRO)
   const [lines, setLines] = useState<Line[]>([blank()])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {})
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? '')
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '' })))
   }, [existing.data])
   if (existing.loading && id) return <Spinner />
@@ -63,7 +66,7 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {} },
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section })),
       })
       const cp = currencyPayload(cv, h.currency)
@@ -79,7 +82,7 @@ export default function QuotationForm() {
         {!canDo(role, 'quotation.manage') && <Alert kind="warn">Quotation hanya dapat dibuat oleh Sales.</Alert>}
         <Card title="Nomor & perusahaan penerbit" subtitle="Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label={type === 'SQ' ? 'Quote # (nomor SQ)' : 'Quote # (nomor RQ)'} hint={`Kosongkan untuk nomor otomatis (${type === 'SQ' ? 'SQ.001/2026' : 'RQ.1/2026'}).`}>{(fid) => <input id={fid} className="input font-mono" placeholder="Otomatis" value={h.no} onChange={(e) => setH({ ...h, no: e.target.value })} />}</Field>
+            <Field label={type === 'SQ' ? 'Quote # (nomor SQ)' : 'Quote # (nomor RQ)'} hint={`Kosongkan untuk nomor otomatis (${type}.0001/MM/YY).`}>{(fid) => <input id={fid} className="input font-mono" placeholder="Otomatis" value={h.no} onChange={(e) => setH({ ...h, no: e.target.value })} />}</Field>
             <Field label="Date">{(fid) => <input id={fid} type="date" className="input" value={h.quote_date} onChange={(e) => setH({ ...h, quote_date: e.target.value })} />}</Field>
             <Field label="Nama perusahaan (PT)" required className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.name} onChange={(e) => setIssuer({ ...issuer, name: e.target.value })} />}</Field>
             <Field label="Alamat perusahaan" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.address} onChange={(e) => setIssuer({ ...issuer, address: e.target.value })} />}</Field>
@@ -105,16 +108,8 @@ export default function QuotationForm() {
             {WORK_PACKAGE_FIELDS.map((f) => <Field key={f.key} label={f.label}>{(fid) => <input id={fid} className="input" value={wp[f.key] ?? ''} onChange={(e) => setWp({ ...wp, [f.key]: e.target.value })} />}</Field>)}
           </div>
         </Card>}
-        <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu poin per baris; tidak ada batas jumlah baris. Bila panjang, kotak catatan di cetakan ikut memanjang atau berlanjut ke halaman berikut.">
-          <div className="space-y-3">
-            {CONDITION_TEMPLATES[type].map((t) => (
-              <div key={t.name} className="rounded-xl border border-ink-200 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700">Template: {t.name}</p><Button size="sm" v="secondary" icon={ListPlus} onClick={() => applyTpl(t.lines)}>Pakai semua</Button></div>
-                <div className="flex flex-wrap gap-2">{t.lines.map((c) => <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12.5px] hover:bg-ink-50"><input type="checkbox" className="size-4 accent-brand-500" checked={condLines.includes(c)} onChange={() => toggleCond(c)} />{c}</label>)}</div>
-              </div>))}
-            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
-            <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris bernomor (1., 2., a), b)) dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
-          </div>
+        <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak seperti diketik; baris berhuruf kapital semua dicetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
+          <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
         <Card title="Item" subtitle="Pilih PN dari Master bila tersedia. PN yang belum terdaftar boleh diketik manual; setelah customer approve, PN tersebut diajukan ke Engineering."
           actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>}>
@@ -148,6 +143,17 @@ export default function QuotationForm() {
             <div className="flex justify-between"><dt>Vat ({h.tax_rate}%)</dt><dd className="tabular">{fmtMoney(tot.tax, h.currency)}</dd></div>
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand, h.currency)}</dd></div>
           </dl>
+        </Card>
+        <Card title="Standard Conditions" subtitle="Pilih dari template atau tulis sendiri. Satu poin per baris; tidak ada batas jumlah baris. Bila panjang, kotak catatan di cetakan ikut memanjang atau berlanjut ke halaman berikut.">
+          <div className="space-y-3">
+            {CONDITION_TEMPLATES[type].map((t) => (
+              <div key={t.name} className="rounded-xl border border-ink-200 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700">Template: {t.name}</p><Button size="sm" v="secondary" icon={ListPlus} onClick={() => applyTpl(t.lines)}>Pakai semua</Button></div>
+                <div className="flex flex-wrap gap-2">{t.lines.map((c) => <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12.5px] hover:bg-ink-50"><input type="checkbox" className="size-4 accent-brand-500" checked={condLines.includes(c)} onChange={() => toggleCond(c)} />{c}</label>)}</div>
+              </div>))}
+            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
+            <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris bernomor (1., 2., a), b)) dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
+          </div>
         </Card>
         <Card title="Prepared By & Authorized Signature" subtitle="Diisi manual; nama, jabatan, dan tanda tangan tercetak pada kolom Authorized Signature.">
           <div className="grid gap-4 lg:grid-cols-2">

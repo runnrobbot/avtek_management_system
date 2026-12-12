@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Wallet, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 import type { Role } from '@/lib/types'
@@ -46,6 +46,9 @@ export const NAV: NavSection[] = [
     { to: '/quality/experience', label: 'Experience Record', icon: NotebookPen, read: 'qs' },
     { to: '/quality/audit', label: 'Internal & External Audit', icon: SearchCheck, read: 'qs' },
     { to: '/quality/vendor', label: 'Maintenance Function / AVL / ASL', icon: Building2, read: 'qs' },
+  ] },
+  { title: 'Laporan', items: [
+    { to: '/reports/project-cost', label: 'Biaya per Proyek (RQ/SQ)', icon: Wallet, read: 'project_cost' },
   ] },
   { title: 'Administrasi', items: [
     { to: '/audit', label: 'Audit Trail', icon: History, read: 'any' },

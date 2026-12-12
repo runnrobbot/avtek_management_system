@@ -415,7 +415,6 @@
 "ROTABLE",
 "RQ (Repair Quotation)",
 "RQ.1/2026",
-"RQ.<n>/YYYY",
 "RTS (18)",
 "Rack",
 "Reason customer",
@@ -466,7 +465,6 @@
 "SO-001/MM/YY",
 "SPARE PART",
 "SQ.001/2026",
-"SQ.001/YYYY",
 "STR / PRD / BRK",
 "Sales",
 "Sales Quotation",
@@ -774,5 +772,10 @@
 "PROVINCE / STATE",
 "REMARKS",
 "VENDOR NAME",
-"DELIVERY"
+"DELIVERY",
+"In response to your Request For Quote (RFQ), our offering is as follow:",
+"PO / RO",
+"RQ.0001/MM/YY",
+"SQ.0001/MM/YY",
+"Unit Price"
 ]

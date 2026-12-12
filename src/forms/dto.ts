@@ -26,7 +26,10 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
 // ---------- DO · AT-031
 export const DO_DOCS = ['Certificate of Maintenance', 'DGCA FORM 21-18', 'FAA 8130-3', 'C of C', 'ATA 106', 'Strip report', '01(C) MAA01-01-2019', 'Other'] as const
 export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; note?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
-export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B10', 'F7:F10', 'B13:H24', 'D31:D34', 'G31:G33', 'B39'], items: { first: 13, last: 24, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2', 'TextBox 5'], tbAlign: { 'TextBox 2': 'left', 'TextBox 5': 'left' }, tbBorder: { 'TextBox 2': 'left', 'TextBox 5': 'box' }, hr: [6], fit: ['B7'], overlays: { note: { from: 'C25', to: 'H28', font: 14, pad: 0 } } }
+export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B10', 'F7:F10', 'B13:H24', 'D31:D34', 'G31:G33', 'B39'], items: { first: 13, last: 24, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2', 'TextBox 5'], tbAlign: { 'TextBox 2': 'left', 'TextBox 5': 'left' }, tbBorder: { 'TextBox 2': 'left', 'TextBox 5': 'box' }, hr: [6], fit: ['B7'], overlays: { note: { from: 'C25', to: 'H28', font: 14, pad: 0 } },
+  // blok tanda tangan: Shipped by (kotak kiri B–D) dan Received by (kotak kanan E–H) rata tengah di kotaknya
+  merge: Object.fromEntries([40, 46, 47, 48].flatMap((r) => [[`B${r}`, `B${r}:D${r}`], [`E${r}`, `E${r}:H${r}`]])),
+  center: [40, 46, 47, 48].flatMap((r) => [`B${r}`, `E${r}`]), codeUp: 20 }
 const yesNo = (v: boolean) => `${v ? '☑' : '☐'} Yes      ${v ? '☐' : '☑'} No`
 export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
   const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', B9: p.toLines[2] || '', B10: p.toLines[3] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
@@ -108,16 +111,26 @@ const lastHeader = (base: string, items: { note?: string }[], hasBase: boolean) 
 
 // ---------- RQ · Request Quotation (template sheet RQ.431)
 export interface PrintIssuer { name: string; address: string; phone: string; email: string }
-export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string; note?: string; section?: string }[]; conditions: string[]; taxRate: number; workPackage?: WorkPackage }
+export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string; note?: string; section?: string }[]; conditions: string[]; taxRate: number; workPackage?: WorkPackage
+  /** Subject / narasi bebas di atas tabel item (kosong = kalimat bawaan template). */ intro?: string
+  /** No. WO Customer / kontrak dan tanggalnya, tercetak di bawah "Approved by Customer". */ customerWo?: string; customerWoDate?: string }
+/** Narasi bebas: dicetak seperti diketik; judul berhuruf kapital semua dicetak tebal. */
+export const introLines = (s?: string) => {
+  const ls = (s ?? '').replace(/\s+$/, '').split(/\r?\n/).map((x) => x.replace(/\s+$/, ''))
+  return ls.length === 1 && !ls[0] ? [] : ls.map((x) => (/[A-Z]/.test(x) && !/[a-z]/.test(x) && x.replace(/[^A-Z]/g, '').length >= 3 ? BOLD + x : x))
+}
+const woLines = (p: { customerWo?: string; customerWoDate?: string }, fmt: Parameters<typeof fdate>[1]) =>
+  p.customerWo?.trim() ? [`WO No. : ${p.customerWo.trim()}`, ...(p.customerWoDate ? [`Date : ${fdate(p.customerWoDate, fmt)}`] : [])] : []
 export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.unitPrice, 0)); const tax = round2(sub * p.taxRate / 100); return { sub, tax, grand: round2(sub + tax) } }
-export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } } }
+export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, intro: { from: 'B21', to: 'J21', font: 13, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true }, custwo: { from: 'H70', to: 'I70', font: 13, grow: true, align: 'center' } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } } }
 export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, C62: fdate(p.date, 'd-mmm-yy'), H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
+  const intro = introLines(p.intro); if (intro.length) c.B21 = ''
   const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.tat)
-  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), conditions: formatConditions(p.conditions) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: formatConditions(p.conditions), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
 const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B7: i.address, B8: i.phone ? `Telp: ${i.phone}` : '', B9: i.email ? `Email : ${i.email}` : '' })
@@ -126,14 +139,15 @@ const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B
 /* Rumus mengikuti sel workbook: Total Price = Qty × Unit Price (I25); Sub Total = Σ (I28); VAT = Sub Total × rate (I29 = I28×11%);
    Total = Sub Total + VAT (I30). Lead Time memakai kolom tat; Cond memakai quotation_items.cond. */
 export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string; note?: string; section?: string }[] }
-export const SQ_SPEC: Spec = { key: 'SQ', data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { conditions: { from: 'B29', to: 'G32', font: 10, grow: true } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
+export const SQ_SPEC: Spec = { key: 'SQ', data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'J22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'J45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
   c.J23 = lastHeader('Lead Time', p.items, p.items.some((i) => i.lead?.trim()))
+  const intro = introLines(p.intro); if (intro.length) c.B22 = ''
   const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.lead)
-  return { bound: { cells: c, items: rows, overlays: { conditions: formatConditions(p.conditions) }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, items: rows, overlays: { intro, conditions: formatConditions(p.conditions), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)

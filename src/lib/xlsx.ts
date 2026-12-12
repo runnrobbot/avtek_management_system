@@ -6,7 +6,8 @@
 import { parseCsv } from '@/lib/rules'
 
 /** headerRow / titleRow: indeks baris (0 = baris 1) yang ditebalkan; freeze: jumlah baris atas yang dibekukan. */
-export interface SheetSpec { name: string; rows: string[][]; widths?: number[]; headerRow?: number; titleRow?: number; freeze?: number }
+/** Sel teks; angka (number) ditulis sebagai angka dengan format #,##0.00 agar dapat dijumlah di Excel. */
+export interface SheetSpec { name: string; rows: (string | number)[][]; widths?: number[]; headerRow?: number; titleRow?: number; freeze?: number }
 
 const enc = new TextEncoder()
 const CRC = (() => {
@@ -53,6 +54,7 @@ function sheetXml(s: SheetSpec): string {
   const width = Math.max(s.widths?.length ?? 0, ...s.rows.map((r) => r.length), 1)
   const cols = Array.from({ length: width }, (_, i) => `<col min="${i + 1}" max="${i + 1}" width="${s.widths?.[i] ?? 18}" style="1" customWidth="1"/>`).join('')
   const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+    if (typeof v === 'number') return Number.isFinite(v) ? `<c r="${colName(ci)}${ri + 1}" s="5"><v>${v}</v></c>` : `<c r="${colName(ci)}${ri + 1}" s="1"/>`
     const st = v && ri === s.headerRow ? 2 : v && ri === s.titleRow ? 4 : /\n/.test(v) ? 3 : 1
     return v === '' ? `<c r="${colName(ci)}${ri + 1}" s="${st}"/>` : `<c r="${colName(ci)}${ri + 1}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
   }).join('')}</row>`).join('')
@@ -65,7 +67,7 @@ const STYLES = `${HEAD}<styleSheet xmlns="${NS}">
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>
+<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
 

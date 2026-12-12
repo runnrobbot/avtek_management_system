@@ -4,7 +4,7 @@ import { GridForm, pageZoom, paginateGrow, logoUrl, type Bound, type Spec } from
 import { LAYOUTS } from '@/forms/layouts'
 import type { MTPrint, PLPrint } from '@/forms/dto'
 
-export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string }
+export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string; codeUp?: number }
 export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean }
 
 const F = 'Arial, "Liberation Sans", Helvetica, sans-serif'
@@ -17,9 +17,10 @@ export function gridPages(spec: Spec, bound: Bound, pages: number): DocPage[] {
   const m = LAYOUTS[key].margins as { left?: number; right?: number; top?: number; bottom?: number }
   const z = pageZoom(key, !grow)
   const margins = { l: m.left || 0, r: m.right || 0, t: m.top || 0, b: m.bottom || 0 }
-  if (grow) return paginateGrow(spec, bound, z).map((part) => ({ key, zoom: z, margins, node: <GridForm spec={spec} bound={bound} part={part} /> }))
+  const codeUp = (spec.codeUp ?? 0) * z
+  if (grow) return paginateGrow(spec, bound, z).map((part) => ({ key, zoom: z, margins, codeUp, node: <GridForm spec={spec} bound={bound} part={part} /> }))
   const cap = spec.items ? spec.items.last - spec.items.first + 1 : 0
-  return Array.from({ length: pages }, (_, p) => ({ key, zoom: z, margins, node: <GridForm spec={spec} bound={bound} itemsChunk={spec.items?.mode === 'pages' ? bound.items.slice(p * cap, (p + 1) * cap) : undefined} /> }))
+  return Array.from({ length: pages }, (_, p) => ({ key, zoom: z, margins, codeUp, node: <GridForm spec={spec} bound={bound} itemsChunk={spec.items?.mode === 'pages' ? bound.items.slice(p * cap, (p + 1) * cap) : undefined} /> }))
 }
 export const plainPage = (key: string, node: ReactNode): DocPage => ({ key, node, zoom: 1, margins: { l: 0.45, r: 0.45, t: 0.5, b: 0.5 } })
 
@@ -92,7 +93,7 @@ export function Paper({ page, preview, idx, total, draft, code }: { page: DocPag
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
       <div style={{ zoom: page.zoom }}>{page.node}</div>
       {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
-      {code && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4, textAlign: 'left' }}>Form {code}</div>}
+      {code && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
       {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}
       {preview && total > 1 && <div style={{ position: 'absolute', right: 8, bottom: 4, fontSize: 10, color: '#94a3b8' }}>Halaman {idx + 1}/{total}</div>}
     </section>

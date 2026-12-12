@@ -11,12 +11,15 @@ export interface Spec {
   head?: [number, number]              // baris header kolom item (diulang di halaman lanjutan)
   logo: string                         // nama gambar logo pada drawing (posisi diambil dari sana)
   textBoxes?: string[]                 // nama textbox yang dirender
-  overlays?: Record<string, { from: string; to: string; font?: number; pad?: number; grow?: boolean }>   // area teks bebas (mis. Comments) pada koordinat sel; grow = baris terakhir area dipanjangkan bila teks tidak muat
+  overlays?: Record<string, { from: string; to: string; font?: number; pad?: number; grow?: boolean; align?: 'center' }>   // area teks bebas (mis. Comments) pada koordinat sel; grow = baris terakhir area dipanjangkan bila teks tidak muat
   tbAlign?: Record<string, 'left' | 'center' | 'right'>   // perataan textbox (default center)
   tbBorder?: Record<string, 'left' | 'box'>   // garis textbox (pemisah kotak header seperti di Excel)
   hr?: number[]                         // garis horizontal penuh di atas baris Excel ini (blok atas), mis. pemisah header dan judul
   fit?: string[]                       // sel teks panjang: dibungkus (maks. 3 baris) dan huruf dikecilkan agar muat di sel
   images?: Record<string, { from: string; to: string }>   // area gambar (mis. tanda tangan digital) pada koordinat sel; harus di blok bawah bila form memiliki item
+  merge?: Record<string, string>       // gabung sel kiri ke kanan (sel → range sebaris, mis. B46 → 'B46:D46'); garis kanan diambil dari sel terakhir
+  center?: string[]                    // sel yang dipaksa rata tengah (spasi di awal/akhir teks dibuang)
+  codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
 }
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
 
@@ -132,7 +135,15 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   const L = LAYOUTS[spec.key]; const r1 = L.area.r1; const RH = rowHeights(spec, bound, part?.fitBottom)
   const data = expand(spec.data)
   const byRC: Record<string, any> = {}; const covered = new Set<string>()
-  L.cells.forEach((c: any) => { byRC[c.r + ',' + c.c] = c; for (let i = 0; i < c.rs; i++) for (let j = 0; j < c.cs; j++) if (i || j) covered.add(c.r + i + ',' + (c.c + j)) })
+  const extraStyles: Record<string, any> = {}
+  const cells = L.cells.map((c: any) => {
+    const rg = spec.merge?.[c.a]; if (!rg) return c
+    const cs = split(rg.split(':')[1]).c - split(rg.split(':')[0]).c + 1
+    const lastCell = L.cells.find((x: any) => x.r === c.r && x.c === c.c + cs - 1)
+    const id = `m:${c.a}`; extraStyles[id] = { ...L.styles[c.s], br: lastCell ? L.styles[lastCell.s].br : L.styles[c.s].br }
+    return { ...c, cs, s: id }
+  })
+  cells.forEach((c: any) => { byRC[c.r + ',' + c.c] = c; for (let i = 0; i < c.rs; i++) for (let j = 0; j < c.cs; j++) if (i || j) covered.add(c.r + i + ',' + (c.c + j)) })
   const ncols = L.cols.length
   const all = itemsChunk ?? bound.items
   const f = spec.items ? spec.items.first - r1 : -1, l = spec.items ? spec.items.last - r1 : -1, cap = l - f + 1
@@ -143,7 +154,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   const count = spec.items ? (grow ? shown.length + (p.kind === 'only' ? (p.pad ?? Math.max(0, cap - shown.length)) : 0) : cap) : 0
   const hStart = spec.head ? spec.head[0] - r1 : f, hEnd = spec.head ? spec.head[1] - r1 : f - 1
   const styleCache: Record<string, CSSProperties> = {}
-  const sty = (id: string) => (styleCache[id] ||= css(L.styles[id]))
+  const sty = (id: string) => (styleCache[id] ||= css(extraStyles[id] ?? L.styles[id]))
   const cellText = (c: any, itemIdx?: number): string => {
     const col = colLetter(c.a)
     if (itemIdx !== undefined) return shown[itemIdx]?.[col] ?? ''
@@ -156,8 +167,10 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
       {Array.from({ length: ncols }, (_, ci) => ci).filter((ci) => !covered.has(tr + ',' + ci)).map((ci) => {
         const c = byRC[tr + ',' + ci]
         if (!c) return <td key={'e' + ci} style={{ padding: 0 }} />
-        const txt = cellText(c, itemIdx)
+        const centered = itemIdx === undefined && !!spec.center?.includes(c.a)
+        const txt = centered ? cellText(c, itemIdx).trim() : cellText(c, itemIdx)
         const st = { ...sty(c.s) }
+        if (centered) st.textAlign = 'center'
         if (itemIdx !== undefined) { st.whiteSpace = 'pre-wrap'; st.wordBreak = 'break-word'; st.overflow = 'hidden' }
         if (spec.fit?.includes(c.a) && txt) {
           // teks panjang (mis. JO-HR.0001/CGK/HR3604360/12/26, nama customer panjang): turun baris lalu dikecilkan bila perlu
@@ -208,7 +221,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
     const A = cellBox(o.from), B = cellBox(o.to); const w = B.x - A.x + L.cols[split(o.to).c - L.area.c1], h = B.y - A.y + RH[split(o.to).r - r1]
     const base = o.font ?? 10; const fit = Math.floor(((h - 4) / (overlayLines(lines, w, base) * OV_LH)) * 10) / 10
     const fs = Math.max(6.5, Math.min(base, fit))
-    return <div key={k} data-overlay={k} style={{ position: 'absolute', left: A.x + (o.pad ?? 3), top: A.y - (spec.items && !inTop ? bottomY0 : 0) + 1, width: w - 6, height: h, overflow: 'hidden', fontFamily: FAM.Calibri, fontSize: `${fs}px`, lineHeight: OV_LH, whiteSpace: 'pre-wrap' }}>
+    return <div key={k} data-overlay={k} style={{ position: 'absolute', left: A.x + (o.pad ?? 3), top: A.y - (spec.items && !inTop ? bottomY0 : 0) + 1, width: w - 6, height: h, overflow: 'hidden', fontFamily: FAM.Calibri, fontSize: `${fs}px`, lineHeight: OV_LH, whiteSpace: 'pre-wrap', textAlign: o.align ?? 'left' }}>
       {lines.map((s, i) => <div key={i} style={{ fontWeight: s.startsWith(BOLD) ? 700 : 400, paddingLeft: indentOf(s) }}>{(indentOf(s) ? s.replace(BOLD, '').trim() : s.replace(BOLD, '').trimEnd()) || '\u00a0'}</div>)}
     </div>
   })

@@ -22,6 +22,7 @@ export interface CustomerSnapshot { name: string; code: string; category: CivMil
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
+  /** Subject / narasi bebas di atas tabel item. */ intro: string
   tax_rate: number; currency: 'IDR' | 'USD'; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; work_package: WorkPackage | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
   created_by: string; created_at: string; updated_at: string
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null

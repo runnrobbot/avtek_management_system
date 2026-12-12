@@ -16,15 +16,15 @@ import { CustomerPicker, PnPicker } from '@/components/shared'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number }
-interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; reason: string; location: string; location_rack: string; project_name: string }
-const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', reason: '', location: '', location_rack: '', project_name: '' })
+interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; project_name: string }
+const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '', project_name: '' })
 
 export default function RnForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session, profile } = useAuth()
   const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
   const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
-  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine, project_code: '' })
+  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [others, setOthers] = useState('')
   const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
@@ -78,7 +78,7 @@ export default function RnForm() {
         p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
         p_items: used.map((l) => src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform }
-            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer, reason: l.reason }),
+            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }),
       })
       // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date, Project Name
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
@@ -101,8 +101,7 @@ export default function RnForm() {
             {src === 'PO' && <Field label="Purchase Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={po?.id ?? null} label={po?.no} search={searchPo} onChange={(o) => o ? void loadPo(o.value).catch((e: Error) => setErr(e.message)) : (setPo(null), setLines([]))} placeholder="Cari PO outstanding…" />}</Field>}
             {src === 'RO' && <Field label="Repair Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={ro?.id ?? null} label={ro?.no} search={searchRo} onChange={(o) => o ? void loadRo(o.value).catch((e: Error) => setErr(e.message)) : (setRo(null), setLines([]))} placeholder="Cari RO aktif…" />}</Field>}
             {src === 'US' && <><Field label="(3) Supplier / Cust — customer" required className="sm:col-span-2" hint="Cari dari Master Customer. Bila belum ada, ketik namanya lalu pilih “Tambah customer baru”.">{(id) => <CustomerPicker id={id} allowCreate value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
-              <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>
-              <Field label="Kode project">{(id) => <input id={id} className="input" value={h.project_code} onChange={(e) => setH({ ...h, project_code: e.target.value })} />}</Field></>}
+              <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field></>}
             <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
             <Field label="(5) Date — dokumen Your Ref" hint="Tanggal dokumen referensi (4) / (3), mis. tanggal Delivery Note atau WO customer.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
             <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
@@ -122,7 +121,6 @@ export default function RnForm() {
                 <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
-                <Field label="Reason customer" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.reason} onChange={(e) => setL(i, { reason: e.target.value })} />}</Field>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
                 <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>

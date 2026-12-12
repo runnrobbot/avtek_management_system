@@ -87,7 +87,7 @@ export default function PoDetail() {
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
         <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
         <ExtraFieldsPanel canEdit={canDo(role, 'po.create')} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
-          { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Agar dari SQ terlihat PO apa saja yang sudah dibeli.' },
+          { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.' },
           { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },
           { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
         ]} />

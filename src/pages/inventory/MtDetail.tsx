@@ -164,7 +164,7 @@ export default function MtDetail() {
           </Card>}
         </div>
         <ExtraFieldsPanel canEdit={(isRequester || canDo(role, 'mt.approve')) && m.stage !== 'Closed' && m.stage !== 'Cancelled'} onSaved={reload} values={m}
-          save={(v) => ({ fn: 'mt_set_extra', args: { p_id: m.id, p: v } })} fields={[{ key: 'sq_id', label: 'SQ Number', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Referensi bila material dibeli untuk pesanan Sales (SQ).' }]} />
+          save={(v) => ({ fn: 'mt_set_extra', args: { p_id: m.id, p: v } })} fields={[{ key: 'sq_id', label: 'SQ Number', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Referensi bila material dibeli untuk pesanan Sales (SQ). Hanya SQ yang sudah Approved.' }]} />
         <AttachmentsPanel docType="mt" docId={m.id} canUpload={canCreateMt(role, pages) || canDo(role, 'mt.approve')} />
         <AuditTrail docType="mt" docId={m.id} />
       </PageBody>

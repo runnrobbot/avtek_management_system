@@ -18,7 +18,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 5 | Expired Date pada RN US (barang customer) hanya catatan. Sudah sesuai? | RN US: catatan saja, tidak memengaruhi apa pun. RN PO: expiry tetap dipakai untuk stok kedaluwarsa. |
 | 6 | Posisi PICK LIST NO. pada cetak AT-074 (kanan atas, di bawah judul) sudah sesuai form asli? | Kanan atas, di bawah judul "PICK LIST". |
 | 7 | Material Return memakai nomor PL.R.0001/MM/YY (berbagi counter dengan Pick List). Sudah sesuai? | PL.R.0001/MM/YY. |
-| 8 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | Tidak diubah. |
+| 8 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | ~~Tidak diubah.~~ Diubah Desember 2026 (arahan Pak Donny): RQ.0001/MM/YY dan SQ.0001/MM/YY, seragam dengan form lain. |
 | 9 | Nomor dokumen memakai tahun 2 digit (/26), termasuk PO dan RO yang sebelumnya 4 digit. Sudah sesuai? | Tahun 2 digit untuk semua dokumen. |
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
 | 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
@@ -73,7 +73,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
   - Pick List `PL.0001/MM/YY`, Material Return `PL.R.0001/MM/YY`.
   - RN dari PO `RN.0001/MM/YY/SS`, dari RO `RN.0001/MM/YY/RO`, barang customer `RN.0001/MM/YY/US` (kode sumber di akhir).
   - JO `JO.<jenis>.0001/DD/MM/YY`.
-  - RQ dan SQ tetap mengikuti nomor Sales (`RQ.n/YYYY`, `SQ.001/YYYY`).
+  - RQ `RQ.0001/MM/YY`, SQ `SQ.0001/MM/YY` (sejak Desember 2026; nomor lama tidak diubah).
 - Pemohon wajib memilih seri MT sebelum nomor dibuat. Seri diatur Maintenance Manager di menu Penomoran.
 - RN (5) Date adalah tanggal dokumen referensi pada (3)/(4). RN (7) Date adalah tanggal RN terbit. Tanggal isi dicetak di bawah tanda tangan RN.
 - Penanda tangan PO/RO: Harjady Halim (Director), sesuai template.
@@ -201,3 +201,13 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Sidebar Master Vendor/Supplier | Nama menu dan judul halaman menjadi "Master Vendor/Supplier" (juga di bahasa Inggris). |
 | Import Master PN (Cap Civil / Cap Military) | Isian centang di Excel dikenali bila diisi Y, Ya, V, X, ✓, √, 1, TRUE, atau checkbox Excel; N, Tidak, 0, FALSE, atau - berarti tidak dicentang. Isian lain ditandai Error di preview (tidak lagi diam-diam dianggap tidak dicentang). |
 | DO mengurangi stok | DO tanpa referensi (barang stok AVTEK) mengurangi stok saat diterbitkan: PN wajib terdaftar di Master PN (PN yang diketik dicocokkan otomatis), stok Available belum kedaluwarsa harus cukup, dikurangi FEFO dengan lot ber-S/N sama didahulukan; tercatat di Stock Ledger sebagai DELIVERY dengan dokumen DO. DO dengan referensi Repair Order atau US Component tidak mengubah stok karena barangnya memang tidak pernah masuk stok. DO yang sudah terbit sebelum perubahan ini tidak diubah. Migrasi 20260101005800. |
+| Cetak DO (tanda tangan & footer) | Blok Shipped by / Received by (label, nama, garis, "Name, Signature") rata tengah di kotaknya masing-masing (kiri dan kanan). Teks "Form AT-031" dinaikkan tepat di bawah kotak form. |
+| Nomor RQ / SQ | Nomor otomatis menjadi RQ.0001/MM/YY dan SQ.0001/MM/YY (4 digit, bulan/tahun terbit; urut per tahun melanjutkan nomor tahun berjalan). Nomor lama tidak diubah; nomor manual tetap bisa diisi. Migrasi 20260101005900. |
+| RQ / SQ (Subject / Narasi) | Isian teks bebas di atas tabel item untuk RQ dan SQ (pengantar penawaran, data pesawat, uraian overhaul, dll.), menggantikan kalimat bawaan "In response to your Request For Quote (RFQ)…" di cetakan; bila kosong kalimat bawaan tetap tercetak. Urutan form dan cetak: Subject/Narasi → Item & Harga → Standard Conditions. Perihal SQ tetap ada. |
+| RQ / SQ (WO Customer) | Saat mencatat approval customer, No. WO Customer / Kontrak dan tanggalnya wajib diisi. Setelah Approved, Sales dapat mengisi/mengoreksinya dari halaman detail (tercatat di histori). Tercetak di bawah "Approved by Customer" (WO No. dan Date). |
+| Laporan Biaya per Proyek (Finance) | Menu Laporan → Biaya per Proyek (RQ/SQ): setiap RQ/SQ Approved dengan No. WO Customer, nilai jual, dan total PO/RO per mata uang, rincian per baris, Export Excel. PO/RO tertaut otomatis lewat MT yang merujuk RQ/SQ (sumber MT, SQ No. pada MT, atau JO dari RQ/SQ), atau lewat isian SQ No. (PO) / RQ No. (RO). Nilai = Qty × Unit Price sebelum Vat/PPN, Other/Discount, dan biaya Exim. Bawaan hanya Maintenance Manager; divisi lain dapat dibuka di Pengguna & Role. |
+| Tautan PO/RO ke proyek (per baris) | Biaya proyek dihitung per baris PO/RO: baris yang berasal dari MT/JO/US Component selalu mengikuti RQ/SQ milik dokumen asalnya; isian SQ No. (PO) / RQ No. (RO) hanya dipakai untuk baris yang tidak punya tautan tersebut. PO gabungan beberapa proyek tidak lagi masuk ke satu SQ saja. Migrasi 20260101006000. |
+| SQ No. / RQ No. hanya ke yang Approved | Isian SQ No. (MT, PO) dan RQ No. (RO) hanya boleh merujuk RQ/SQ yang sudah disetujui customer; pemilihnya hanya menampilkan yang Approved (bisa dicari juga dengan No. WO Customer). Rujukan lama yang sudah tersimpan tidak diubah. |
+| Dokumen lanjutan di detail RQ/SQ | Daftar PO/RO/MT di halaman detail quotation sekarang memakai tautan yang sama dengan Laporan Biaya per Proyek (termasuk PO/RO dari MT), dan nomornya bisa diklik bila punya akses. |
+| Nomor RQ / SQ (tanggal & bentrok) | Bulan/tahun pada nomor otomatis mengikuti Tanggal quotation (bukan tanggal input); nomor yang sudah dipakai, mis. nomor manual, dilewati otomatis sehingga tidak muncul error saat simpan. Nomor tidak berubah bila tanggal diedit setelah quotation dibuat. |
+| RN US Component: Reason customer & Kode project | Dihapus dari form RN (arahan Pak Donny). RN baru tidak lagi mengisi keduanya; data lama tetap tersimpan. Kode project masih bisa diisi saat review di US Component bila diperlukan. |

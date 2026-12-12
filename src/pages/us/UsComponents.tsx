@@ -127,7 +127,7 @@ function UsDetail() {
         <Card title="Data komponen">
           <KVGrid>
             <KV k="RN" v={rnNo ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${c.rn_id}`}>{rnNo}</Link> : '-'} /><KV k="Customer" v={c.customer_name} />
-            <KV k="Part Number" v={c.pn} mono /><KV k="Serial Number" v={c.sn} mono /><KV k="Manufacture" v={c.manufacturer} /><KV k="Reason customer" v={c.reason} />
+            <KV k="Part Number" v={c.pn} mono /><KV k="Serial Number" v={c.sn} mono /><KV k="Manufacture" v={c.manufacturer} />{c.reason && <KV k="Reason customer" v={c.reason} />}
             <KV k="Doc. attached" v={c.docs_attached.join(', ')} /><KV k="Manual book" v={c.manual_ref} /><KV k="Cap / No Cap" v={<Badge>{c.capability}</Badge>} /><KV k="Shop" v={`${c.shop || '-'} (${c.shop_line})`} />
             <KV k="Scope" v={c.scope} /><KV k="Job No." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO customer" v={c.customer_wo} /><KV k="Kode project" v={c.project_code} />
             <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Progress" v={c.stage_note} />

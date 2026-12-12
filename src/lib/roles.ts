@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, customer: ALL, vendor: ALL,
@@ -29,6 +29,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
+  project_cost: ['maintenance_manager'],      // laporan Finance: bawaan MM, dapat dibuka per divisi
   any: ALL,                                   // Dashboard, Audit Trail, Profil
 }
 
@@ -64,6 +65,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'jo', label: 'Job Order (AT-009)' },
   { key: 'qs', label: 'Quality System (6 register)' },
   { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
+  { key: 'project_cost', label: 'Laporan Biaya per Proyek (RQ/SQ)', note: 'Menampilkan nilai jual RQ/SQ dan harga PO/RO.' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 /** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */

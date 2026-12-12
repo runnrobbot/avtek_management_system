@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo } from '@/lib/roles'
+import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty, today } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import type { JobOrder, MaterialTicket, PartNumber, PnRequest, Quotation, QuotationForward, QuotationItem, QuotationStatus } from '@/lib/types'
@@ -39,13 +39,15 @@ export default function QuotationDetail() {
   const { data, error, loading, reload } = useAsync(() => load(id), [id])
   const [dlg, setDlg] = useState<null | { to: QuotationStatus; title: string; needNote: boolean; tone: 'primary' | 'danger' | 'success' }>(null)
   const [approve, setApprove] = useState(false); const [apDate, setApDate] = useState(today()); const [apRef, setApRef] = useState('')
+  const [woOpen, setWoOpen] = useState(false)
   const [signer, setSigner] = useState(''); const [csig, setCsig] = useState<string | null>(null); const [signOpen, setSignOpen] = useState(false)
   const [link, setLink] = useState<QuotationItem | null>(null); const [linkPn, setLinkPn] = useState<PartNumber | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Quotation tidak ditemukan.')} retry={reload} /></PageBody>
   const { q, items, reqs, jos, mts, linked } = data
   const sales = canDo(role, 'quotation.manage')
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setLink(null); setSignOpen(false); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setWoOpen(false); setLink(null); setSignOpen(false); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const openWo = () => { setApRef(q.customer_approval_ref); setApDate(q.customer_approval_date ?? today()); setWoOpen(true) }
   const openSign = () => { setSigner(q.customer_signer_name || q.attention); setCsig(q.customer_signature) }
   const tot = quoteTotals(items, q.tax_rate)
   const unlinked = items.filter((i) => !i.part_number_id)
@@ -91,10 +93,15 @@ export default function QuotationDetail() {
             <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />
             <KV k="Reference" v={q.reference} /><KV k="Valid until" v={fmtDate(q.valid_until)} /><KV k="Attention" v={q.attention} />
             <KV k="Perusahaan (PT)" v={q.issuer?.name} />
-            <KV k="Payment terms" v={q.payment_terms} /><KV k="Prepared by" v={`${q.prepared_by_name}${q.prepared_by_title ? ' · ' + q.prepared_by_title : ''}`} /><KV k="Approval customer" v={q.customer_approval_date ? `${fmtDate(q.customer_approval_date)}${q.customer_approval_ref ? ' · ' + q.customer_approval_ref : ''}` : '-'} />
+            <KV k="Payment terms" v={q.payment_terms} /><KV k="Prepared by" v={`${q.prepared_by_name}${q.prepared_by_title ? ' · ' + q.prepared_by_title : ''}`} /><KV k="No. WO Customer / Kontrak" v={q.customer_approval_ref || '-'} /><KV k="Tanggal WO / approval" v={fmtDate(q.customer_approval_date)} />
             {q.status_note && <KV k="Catatan status" v={q.status_note} />}
           </KVGrid>
+          {sales && q.status === 'Approved' && <div className="mt-3 flex flex-wrap items-center gap-2">
+            {!q.customer_approval_ref && <Alert kind="warn">No. WO Customer belum diisi.</Alert>}
+            <Button size="sm" v="secondary" icon={Pencil} onClick={openWo}>{q.customer_approval_ref ? 'Ubah WO Customer' : 'Isi WO Customer'}</Button>
+          </div>}
         </Card>
+        <Card title="Subject / Narasi"><p className="whitespace-pre-line text-[13px] text-ink-800">{q.intro?.trim() || <span className="text-ink-500">Kosong — tercetak kalimat bawaan: In response to your Request For Quote (RFQ), our offering is as follow:</span>}</p></Card>
         {q.type === 'RQ' && q.work_package && Object.keys(q.work_package).length > 0 && <Card title="Work Package"><KVGrid>{WORK_PACKAGE_FIELDS.map((f) => <KV key={f.key} k={f.label} v={q.work_package?.[f.key] || '-'} />)}</KVGrid></Card>}
         {q.conditions.length > 0 && <Card title={`Standard Conditions (${q.conditions.length} baris)`}><ul className="space-y-0.5 text-[12.5px] text-ink-700">{q.conditions.map((c, k) => <li key={k} className={/[A-Z]/.test(c) && !/[a-z]/.test(c) ? 'pt-1 font-semibold text-ink-900' : /^\s*[a-z][.)]\s/.test(c) ? 'pl-4' : ''}>{c}</li>)}</ul></Card>}
         <Card title="Item" pad={false}>
@@ -110,7 +117,9 @@ export default function QuotationDetail() {
           <Card title="Dokumen lanjutan">
             <div className="space-y-3 text-[13px]">
               {jos.length === 0 && mts.length === 0 && linked.length === 0 && <p className="text-ink-500">Belum ada dokumen yang merujuk quotation ini.</p>}
-              {linked.map((d) => <p key={d.doc + d.id}>{d.doc === 'po' ? 'Purchase Order' : d.doc === 'ro' ? 'Repair Order' : 'Material Ticket'} <span className="font-mono font-semibold">{d.no}</span> <Badge>{d.status}</Badge> <span className="text-xs text-ink-500">{fmtDate(d.doc_date)}</span></p>)}
+              {linked.map((d) => <p key={d.doc + d.id}>{d.doc === 'po' ? 'Purchase Order' : d.doc === 'ro' ? 'Repair Order' : 'Material Ticket'}{' '}
+                {canRead(role, d.doc) ? <Link className="font-mono text-brand-600 hover:underline" to={d.doc === 'mt' ? `/mt/${d.id}` : `/purchasing/${d.doc}/${d.id}`}>{d.no}</Link> : <span className="font-mono font-semibold">{d.no}</span>}{' '}
+                <Badge>{d.status}</Badge> <span className="text-xs text-ink-500">{fmtDate(d.doc_date)}</span></p>)}
               {jos.map((j) => <p key={j.id}>Job Order <Link className="font-mono text-brand-600 hover:underline" to={`/jo/${j.id}`}>{j.jo_no}</Link></p>)}
               {mts.map((m) => <p key={m.id}>Material Ticket <Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link> <Badge>{m.stage}</Badge></p>)}
             </div>
@@ -133,16 +142,24 @@ export default function QuotationDetail() {
       <ConfirmDialog open={!!dlg} title={dlg?.title ?? ''} tone={dlg?.tone} busy={act.busy} note={{ label: 'Catatan / alasan', required: dlg?.needNote }}
         onClose={() => setDlg(null)} onConfirm={(note) => dlg && void run(() => rpc('quotation_transition', { p_id: q.id, p_to: dlg.to, p_note: note, p_approval_date: null, p_approval_ref: '' }), `Status menjadi ${dlg.to}.`)} />
       <Modal open={approve} onClose={() => setApprove(false)} title="Catat approval customer"
-        footer={<><Button v="secondary" onClick={() => setApprove(false)}>Batal</Button><Button v="success" busy={act.busy} disabled={!apDate || (!!csig && !signer.trim())} onClick={() => void run(async () => {
+        footer={<><Button v="secondary" onClick={() => setApprove(false)}>Batal</Button><Button v="success" busy={act.busy} disabled={!apDate || !apRef.trim() || (!!csig && !signer.trim())} onClick={() => void run(async () => {
           await rpc('quotation_transition', { p_id: q.id, p_to: 'Approved', p_note: '', p_approval_date: apDate, p_approval_ref: apRef })
           if (csig) await rpc('quotation_customer_sign', { p_id: q.id, p_name: signer, p_signature: csig })
         }, 'Approval customer dicatat.')}>Simpan approval</Button></>}>
         <div className="space-y-3">
-          <Field label="Tanggal approval customer" required>{(fid) => <input id={fid} type="date" className="input" value={apDate} onChange={(e) => setApDate(e.target.value)} />}</Field>
-          <Field label="Referensi approval" hint="Mis. nomor PO/WO/email customer. Unggah buktinya pada Dokumen pendukung.">{(fid) => <input id={fid} className="input" value={apRef} onChange={(e) => setApRef(e.target.value)} />}</Field>
+          <Field label="No. WO Customer / Kontrak" required hint="Nomor WO / PO / kontrak dari customer. Tercetak di bawah Approved by Customer dan menjadi kunci laporan biaya proyek. Unggah buktinya pada Dokumen pendukung.">{(fid) => <input id={fid} className="input" value={apRef} onChange={(e) => setApRef(e.target.value)} />}</Field>
+          <Field label="Tanggal WO / approval" required>{(fid) => <input id={fid} type="date" className="input" value={apDate} onChange={(e) => setApDate(e.target.value)} />}</Field>
           <Field label="Nama penanda tangan customer" hint="Wajib bila menambahkan tanda tangan.">{(fid) => <input id={fid} className="input" value={signer} onChange={(e) => setSigner(e.target.value)} />}</Field>
           <SignaturePad label="Tanda tangan digital customer (opsional)" value={csig} onChange={setCsig} />
           {unlinked.length > 0 && <Alert kind="info">{unlinked.length} PN belum terdaftar akan otomatis diajukan ke Engineering.</Alert>}
+        </div>
+      </Modal>
+      <Modal open={woOpen} onClose={() => setWoOpen(false)} title="No. WO Customer / Kontrak"
+        footer={<><Button v="secondary" onClick={() => setWoOpen(false)}>Batal</Button><Button busy={act.busy} disabled={!apDate || !apRef.trim()} onClick={() => void run(() => rpc('quotation_set_customer_wo', { p_id: q.id, p_ref: apRef, p_date: apDate }), 'WO Customer disimpan.')}>Simpan</Button></>}>
+        <div className="space-y-3">
+          <Field label="No. WO Customer / Kontrak" required>{(fid) => <input id={fid} className="input" value={apRef} onChange={(e) => setApRef(e.target.value)} />}</Field>
+          <Field label="Tanggal WO / approval" required>{(fid) => <input id={fid} type="date" className="input" value={apDate} onChange={(e) => setApDate(e.target.value)} />}</Field>
+          <p className="text-xs text-ink-500">Perubahan tercatat di histori quotation dan langsung tampil di cetakan (Approved by Customer).</p>
         </div>
       </Modal>
       <Modal open={signOpen} onClose={() => setSignOpen(false)} title="Tanda tangan digital customer"

@@ -80,13 +80,13 @@ describe('Master Data', () => {
 })
 
 describe('Sales RQ/SQ → approval customer → penerusan', () => {
-  it('Sales membuat RQ dengan PN master dan PN yang belum terdaftar; nomor RQ.<n>/<tahun>', async () => {
+  it('Sales membuat RQ dengan PN master dan PN yang belum terdaftar; nomor RQ.0001/MM/YY', async () => {
     await fails(t.rpc(u.store, 'quotation_save', [null, {}, []]), /tidak berwenang/)
     id.rq = await t.rpc<string>(u.sales, 'quotation_save', [null,
       { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Repair brake', shop: 'Workshop', tax_rate: 11, conditions: ['Warranty 3 month'] },
       [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1500000 }, { pn: 'NEW-PN-1', description: 'SEAL KIT', qty: 2, unit_price: 50000 }]])
     const q = await t.one<{ no: string; status: string; customer_snapshot: { name: string } }>(u.sales, 'select no, status, customer_snapshot from public.quotations where id = $1', [id.rq])
-    expect(q.no).toMatch(/^RQ\.1\/\d{4}$/); expect(q.status).toBe('Draft'); expect(q.customer_snapshot.name).toBe('NAM AIR')
+    expect(q.no).toMatch(/^RQ\.0001\/\d\d\/\d\d$/); expect(q.status).toBe('Draft'); expect(q.customer_snapshot.name).toBe('NAM AIR')
   })
   it('quotation tidak masuk inventory/produksi dan tidak dapat diteruskan sebelum approval', async () => {
     expect((await t.sql('select count(*)::int n from public.stock_ledger'))[0].n).toBe(0)
@@ -105,6 +105,8 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2026-01-01', '']), /tidak diizinkan/)
     await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Submitted', '', null, ''])
     await fails(t.rpc(u.sales, 'quotation_save', [id.rq, { ...QH, customer_id: id.cust, subject: 'x' }, [{ pn: 'A', description: 'B', qty: 1 }]]), /tidak dapat diubah/)
+    await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2099-01-01', ' ']), /No\. WO Customer/)
+    await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', null, 'PO-CUST-01']), /Tanggal WO/)
     await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2099-01-01', 'PO-CUST-01'])
     const hist = await t.as(u.sales, `select from_status, to_status from public.audit_log where doc_id = $1 order by id`, [id.rq])
     expect(hist).toEqual([{ from_status: null, to_status: 'Draft' }, { from_status: 'Draft', to_status: 'Submitted' }, { from_status: 'Submitted', to_status: 'Approved' }])
@@ -126,9 +128,9 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     await t.rpc(u.ppic_workshop, 'forward_return', [id.fwd, 'Scope belum jelas'])
     id.fwd = await t.rpc<string>(u.sales, 'quotation_forward', [id.rq, 'Scope diperjelas'])
   })
-  it('SQ dibuat dengan nomor SQ.<nnn>/<tahun>', async () => {
+  it('SQ dibuat dengan nomor SQ.0001/MM/YY', async () => {
     id.sq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.mil, subject: 'Pengadaan O-ring' }, [{ part_number_id: id['M83248/1-012'], qty: 10, unit_price: 1000, cond: ' ne ', tat: '7 Days' }]])
-    expect((await t.one<{ no: string }>(u.sales, 'select no from public.quotations where id = $1', [id.sq])).no).toMatch(/^SQ\.001\/\d{4}$/)
+    expect((await t.one<{ no: string }>(u.sales, 'select no from public.quotations where id = $1', [id.sq])).no).toMatch(/^SQ\.0001\/\d\d\/\d\d$/)
     expect(await t.one<{ cond: string; tat: string }>(u.sales, 'select cond, tat from public.quotation_items where quotation_id = $1', [id.sq])).toEqual({ cond: 'NE', tat: '7 Days' })
   })
   it('nomor manual, Prepared By manual, PT penerbit, dan customer baru dari form quotation', async () => {
@@ -730,6 +732,9 @@ describe('Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)', () => {
   it('MT: referensi SQ; PO: SQ No., project, PIB/CN, PH & Storage; RO: RQ No.', async () => {
     await t.rpc(u.production, 'mt_set_extra', [id.mt, { sq_id: id.sq }]).catch((e: Error) => { if (!/berstatus/.test(e.message)) throw e })
     await fails(t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.rq }]), /SQ yang dirujuk/)
+    await fails(t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.sq }]), /berstatus Draft\. Hanya RQ\/SQ yang sudah disetujui/)
+    await t.rpc(u.sales, 'quotation_transition', [id.sq, 'Submitted', '', null, ''])
+    await t.rpc(u.sales, 'quotation_transition', [id.sq, 'Approved', '', '2099-01-01', 'WO-SQ-1'])
     await t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.sq, project_name: 'Prop Sinar', project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000' }])
     expect(await t.one(u.purchasing, 'select sq_id, project_code, pib_cn, ph_storage_cost::text from public.purchase_orders where id = $1', [id.po])).toEqual({ sq_id: id.sq, project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000.00' })
     await t.rpc(u.purchasing, 'po_ro_set_extra', ['ro', id.ro, { rq_id: id.rq, pib_cn: 'CN-1' }])
@@ -817,6 +822,58 @@ describe('Penomoran & audit', () => {
     await t.as(u.engineering, `update public.part_numbers set description = 'O-RING (REV)' where id = $1`, [id['M83248/1-012']])
     const d = await t.one<{ description: string }>(u.store, 'select description from public.mt_items where id = $1', [id.mi1])
     expect(d.description).toBe('O-RING')
+  })
+})
+
+describe('RQ/SQ: narasi, WO Customer, dan biaya per proyek (Finance)', () => {
+  it('narasi tersimpan; WO Customer dapat dikoreksi Sales setelah Approved; PO dari MT SQ tertaut otomatis ke SQ', async () => {
+    const sq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Proyek X', intro: '\n  Dear Sir,\nWe are pleased to offer:  \n\n' },
+      [{ part_number_id: id['LPS 2'], qty: 3, unit_price: 500 }]])
+    expect((await t.one<{ intro: string }>(u.sales, 'select intro from public.quotations where id = $1', [sq])).intro).toBe('  Dear Sir,\nWe are pleased to offer:')
+    await fails(t.rpc(u.sales, 'quotation_set_customer_wo', [sq, 'WO-1', '2099-01-01']), /sudah disetujui customer/)
+    await t.rpc(u.sales, 'quotation_transition', [sq, 'Submitted', '', null, ''])
+    await t.rpc(u.sales, 'quotation_transition', [sq, 'Approved', '', '2099-01-01', ' WO-77 '])
+    await fails(t.rpc(u.purchasing, 'quotation_set_customer_wo', [sq, 'WO-77A', '2099-02-01']), /tidak berwenang|Akses ditolak/)
+    await fails(t.rpc(u.sales, 'quotation_set_customer_wo', [sq, '', '2099-02-01']), /wajib diisi/)
+    await t.rpc(u.sales, 'quotation_set_customer_wo', [sq, 'WO-77A', '2099-02-01'])
+    expect(await t.one(u.sales, 'select customer_approval_ref, customer_approval_date::text from public.quotations where id = $1', [sq])).toEqual({ customer_approval_ref: 'WO-77A', customer_approval_date: '2099-02-01' })
+    // MT dari SQ → PO: tertaut otomatis lewat MT
+    const mt = await t.rpc<string>(u.store, 'mt_create', [{ requirement: 'Sales', mt_kind: 'Sales', source: 'SQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 3 }]])
+    const mi = await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [mt])
+    await t.rpc(u.store, 'mt_stock_check', [mt, [{ item_id: mi.id, qty_available: 0 }]])
+    await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Vendor Proyek', currency: 'USD' }, [{ mt_item_id: mi.id, qty: 3, unit_price: 120.5 }]])
+    const lines = await t.as<{ doc: string; doc_id: string; amount: string; via: string }>(u.maintenance_manager, 'select doc, doc_id, amount::text, via from public.project_cost_lines($1)', [sq])
+    expect(lines).toEqual([{ doc: 'po', doc_id: po, amount: '361.50', via: expect.stringMatching(/^MT /) }])
+    const rep = await t.one<{ wo_ref: string; sell_subtotal: string; po_count: number; cost: Record<string, number> }>(u.maintenance_manager, 'select wo_ref, sell_subtotal::text, po_count, cost from public.project_cost_report($1)', ['WO-77A'])
+    expect(rep).toEqual({ wo_ref: 'WO-77A', sell_subtotal: '1500.00', po_count: 1, cost: { USD: 361.5 } })
+    // RO yang diisi RQ No. ikut terhitung pada RQ tersebut
+    expect((await t.as(u.maintenance_manager, `select 1 from public.project_cost_lines($1) where doc = 'ro'`, [id.rq])).length).toBeGreaterThan(0)
+    // halaman bawaan hanya Maintenance Manager; dapat dibuka per divisi
+    await fails(t.as(u.purchasing, 'select * from public.project_cost_report()'), /Akses ditolak/)
+    await t.rpc(u.maintenance_manager, 'role_access_set', ['purchasing', 'project_cost', true])
+    expect((await t.as(u.purchasing, 'select * from public.project_cost_report($1)', ['WO-77A'])).length).toBe(1)
+    await t.rpc(u.maintenance_manager, 'role_access_set', ['purchasing', 'project_cost', false])
+    // SQ No. di header PO tidak menarik baris yang berasal dari MT proyek lain
+    const sq2 = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Proyek Y' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 10 }]])
+    await t.rpc(u.sales, 'quotation_transition', [sq2, 'Submitted', '', null, ''])
+    await t.rpc(u.sales, 'quotation_transition', [sq2, 'Approved', '', '2099-01-01', 'WO-Y'])
+    await t.rpc(u.purchasing, 'po_ro_set_extra', ['po', po, { sq_id: sq2 }])
+    expect(await t.as(u.maintenance_manager, 'select doc_id from public.project_cost_lines($1)', [sq])).toEqual([{ doc_id: po }])
+    expect(await t.as(u.maintenance_manager, 'select doc_id from public.project_cost_lines($1)', [sq2])).toEqual([])
+    // dokumen lanjutan di detail quotation = tautan yang sama dengan laporan (PO lewat MT), MT referensi langsung tidak diulang
+    expect(await t.as(u.sales, 'select doc, id from public.quotation_linked_docs($1)', [sq])).toEqual([{ doc: 'po', id: po }])
+    // pemilih SQ hanya menampilkan yang Approved bila diminta
+    const refs = await t.as<{ status: string }>(u.purchasing, `select status from public.quotation_refs('SQ', '', null, true)`)
+    expect(refs.length).toBeGreaterThan(0)
+    expect(refs.every((r) => r.status === 'Approved')).toBe(true)
+  })
+  it('nomor otomatis mengikuti Tanggal quotation dan melewati nomor yang sudah dipakai', async () => {
+    const no = async (qid: string) => (await t.one<{ no: string }>(u.sales, 'select no from public.quotations where id = $1', [qid])).no
+    const mk = (extra: Record<string, unknown>) => t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust, quote_date: '2025-03-10', ...extra }, [{ pn: 'X-1', description: 'Uji', qty: 1, unit_price: 1 }]])
+    expect(await no(await mk({}))).toBe('RQ.0001/03/25')
+    expect(await no(await mk({ no: 'RQ.0002/03/25' }))).toBe('RQ.0002/03/25')
+    expect(await no(await mk({}))).toBe('RQ.0003/03/25')
   })
 })
 
