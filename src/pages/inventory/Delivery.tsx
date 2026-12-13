@@ -19,6 +19,7 @@ import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
+import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
 
 function DoList() {
   const nav = useNavigate(); const { role } = useAuth()
@@ -55,12 +56,13 @@ function DoForm() {
   const [comp, setComp] = useState<UsComponent | null>(null)
   const ros = useAsync(() => must<RoRef[]>(sb().from('repair_orders').select('id, no, ro_date, reference, vendor_name, vendor_lines, status').neq('status', 'Cancelled').order('created_at', { ascending: false }).limit(200)), [])
   const [roId, setRoId] = useState('')
+  const [qType, setQType] = useState<'SQ' | 'RQ'>('SQ'); const [qRef, setQRef] = useState<{ id: string; no: string } | null>(null)
   const { profile } = useAuth()
   const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '', note: '', shipped_by_name: profile?.full_name ?? '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   // RO: tujuan = vendor RO, (3) Ref Customer = Reference RO, (5) Reff Internal = nomor RO, (6) tanggal RO, item dari RO
   const pickRo = async (rid: string) => {
-    setRoId(rid); setComp(null); const r = ros.data?.find((x) => x.id === rid); if (!r) return
+    setRoId(rid); setComp(null); if (rid) setQRef(null); const r = ros.data?.find((x) => x.id === rid); if (!r) return
     setH((x) => ({ ...x, deliver_to: [r.vendor_name, ...r.vendor_lines].join('\n'), your_ref: r.reference || x.your_ref, our_ref: r.no, our_ref_date: r.ro_date }))
     try {
       const its = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', rid).order('line_no'))
@@ -92,7 +94,7 @@ function DoForm() {
     if (!h.deliver_to.trim()) return setErr('Address Destination wajib diisi.')
     if (lines.some((l) => !l.pn.trim() || !l.description.trim() || !(l.qty > 0))) return setErr('Setiap item wajib Description, Part Number, dan Qty > 0.')
     try {
-      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, us_component_id: comp?.id ?? null, ro_id: roId || null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
+      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, us_component_id: comp?.id ?? null, ro_id: roId || null, quotation_id: roId ? null : qRef?.id ?? null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, shipped_by_name: h.shipped_by_name, note: h.note } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
@@ -106,6 +108,9 @@ function DoForm() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Repair Order">{(id) => <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">-</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name}</option>)}</select>}</Field>
             <Field label="US Component">{(id) => <AsyncCombobox id={id} value={comp?.id ?? null} label={comp ? `${comp.description} · SN ${comp.sn}` : undefined} search={searchComp} onChange={(o) => void pick(o ? cache.get(o.value) ?? null : null)} placeholder="-" emptyHint="Tidak ada komponen SVC yang siap dikirim." />}</Field>
+            {!roId && <Field label="RQ / SQ (opsional)" hint={comp ? 'Kosongkan untuk memakai RQ/SQ dari US Component (bila ada). RQ/SQ yang dipilih otomatis ditandai Selesai setelah DO terbit.' : 'Barang/komponen untuk RQ/SQ yang sudah Approved. Setelah DO terbit, RQ/SQ tersebut otomatis ditandai Selesai.'}>{(id) => <div className="flex gap-1">
+              <select aria-label="Jenis quotation" className="input w-20" value={qType} onChange={(e) => { setQType(e.target.value as 'SQ'); setQRef(null) }}><option>SQ</option><option>RQ</option></select>
+              <div className="flex-1"><QuotationRefPicker id={id} type={qType} value={qRef?.id ?? null} label={qRef?.no} onChange={(q) => setQRef(q ? { id: q.id, no: q.no } : null)} /></div></div>}</Field>}
             <Field label="2. Address Destination" required>{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="3. Ref Customer">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
@@ -116,9 +121,11 @@ function DoForm() {
           </div>
         </Card>
         <Card title="Item" actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button>}>
-          <Alert kind={roId || comp ? 'info' : 'warn'}>{roId || comp
-            ? 'DO dengan referensi Repair Order / US Component tidak mengurangi stok (barang vendor / customer).'
-            : 'DO ini mengurangi stok: Part Number wajib terdaftar di Master Part Number dan stok Available harus cukup (FEFO, lot dengan S/N yang sama didahulukan). Jangan kirim lagi material yang sudah dikeluarkan lewat Pick List.'}</Alert>
+          <Alert kind={comp ? 'info' : 'warn'}>{comp
+            ? 'DO US Component tidak mengubah stok (barang customer).'
+            : roId
+              ? 'DO ke vendor: barang milik AVTEK mengurangi stok dan masuk lagi saat diterima kembali (RN RO Accepted). Barang yang belum tercatat di stok dimasukkan dulu lewat Saldo Awal dengan referensi MT. Komponen customer (RO dari US Component) tidak mengubah stok.'
+              : 'DO ini mengurangi stok: Part Number wajib terdaftar di Master Part Number dan stok Available harus cukup (FEFO, lot dengan S/N yang sama didahulukan). Pick List hanya untuk pemakaian internal produksi; barang yang keluar Bizhub memakai DO.'}</Alert>
           <div className="mt-3 space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
@@ -157,12 +164,14 @@ function DoDetail() {
     const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
     const ro = d.ro_id ? await must<Pick<RepairOrder, 'id' | 'no'>>(sb().from('repair_orders').select('id, no').eq('id', d.ro_id).single()).catch(() => null) : null
     const moves = canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_type', 'do').eq('doc_id', id).order('id')).catch(() => []) : []
-    return { d, items, ro, moves }
+    const qno = d.quotation_id ? (await quotationNo('SQ', d.quotation_id)) ?? (await quotationNo('RQ', d.quotation_id)) : null
+    return { d, items, ro, moves, qno }
   }, [id])
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('DO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { d, items, ro, moves } = data
-  const stockOut = !d.ro_id && !d.us_component_id
+  const { d, items, ro, moves, qno } = data
+  // DO barang stok & DO ke vendor untuk barang AVTEK mengurangi stok; DO US Component tidak
+  const stockOut = !d.us_component_id && (!d.ro_id || moves.length > 0)
   const outOf = (i: DoItem) => moves.filter((m) => m.doc_line_id === i.id)
   const cols: Column<DoItem>[] = [
     { key: 'desc', header: 'Description Item', mobile: 'title', cell: (i) => i.description },
@@ -182,6 +191,7 @@ function DoDetail() {
         <Card title="Header (AT-031)">
           <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} />
             <KV k="15. Sign of Shipper" v={d.shipped_by_name} /><KV k="16. Sign of Receiver" v={d.received_by_name} /><KV k="13. Put Tick On Appropriate Box" v={Object.keys(d.docs_shipped).filter((k) => d.docs_shipped[k]).join(', ') || '-'} />
+            {d.quotation_id && <KV k="RQ / SQ" v={canRead(role, 'quotation') ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${d.quotation_id}`}>{qno ?? 'Lihat'}</Link> : <span className="font-mono">{qno ?? '-'}</span>} />}
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
             {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.note && <KV k="Note" v={<span className="whitespace-pre-line">{d.note}</span>} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
         </Card>

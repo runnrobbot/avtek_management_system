@@ -778,5 +778,7 @@
 "RQ.0001/MM/YY",
 "SQ.0001/MM/YY",
 "Unit Price",
-"select name from public.%I where public._company_key(name) = $1 and id <> $2 limit 1"
+"select name from public.%I where public._company_key(name) = $1 and id <> $2 limit 1",
+"Reject",
+"RQ / SQ"
 ]

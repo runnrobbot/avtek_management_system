@@ -19,12 +19,12 @@ import { PrintButton } from '@/print/PrintPreview'
 /** Barang customer (US): hasil inspeksi dicatat pada US Component, tidak menambah stok. */
 const DECISION_INFO_US: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
   Accepted: 'Barang/pesawat customer lolos inspeksi penerimaan. Tidak menambah stok; status tercatat di US Component.',
-  Hold: 'Barang customer ditahan untuk pemeriksaan lanjutan (mis. dokumen/kondisi). Keputusan lanjutan hanya dapat dilakukan satu kali.',
-  Rejected: 'Barang customer ditolak saat inspeksi penerimaan. Buat PDR bila perlu konfirmasi ke customer.',
+  Hold: 'Barang customer ditahan sampai customer melengkapi kekurangannya (mis. dokumen/kondisi); tanpa PDR. Keputusan lanjutan hanya dapat dilakukan satu kali.',
+  Rejected: 'Barang customer ditolak saat inspeksi penerimaan dan dikembalikan ke customer.',
 }
 const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
   Accepted: 'Barang masuk stok tersedia (Available), tercatat di Stock Ledger, dan menambah qty diterima pada PO/MT.',
-  Hold: 'Barang disimpan sebagai lot Hold — tidak dihitung sebagai stok tersedia. Keputusan lanjutan (Accepted/Rejected) hanya dapat dilakukan satu kali.',
+  Hold: 'Barang disimpan sebagai lot Hold — tidak dihitung sebagai stok tersedia — dan wajib dibuatkan PDR. RN belum selesai selama PDR Open. Keputusan lanjutan (Accepted/Rejected) hanya dapat dilakukan satu kali.',
   Rejected: 'Barang tidak masuk stok tersedia. Qty dibebaskan dari outstanding PO sehingga dapat dikirim ulang vendor.',
 }
 
@@ -71,6 +71,7 @@ export default function RnDetail() {
       const p = pdrOf(i)
       if (p) return <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/pdr/${p.id}`}>{p.no}</Link>
       // PDR menempel pada RN: dibuat bila ada temuan saat receiving (beda qty, PN/SN tidak sesuai, cacat). Selama Open, item tidak dapat di-Accept.
+      if (r.source === 'US') return <span className="text-ink-400" title="Komponen customer: tanpa PDR; customer melengkapi kekurangannya">-</span>
       return i.inspection_status !== 'Accepted' && i.inspection_status !== 'N/A' && canDo(role, 'pdr.manage')
         ? <Button size="sm" v="secondary" icon={FileWarning} onClick={() => nav(`/pdr/new?rn_item=${i.id}`)}>Buat PDR</Button> : <span className="text-ink-400">-</span>
     } }] : []),
@@ -80,7 +81,9 @@ export default function RnDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Receiving Notice {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} /></>} />
       <PageBody>
-        {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.</Alert>}
+        {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">{r.source === 'US'
+          ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya, lalu Store memutuskan Accepted atau Rejected.'
+          : `Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.${items.some((i) => i.inspection_status === 'Hold' && !pdrOf(i)) && canRead(role, 'pdr', pages) ? ' Item Hold yang belum punya PDR: buat PDR dari kolom PDR.' : ''}`}</Alert>}
         <Card title="Header (AT-008R1)">
           <KVGrid>
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />

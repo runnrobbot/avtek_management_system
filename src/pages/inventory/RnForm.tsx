@@ -16,8 +16,29 @@ import { CustomerPicker, PnPicker } from '@/components/shared'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number }
-interface Line { ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; project_name: string }
-const blankUs = (): Line => ({ ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '', project_name: '' })
+type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
+interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; project_name: string }
+const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '', project_name: '' })
+
+/** Hasil inspeksi per item, wajib saat RN dibuat (Pak Donny): Accept / Hold / Reject; catatan wajib untuk Hold & Reject. */
+function DecisionPicker({ l, src, onChange }: { l: Line; src: Source; onChange: (p: Partial<Line>) => void }) {
+  const opts: [Exclude<Decision, ''>, string, string][] = [['Accepted', 'Accept', 'border-emerald-500 bg-emerald-50 text-emerald-700'], ['Hold', 'Hold', 'border-amber-500 bg-amber-50 text-amber-700'], ['Rejected', 'Reject', 'border-signal-500 bg-signal-50 text-signal-600']]
+  const hint = l.decision === 'Hold' ? (src === 'US' ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya (tanpa PDR).' : 'Barang masuk lot Hold (tidak dihitung stok) dan wajib dibuatkan PDR dari halaman RN.')
+    : l.decision === 'Rejected' ? (src === 'US' ? 'Komponen dikembalikan ke customer.' : 'Barang dikembalikan; tidak masuk stok.')
+    : l.decision === 'Accepted' ? (src === 'US' ? 'Lolos inspeksi; tercatat di US Component (tidak menambah stok).' : src === 'RO' ? 'Diterima kembali dari vendor; barang milik AVTEK masuk stok lagi.' : 'Masuk stok tersedia.') : ''
+  return (
+    <div className="grid gap-2 rounded-lg bg-ink-50 p-2 sm:col-span-6 lg:col-span-12 lg:grid-cols-12">
+      <div className="lg:col-span-5">
+        <p className="mb-1 text-xs font-semibold text-ink-700">Hasil inspeksi <span className="text-signal-500">*</span></p>
+        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Hasil inspeksi">{opts.map(([v, label, on]) => (
+          <button key={v} type="button" role="radio" aria-checked={l.decision === v} onClick={() => onChange({ decision: v })}
+            className={`min-h-9 rounded-lg border px-3 text-[13px] font-semibold ${l.decision === v ? on : 'border-ink-200 bg-white text-ink-600 hover:bg-ink-100'}`}>{label}</button>))}</div>
+        {hint && <p className="mt-1 text-[11.5px] text-ink-600">{hint}</p>}
+      </div>
+      <Field label="Catatan inspeksi" required={l.decision === 'Hold' || l.decision === 'Rejected'} className="lg:col-span-7">{(id) => <input id={id} className="input" value={l.inspection_note} onChange={(e) => onChange({ inspection_note: e.target.value })} placeholder={l.decision === 'Accepted' || !l.decision ? 'Opsional' : 'mis. tanpa 8130-3, PN/SN tidak sesuai, cacat'} />}</Field>
+    </div>
+  )
+}
 
 export default function RnForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction(); const { session, profile } = useAuth()
@@ -73,12 +94,17 @@ export default function RnForm() {
     const sum: Record<string, number> = {}; used.forEach((l) => { sum[l.ref] = (sum[l.ref] ?? 0) + l.qty })
     const over = used.find((l) => src !== 'US' && sum[l.ref] > l.max)
     if (over) return setErr(`Total qty ${over.pn} (${fmtQty(sum[over.ref])}) melebihi outstanding (${fmtQty(over.max)}).`)
+    const noDec = used.findIndex((l) => !l.decision)
+    if (noDec >= 0) return setErr(`Item ${noDec + 1}: pilih hasil inspeksi Accept, Hold, atau Reject.`)
+    const noNote = used.findIndex((l) => l.decision !== 'Accepted' && !l.inspection_note.trim())
+    if (noNote >= 0) return setErr(`Item ${noNote + 1}: catatan inspeksi wajib untuk Hold / Reject.`)
     try {
-      const id = await rpc<string>('rn_create', {
+      const insp = (l: Line) => ({ decision: l.decision, inspection_note: l.inspection_note.trim(), location: l.location, location_rack: l.location_rack })
+      const id = await rpc<string>('rn_create_inspected', {
         p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
-        p_items: used.map((l) => src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
-          : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform }
-            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }),
+        p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
+          : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, condition: l.condition }
+            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
       })
       // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date, Project Name
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
@@ -87,7 +113,10 @@ export default function RnForm() {
       if (others.trim()) await rpc('rn_set_extra', { p_id: id, p: { others_note: others.trim() } }).catch((e: Error) => { upErr += ` Others: ${e.message}` })
       if (extra.length) await rpc('rn_items_set_extra', { p_rn_id: id, p_lines: extra }).catch((e: Error) => { upErr += ` Isian tambahan: ${e.message}` })
       for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
-      toast(upErr ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}` : src === 'US' ? 'RN dicatat; komponen masuk US Component Monitoring.' : 'RN dibuat; item menunggu inspeksi.')
+      const hold = used.some((l) => l.decision === 'Hold')
+      toast(upErr || (hold && src !== 'US') ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}`
+        : hold ? (src === 'US' ? 'RN tersimpan. Item Hold menunggu customer melengkapi kekurangannya.' : 'RN tersimpan. Item Hold wajib dibuatkan PDR (tombol Buat PDR di halaman RN).')
+          : src === 'US' ? 'RN dicatat; komponen masuk US Component Monitoring.' : 'RN dibuat dan hasil inspeksi tercatat.')
       nav(`/receiving/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -109,7 +138,7 @@ export default function RnForm() {
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
         </Card>
-        <Card title="(8) Item diterima" subtitle={src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.'}
+        <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang milik AVTEK yang dikirim ke vendor lewat DO masuk stok lagi saat Accept; komponen customer (US Component) tidak masuk stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
           actions={src === 'US' && <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button>}>
           {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
@@ -121,6 +150,7 @@ export default function RnForm() {
                 <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
+                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
                 <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>
@@ -140,10 +170,16 @@ export default function RnForm() {
                   <Field label="Location" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} />}</Field>
                   <Field label="Location Rack" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} />}</Field></>}
                 </>}
+                {src === 'RO' && <>
+                  <Field label="Kondisi" className="sm:col-span-2 lg:col-span-1" hint="mis. OH, Rep, SV">{(id) => <input id={id} className="input uppercase" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} />}</Field>
+                  <Field label="Location" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} />}</Field>
+                  <Field label="Location Rack" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} />}</Field>
+                </>}
                 <div className="flex justify-end gap-1 lg:col-span-1">
                   <Button v="ghost" size="sm" icon={Copy} title="Pecah baris (mis. beberapa S/N)" onClick={() => setLines([...lines.slice(0, i + 1), { ...l, qty: 0, sn: '' }, ...lines.slice(i + 1)])} aria-label="Pecah baris" />
                   <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />
                 </div>
+                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
               </>}
             </div>))}</div>}
         </Card>

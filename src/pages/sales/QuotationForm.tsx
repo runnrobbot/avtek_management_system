@@ -10,7 +10,7 @@ import { canDo } from '@/lib/roles'
 import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import type { Customer, Issuer, Quotation, QuotationItem } from '@/lib/types'
-import { CONDITION_TEMPLATES, DEFAULT_ISSUER } from '@/lib/quotation'
+import { CONDITION_TEMPLATES, DEFAULT_ISSUER, quoteNo } from '@/lib/quotation'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -37,13 +37,14 @@ export default function QuotationForm() {
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [wp, setWp] = useState<WorkPackage>({})
   const [intro, setIntro] = useState(DEFAULT_INTRO)
+  const [closing, setClosing] = useState('')
   const [lines, setLines] = useState<Line[]>([blank()])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? '')
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '' })))
   }, [existing.data])
   if (existing.loading && id) return <Spinner />
@@ -66,7 +67,7 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro },
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section })),
       })
       const cp = currencyPayload(cv, h.currency)
@@ -76,10 +77,11 @@ export default function QuotationForm() {
   })
   return (
     <>
-      <PageHeader title={id ? `Ubah ${existing.data?.q.no}` : `Buat ${type === 'RQ' ? 'Repair Quotation' : 'Sales Quotation'}`} crumbs={[{ label: 'Sales' }, { label: type, to: `/sales/${type.toLowerCase()}` }, { label: id ? 'Ubah' : 'Baru' }]}
+      <PageHeader title={id ? `Ubah ${existing.data ? quoteNo(existing.data.q) : ''}` : `Buat ${type === 'RQ' ? 'Repair Quotation' : 'Sales Quotation'}`} crumbs={[{ label: 'Sales' }, { label: type, to: `/sales/${type.toLowerCase()}` }, { label: id ? 'Ubah' : 'Baru' }]}
         actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         {!canDo(role, 'quotation.manage') && <Alert kind="warn">Quotation hanya dapat dibuat oleh Sales.</Alert>}
+        {!!existing.data?.q.rev && <Alert kind="info" title={`Menyusun revisi ${quoteNo(existing.data.q)}`}>Nomor quotation tetap; cetakan memakai akhiran R{existing.data.q.rev}. Isi sebelum revisi tersimpan sebagai arsip dan dapat dilihat/dicetak dari halaman detail.</Alert>}
         <Card title="Nomor & perusahaan penerbit" subtitle="Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label={type === 'SQ' ? 'Quote # (nomor SQ)' : 'Quote # (nomor RQ)'} hint={`Kosongkan untuk nomor otomatis (${type}.0001/MM/YY).`}>{(fid) => <input id={fid} className="input font-mono" placeholder="Otomatis" value={h.no} onChange={(e) => setH({ ...h, no: e.target.value })} />}</Field>
@@ -154,6 +156,9 @@ export default function QuotationForm() {
             <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
             <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris bernomor (1., 2., a), b)) dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
           </div>
+        </Card>
+        <Card title="Narasi penutup" subtitle="Teks bebas di bawah Standard Conditions (opsional), mis. ucapan terima kasih, kontak, atau catatan khusus proyek. Tercetak seperti diketik.">
+          <Field label="Narasi penutup">{(fid) => <textarea id={fid} className="input min-h-20" value={closing} onChange={(e) => setClosing(e.target.value)} placeholder="Contoh: Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya kami ucapkan terima kasih." />}</Field>
         </Card>
         <Card title="Prepared By & Authorized Signature" subtitle="Diisi manual; nama, jabatan, dan tanda tangan tercetak pada kolom Authorized Signature.">
           <div className="grid gap-4 lg:grid-cols-2">

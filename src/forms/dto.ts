@@ -113,12 +113,15 @@ const lastHeader = (base: string, items: { note?: string }[], hasBase: boolean) 
 export interface PrintIssuer { name: string; address: string; phone: string; email: string }
 export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string; note?: string; section?: string }[]; conditions: string[]; taxRate: number; workPackage?: WorkPackage
   /** Subject / narasi bebas di atas tabel item (kosong = kalimat bawaan template). */ intro?: string
-  /** No. WO Customer / kontrak dan tanggalnya, tercetak di bawah "Approved by Customer". */ customerWo?: string; customerWoDate?: string }
+  /** No. WO Customer / kontrak dan tanggalnya, tercetak di bawah "Approved by Customer". */ customerWo?: string; customerWoDate?: string
+  /** Narasi penutup, tercetak di bawah Standard Conditions seperti diketik. */ closing?: string }
 /** Narasi bebas: dicetak seperti diketik; judul berhuruf kapital semua dicetak tebal. */
 export const introLines = (s?: string) => {
   const ls = (s ?? '').replace(/\s+$/, '').split(/\r?\n/).map((x) => x.replace(/\s+$/, ''))
   return ls.length === 1 && !ls[0] ? [] : ls.map((x) => (/[A-Z]/.test(x) && !/[a-z]/.test(x) && x.replace(/[^A-Z]/g, '').length >= 3 ? BOLD + x : x))
 }
+/** Standard Conditions + narasi penutup (dipisah satu baris kosong). */
+const condLines = (p: { conditions: string[]; closing?: string }) => { const cl = introLines(p.closing); return [...formatConditions(p.conditions), ...(cl.length ? ['', ...cl] : [])] }
 const woLines = (p: { customerWo?: string; customerWoDate?: string }, fmt: Parameters<typeof fdate>[1]) =>
   p.customerWo?.trim() ? [`WO No. : ${p.customerWo.trim()}`, ...(p.customerWoDate ? [`Date : ${fdate(p.customerWoDate, fmt)}`] : [])] : []
 export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.unitPrice, 0)); const tax = round2(sub * p.taxRate / 100); return { sub, tax, grand: round2(sub + tax) } }
@@ -130,7 +133,7 @@ export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
   const intro = introLines(p.intro); if (intro.length) c.B21 = ''
   const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.tat)
-  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: formatConditions(p.conditions), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: condLines(p), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
 const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B7: i.address, B8: i.phone ? `Telp: ${i.phone}` : '', B9: i.email ? `Email : ${i.email}` : '' })
@@ -147,7 +150,7 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   c.J23 = lastHeader('Lead Time', p.items, p.items.some((i) => i.lead?.trim()))
   const intro = introLines(p.intro); if (intro.length) c.B22 = ''
   const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.lead)
-  return { bound: { cells: c, items: rows, overlays: { intro, conditions: formatConditions(p.conditions), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)

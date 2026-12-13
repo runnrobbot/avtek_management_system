@@ -1,4 +1,6 @@
-import type { Issuer } from './types'
+import type { Issuer, Quotation } from './types'
+/** Nomor quotation beserta akhiran revisi (RQ.0001/12/26 R1). */
+export const quoteNo = (q: Pick<Quotation, 'no'> & { rev?: number | null }) => (q.rev ? `${q.no} R${q.rev}` : q.no)
 /** Nilai awal blok PT pada form RQ/SQ (dari sampel RQ.431 & SQ.151); dapat diubah per quotation. */
 export const DEFAULT_ISSUER: Issuer = { name: 'PT. Avtek Transutama', address: 'Jl. Kemukus No. 32 Blok A-18 Jakarta 11110', phone: '+6221 6930088; 6900088', email: 'sales@avtektransutama.com' }
 /** Template Standard Conditions dari sampel form resmi. Sales boleh memakai, mengubah, atau menulis kondisi sendiri. */

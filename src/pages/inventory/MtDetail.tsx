@@ -92,7 +92,9 @@ export default function MtDetail() {
   const roNos = [...new Map(ros.map((r) => [r.ro_id, r])).values()]
   const steps: Step[] = isRo ? [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
-    { label: 'Repair Order', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo', sub: roNos.length ? `${roNos.length} RO` : undefined },
+    { label: 'Repair Order', state: m.stage === 'Closed' || (m.stage === 'Approved' && items.every((i) => i.qty_ordered >= i.qty_request)) ? 'done' : m.stage === 'Approved' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo', sub: roNos.length ? `${roNos.length} RO` : undefined },
+    // MT RO baru Closed setelah barang kembali dari vendor dan diterima lewat RN RO (Accepted)
+    { label: 'Barang kembali (RN RO)', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' && items.every((i) => i.qty_ordered >= i.qty_request) ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${fmtQty(items.reduce((n, i) => n + Math.min(i.qty_received, i.qty_request), 0))} / ${fmtQty(items.reduce((n, i) => n + i.qty_request, 0))} diterima` : undefined },
     { label: 'Closed', state: m.stage === 'Closed' ? 'done' : 'todo' },
   ] : [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },

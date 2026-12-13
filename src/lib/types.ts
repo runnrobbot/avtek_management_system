@@ -26,7 +26,13 @@ export interface Quotation {
   tax_rate: number; currency: 'IDR' | 'USD'; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; work_package: WorkPackage | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
   created_by: string; created_at: string; updated_at: string
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
+  /** Nomor revisi (0 = asli); tercetak sebagai akhiran " R1", " R2", ... pada Quote #. */ rev: number
+  /** Narasi penutup di bawah Standard Conditions. */ closing: string
+  /** Selesai (tidak di-follow up lagi): diisi manual oleh Sales atau otomatis saat DO pertama terbit. Status tetap Approved. */
+  closed_at: string | null; closed_note: string; closed_by_name: string
 }
+/** Arsip isi quotation sebelum direvisi. */
+export interface QuotationRevision { id: string; quotation_id: string; rev: number; header: Quotation; items: QuotationItem[]; note: string; created_by_name: string; created_at: string }
 /** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
 export interface Issuer { name: string; address: string; phone: string; email: string }
 export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string }
@@ -163,8 +169,6 @@ export interface StockLot {
 export interface StockSummary {
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
-  /** Lot Available dengan kondisi U/S, AR, BER, Scrap: tidak dihitung tersedia dan tidak dapat dikeluarkan. */
-  qty_unserviceable: number
 }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number
@@ -185,6 +189,8 @@ export interface DeliveryOrder {
   your_ref_date: string | null; our_ref_date: string | null; note?: string
   /** DO ke vendor untuk RO (jenis Material). */
   ro_id: string | null
+  /** RQ/SQ yang dikirim dengan DO ini (opsional). */
+  quotation_id: string | null
 }
 export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 

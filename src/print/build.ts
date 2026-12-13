@@ -5,7 +5,8 @@ import { bindDO, bindJO, bindPO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPE
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 import { mtRequirementText } from '@/lib/types'
 import { customerLines } from '@/lib/rules'
-import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
+import { quoteNo } from '@/lib/quotation'
+import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, QuotationRevision, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild } from './Docs'
 import { PDRDoc } from './PdrDoc'
 
@@ -67,19 +68,24 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: gridPages(RO_SPEC, bound, pages), note: pc.converted ? `Discount mengurangi total sebelum PPN. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Discount mengurangi total sebelum PPN.' }
     }
     case 'rq': case 'sq': {
-      const q = await one<Quotation>('quotations', id); const it = await many<QuotationItem>('quotation_items', 'quotation_id', id)
+      // "<id>@<rev>" = arsip isi sebelum revisi (quotation_revisions); tanpa "@" = isi terkini
+      const [qid, revArg] = id.split('@')
+      const arch = revArg !== undefined ? await must<QuotationRevision>(sb().from('quotation_revisions').select('*').eq('quotation_id', qid).eq('rev', Number(revArg)).single()) : null
+      const q = arch ? { ...arch.header, rev: arch.rev } : await one<Quotation>('quotations', qid)
+      const it = arch ? [...arch.items].sort((a, b) => a.line_no - b.line_no) : await many<QuotationItem>('quotation_items', 'quotation_id', qid)
       const pc = printCurrency(q.currency, q.print_currency, q.fx_rate)
-      const p: RQPrint = { no: q.no, date: q.quote_date, issuer: q.issuer ?? { name: '', address: '', phone: '', email: '' }, preparedTitle: q.prepared_by_title ?? '', preparedSig: q.prepared_signature, customerName: q.customer_signer_name || undefined, customerSig: q.customer_signature, customerLines: customerLines(q.customer_snapshot), attention: q.attention, reference: q.reference, validUntil: q.valid_until ?? '',
+      const no = quoteNo(q)
+      const p: RQPrint = { no, date: q.quote_date, issuer: q.issuer ?? { name: '', address: '', phone: '', email: '' }, preparedTitle: q.prepared_by_title ?? '', preparedSig: q.prepared_signature, customerName: q.customer_signer_name || undefined, customerSig: q.customer_signature, customerLines: customerLines(q.customer_snapshot), attention: q.attention, reference: q.reference, validUntil: q.valid_until ?? '',
         paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: pc.cur, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: convert(i.unit_price, pc), tat: i.tat, note: i.note, section: i.section })), conditions: [...q.conditions, ...(pc.converted ? [rateLine(pc)] : [])], taxRate: q.tax_rate, workPackage: q.type === 'RQ' ? q.work_package ?? undefined : undefined,
-        intro: q.intro ?? '', ...(q.status === 'Approved' ? { customerWo: q.customer_approval_ref, customerWoDate: q.customer_approval_date ?? '' } : {}) }
+        intro: q.intro ?? '', closing: q.closing ?? '', ...(q.status === 'Approved' ? { customerWo: q.customer_approval_ref, customerWoDate: q.customer_approval_date ?? '' } : {}) }
       const draft = q.status === 'Draft' || q.status === 'Cancelled'
-      const note = [draft ? 'Quotation masih Draft/Batal — cetakan diberi tanda DRAFT.' : '', pc.converted ? `Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''].filter(Boolean).join(' ') || undefined
+      const note = [arch ? `Arsip isi sebelum revisi ${quoteNo({ no: q.no, rev: arch.rev + 1 })} (bukan versi terbaru).` : '', draft ? 'Quotation masih Draft/Batal — cetakan diberi tanda DRAFT.' : '', pc.converted ? `Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''].filter(Boolean).join(' ') || undefined
       if (q.type === 'SQ') {
         const s = bindSQ({ ...p, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.cond ?? '', unitPrice: convert(i.unit_price, pc), lead: i.tat, note: i.note, section: i.section })) })
-        return { title: `Sales Quotation ${q.no}`, code: FORM_CODE.sq, fileName: file('SQ', q.no), draft, pages: gridPages(SQ_SPEC, s.bound, s.pages), note }
+        return { title: `Sales Quotation ${no}`, code: FORM_CODE.sq, fileName: file('SQ', no), draft, pages: gridPages(SQ_SPEC, s.bound, s.pages), note }
       }
       const { bound, pages } = bindRQ(p)
-      return { title: `Repair Quotation ${q.no}`, code: FORM_CODE.rq, fileName: file('RQ', q.no), draft, pages: gridPages(RQ_SPEC, bound, pages), note }
+      return { title: `Repair Quotation ${no}`, code: FORM_CODE.rq, fileName: file('RQ', no), draft, pages: gridPages(RQ_SPEC, bound, pages), note }
     }
     case 'mt': {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
