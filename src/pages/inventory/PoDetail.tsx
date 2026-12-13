@@ -15,6 +15,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { EximPanel } from '@/components/EximPanel'
+import { CostPanel } from '@/components/CostPanel'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
@@ -86,6 +87,7 @@ export default function PoDetail() {
           fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
         <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
+        <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={o.status !== 'Cancelled'} />
         <ExtraFieldsPanel canEdit={canDo(role, 'po.create')} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
           { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.' },
           { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },

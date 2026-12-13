@@ -1,15 +1,19 @@
 import { useState } from 'react'
+import { MinusCircle, Pencil, Bookmark } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Boxes, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useAsync } from '@/hooks/useAsync'
+import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must } from '@/services/db'
+import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
-import { cx, fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
-import type { LedgerRow, PartNumber, StockLot, StockSummary } from '@/lib/types'
+import { cx, fmtDate, fmtDateTime, fmtMoney, fmtQty, today } from '@/lib/format'
+import type { LedgerRow, PartNumber, StockBorrow, StockLot, StockReservation, StockSummary } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
+import { Modal, useToast } from '@/components/ui/overlay'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { QuotationRefPicker } from '@/components/ExtraFieldsPanel'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { CATEGORIES } from '@/pages/master/PartNumbers'
 import { docLink } from './Ledger'
@@ -47,16 +51,26 @@ function Summary() {
   )
 }
 
+/** Harga modal hanya untuk Sales, Purchasing, MM (Store tidak melihat harga). */
+const seesCost = (role: string | null | undefined) => role === 'sales' || role === 'purchasing' || role === 'maintenance_manager'
+
 function Detail({ pnId }: { pnId: string }) {
-  const nav = useNavigate(); const { role } = useAuth()
+  const nav = useNavigate(); const { role } = useAuth(); const toast = useToast(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => ({
     pn: await must<PartNumber>(sb().from('part_numbers').select('*').eq('id', pnId).single()),
     lots: await must<StockLot[]>(sb().from('stock_lots').select('*').eq('part_number_id', pnId).order('created_at', { ascending: false })),
     ledger: canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('part_number_id', pnId).order('id', { ascending: false }).limit(200)) : [],
-  }), [pnId])
+    costs: seesCost(role) ? new Map((await rpc<{ lot_id: string; unit_cost: number | null; source: string | null }[]>('stock_lot_costs', { p_pn: pnId })).map((c) => [c.lot_id, c])) : null,
+    res: await rpc<StockReservation[]>('stock_reservation_list', { p_pn: pnId }),
+    borrows: await must<StockBorrow[]>(sb().from('stock_borrows').select('*').eq('part_number_id', pnId).order('at', { ascending: false }).limit(20)),
+  }), [pnId, role])
+  const [costLot, setCostLot] = useState<{ lot: StockLot; v: number } | null>(null)
+  const [resv, setResv] = useState<{ type: 'SQ' | 'RQ'; q: { id: string; no: string } | null; qty: number; note: string } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PN tidak ditemukan.')} retry={reload} /></PageBody>
-  const { pn, lots, ledger } = data
+  const { pn, lots, ledger, costs, res, borrows } = data
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCostLot(null); setResv(null); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const activeRes = res.filter((r) => r.active)
   const t = today()
   const isExp = (l: StockLot) => !!l.expiry_date && l.expiry_date < t
   const avail = lots.filter((l) => l.status === 'Available' && !isExp(l)).reduce((n, l) => n + l.qty, 0)
@@ -69,6 +83,12 @@ function Detail({ pnId }: { pnId: string }) {
     { key: 'exp', header: 'Expiry', cell: (l) => <span className={cx(isExp(l) && 'font-semibold text-signal-500')}>{fmtDate(l.expiry_date)}</span> },
     { key: 'loc', header: 'Lokasi', cell: (l) => [l.store_location, l.rack].filter(Boolean).join(' / ') || '-' },
     { key: 'own', header: 'Owner', cell: (l) => l.owner },
+    ...(costs ? [{ key: 'cost', header: 'Harga modal (IDR)', align: 'right' as const, cell: (l: StockLot) => {
+      const c = costs.get(l.id)
+      return <span className="inline-flex items-center gap-1">{c?.unit_cost != null ? <span className="tabular">{fmtMoney(Number(c.unit_cost), 'IDR')}<span className="block text-[11px] text-ink-500">{c.source}</span></span> : <span className="text-ink-400">-</span>}
+        {canDo(role, 'po.create') && <Button v="ghost" size="sm" icon={Pencil} aria-label="Ubah harga modal" onClick={() => setCostLot({ lot: l, v: Number(l.unit_cost_idr ?? c?.unit_cost ?? 0) })} />}</span>
+    } }] : []),
+    ...(canDo(role, 'so.create') ? [{ key: 'adj', header: '', cell: (l: StockLot) => l.qty > 0 ? <Button v="ghost" size="sm" icon={MinusCircle} onClick={() => nav(`/stock/adjustments?pn=${pnId}&lot=${l.id}`)}>Koreksi</Button> : null }] : []),
   ]
   const ledCols: Column<LedgerRow>[] = [
     { key: 'at', header: 'Waktu', mobile: 'title', cell: (l) => fmtDateTime(l.at) },
@@ -85,10 +105,43 @@ function Detail({ pnId }: { pnId: string }) {
       <PageBody>
         <Card><KVGrid><KV k="Available (eligible)" v={<span className="font-display text-xl font-bold text-emerald-700">{fmtQty(avail)} {pn.uom}</span>} /><KV k="Category / Type" v={`${pn.category} / ${pn.type_code ?? 'Belum ditetapkan'}`} /><KV k="Alt PN" v={pn.alt_pn} mono /><KV k="Manufacturer" v={pn.manufacturer} /></KVGrid></Card>
         <Card title="Lot stok" pad={false}><DataTable columns={lotCols} rows={lots} empty={<EmptyState title="Belum ada lot untuk PN ini" />} /></Card>
+        <Card title="Cadangan project (RQ/SQ)" subtitle="Barang yang dibeli untuk RQ/SQ dicadangkan otomatis saat RN Accepted. Project lain hanya dapat meminjamnya dalam keadaan darurat dengan alasan; pinjaman terganti saat pembelian project peminjam datang."
+          actions={(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button size="sm" v="secondary" icon={Bookmark} onClick={() => setResv({ type: 'SQ', q: null, qty: 0, note: '' })}>Atur cadangan</Button>}>
+          {activeRes.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada cadangan aktif — seluruh stok tersedia bebas dipakai.</p> : (
+            <ul className="divide-y divide-ink-100 text-[13px]">{activeRes.map((r) => <li key={r.quotation_id} className="flex flex-wrap items-center gap-3 py-2">
+              <span className="font-mono font-semibold">{r.quotation_no}</span><span className="text-ink-500">{r.customer}</span>{r.note && <span className="text-xs text-ink-500">· {r.note}</span>}
+              <b className="ml-auto tabular">{fmtQty(r.qty)} {pn.uom}</b>
+              {(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button v="ghost" size="sm" icon={Pencil} aria-label="Ubah cadangan" onClick={() => setResv({ type: r.quotation_no.startsWith('RQ') ? 'RQ' : 'SQ', q: { id: r.quotation_id, no: r.quotation_no }, qty: Number(r.qty), note: r.note })} />}
+            </li>)}</ul>)}
+          {activeRes.length > 0 && <p className="mt-2 text-xs text-ink-500">Stok bebas = Available {fmtQty(avail)} − cadangan {fmtQty(activeRes.reduce((n, r) => n + Number(r.qty), 0))} = <b>{fmtQty(Math.max(0, avail - activeRes.reduce((n, r) => n + Number(r.qty), 0)))}</b> {pn.uom}</p>}
+          {borrows.length > 0 && <div className="mt-3 rounded-lg bg-ink-50 p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">Pinjaman stok cadangan</p>
+            <ul className="space-y-1 text-[12.5px]">{borrows.map((b) => <li key={b.id} className="flex flex-wrap gap-2">
+              {docLink({ doc_type: b.doc_type, doc_id: b.doc_id, doc_no: b.doc_no })}<span>{fmtQty(b.qty)} dari {b.lenders}</span><span className="text-ink-500">“{b.reason}” · {b.created_by_name} · {fmtDateTime(b.at)}</span>
+              <span className="ml-auto">{Number(b.qty_open) > 0 ? <Badge tone="amber">Belum diganti {fmtQty(b.qty_open)}</Badge> : <Badge tone="green">Sudah diganti</Badge>}</span></li>)}</ul></div>}
+        </Card>
         {canRead(role, 'ledger') ? <Card title="Stock Ledger (200 terakhir)" pad={false}><DataTable columns={ledCols} rows={ledger} empty={<EmptyState title="Belum ada pergerakan" />} /></Card>
           : <Alert kind="info">Riwayat Stock Ledger hanya dapat dilihat Store, Purchasing, Engineering, dan Maintenance Manager.</Alert>}
         <p className="text-xs text-ink-500">Lihat juga <Link to="/master/part-numbers" className="text-brand-600 hover:underline">Master Part Number</Link>.</p>
       </PageBody>
+      <Modal open={!!costLot} onClose={() => setCostLot(null)} title="Harga modal lot"
+        footer={<><Button v="secondary" onClick={() => setCostLot(null)}>Batal</Button>
+          {costLot?.lot.unit_cost_idr != null && <Button v="ghost" busy={act.busy} onClick={() => void run(() => rpc('stock_lot_set_cost', { p_lot: costLot.lot.id, p_cost: null }), 'Harga modal kembali mengikuti PO.')}>Ikuti PO</Button>}
+          <Button busy={act.busy} onClick={() => costLot && void run(() => rpc('stock_lot_set_cost', { p_lot: costLot.lot.id, p_cost: costLot.v }), 'Harga modal disimpan.')}>Simpan</Button></>}>
+        {costLot && <div className="space-y-3">
+          <p className="text-[13px] text-ink-500">Lot {costLot.lot.source_doc_no}{costLot.lot.sn ? ` · S/N ${costLot.lot.sn}` : ''}. Lot dari PO otomatis memakai harga PO × kurs termasuk biaya Exim; isi manual untuk saldo awal atau koreksi.</p>
+          <Field label="Harga modal per unit (IDR)">{(id) => <MoneyInput id={id} value={costLot.v} onChange={(v) => setCostLot({ ...costLot, v })} />}</Field>
+        </div>}
+      </Modal>
+      <Modal open={!!resv} onClose={() => setResv(null)} title={`Cadangan ${pn.pn} untuk RQ/SQ`}
+        footer={<><Button v="secondary" onClick={() => setResv(null)}>Batal</Button>
+          <Button busy={act.busy} disabled={!resv?.q || !resv.note.trim()} onClick={() => resv?.q && void run(() => rpc('stock_reserve_set', { p_pn: pn.id, p_quotation: resv.q!.id, p_qty: resv.qty, p_note: resv.note }), resv.qty > 0 ? 'Cadangan disimpan.' : 'Cadangan dilepas.')}>Simpan</Button></>}>
+        {resv && <div className="space-y-3">
+          <Field label="RQ / SQ" required>{(id) => <div className="flex gap-2"><select className="input w-24" aria-label="Jenis" value={resv.type} onChange={(e) => setResv({ ...resv, type: e.target.value as 'SQ', q: null })}><option>SQ</option><option>RQ</option></select>
+            <div className="flex-1"><QuotationRefPicker id={id} type={resv.type} value={resv.q?.id ?? null} label={resv.q?.no} onChange={(q) => setResv({ ...resv, q: q ? { id: q.id, no: q.no } : null })} /></div></div>}</Field>
+          <Field label={`Qty dicadangkan (${pn.uom})`} hint="0 = lepas cadangan (mis. project batal).">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={resv.qty} onChange={(e) => setResv({ ...resv, qty: Number(e.target.value) })} />}</Field>
+          <Field label="Keterangan" required>{(id) => <input id={id} className="input" value={resv.note} onChange={(e) => setResv({ ...resv, note: e.target.value })} />}</Field>
+        </div>}
+      </Modal>
     </>
   )
 }

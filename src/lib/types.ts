@@ -35,7 +35,8 @@ export interface Quotation {
 export interface QuotationRevision { id: string; quotation_id: string; rev: number; header: Quotation; items: QuotationItem[]; note: string; created_by_name: string; created_at: string }
 /** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
 export interface Issuer { name: string; address: string; phone: string; email: string }
-export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string }
+export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string
+  /** Harga modal (IDR/unit) & markup % — internal Sales, tidak dicetak. */ cost_price?: number | null; markup_pct?: number | null }
 export interface PnRequest {
   id: string; quotation_id: string | null; quotation_item_id: string | null; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
@@ -123,6 +124,13 @@ export interface PurchaseOrder {
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   ship_attn: string; signer_name: string; signer_title: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null; project_name: string; project_code: string; pib_cn: string; ph_storage_cost: number
+  /** Biaya total IDR: kurs biaya (Rp per 1 mata uang PO) & biaya lain-lain (IDR). */ cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
+}
+export interface OtherCost { label: string; amount: number }
+/** Rincian biaya PO/RO dalam IDR (po_ro_cost). */
+export interface DocCost {
+  currency: string; sub: number; less: number; vat: number; total: number; rate: number | null; rate_source: 'IDR' | 'cost' | 'print' | null; goods_idr: number | null
+  freight: number; duty: number; exp_freight: number; ph_storage: number; other_costs: OtherCost[]; other: number; total_idr: number | null; factor: number | null
 }
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
@@ -141,6 +149,7 @@ export interface RepairOrder {
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   signer_name: string; signer_title: string
   /** Isian tambahan (tidak dicetak). */ rq_id: string | null; pib_cn: string; ph_storage_cost: number
+  cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
 }
 export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number; mt_id?: string | null; mt_item_id?: string | null }
 
@@ -151,7 +160,7 @@ export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded'; received_by_name: string; created_at: string
-  received_by_signature?: string | null; others_note?: string
+  received_by_signature?: string | null; others_note?: string; received_by?: string
 }
 export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean
@@ -161,10 +170,11 @@ export interface RnItem {
 }
 
 export type LotStatus = 'Available' | 'Hold' | 'Rejected'
-export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'DELIVERY' | 'RETURN' | 'RETURN_HOLD'
+export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'DELIVERY' | 'RETURN' | 'RETURN_HOLD' | 'ADJUST'
 export interface StockLot {
   id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
   status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
+  /** Harga modal manual (IDR/unit); null = dari PO asal. Tidak ditampilkan ke Store. */ unit_cost_idr?: number | null
 }
 export interface StockSummary {
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
@@ -175,17 +185,26 @@ export interface LedgerRow {
   doc_type: string; doc_id: string; doc_no: string; doc_line_id: string | null; jo_id: string | null; mt_id: string | null; note: string; created_by: string
 }
 export interface StockOpening { id: string; no: string; so_date: string; reference: string; note: string; created_at: string }
+export const ADJ_REASONS = ['Selisih stock opname', 'Rusak', 'Hilang', 'Kedaluwarsa', 'Lainnya'] as const
+export interface StockAdjustment {
+  id: string; no: string; adj_date: string; reason: (typeof ADJ_REASONS)[number]; note: string; status: 'Pending' | 'Approved' | 'Rejected'
+  created_by: string; created_by_name: string; created_at: string; decided_by_name: string; decided_at: string | null; decision_note: string
+}
+export interface StockAdjustmentItem { id: string; adjustment_id: string; line_no: number; lot_id: string; part_number_id: string; pn: string; description: string; lot_label: string; qty: number; qty_lot_before: number }
+/** Cadangan stok per PN per RQ/SQ (stock_reservation_list). */
+export interface StockReservation { part_number_id: string; pn: string; quotation_id: string; quotation_no: string; customer: string; active: boolean; qty: number; note: string; updated_at: string }
+export interface StockBorrow { id: string; at: string; part_number_id: string; qty: number; qty_open: number; borrower_quotation_id: string | null; lenders: string; doc_type: string; doc_id: string; doc_no: string; reason: string; created_by_name: string; repaid_at: string | null }
 
 export interface PickList {
   id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
   return_at: string; categories: string[]; received_by_name: string; on_duty_name: string; status: 'Issued' | 'Pending Verification' | 'Verified'
-  verified_condition: 'Available' | 'Hold' | null; note: string; created_at: string; verified_at: string | null
+  verified_condition: 'Available' | 'Hold' | null; note: string; created_at: string; verified_at: string | null; created_by?: string
 }
 export interface PickListItem { id: string; pick_list_id: string; line_no: number; mt_item_id: string; ref_item_id: string | null; part_number_id: string; pn: string; description: string; qty: number; uom: string; remarks: string }
 
 export interface DeliveryOrder {
   id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>
-  comment: string; received_by_name: string; shipped_by_name: string; us_component_id: string | null; created_at: string
+  comment: string; received_by_name: string; shipped_by_name: string; shipped_by?: string; us_component_id: string | null; created_at: string
   your_ref_date: string | null; our_ref_date: string | null; note?: string
   /** DO ke vendor untuk RO (jenis Material). */
   ro_id: string | null

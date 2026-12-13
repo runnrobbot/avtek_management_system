@@ -18,6 +18,7 @@ import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Colum
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
 
@@ -60,6 +61,7 @@ function DoForm() {
   const { profile } = useAuth()
   const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', comment: '', note: '', shipped_by_name: profile?.full_name ?? '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
+  const [borrow, setBorrow] = useState<string | null>(null)
   // RO: tujuan = vendor RO, (3) Ref Customer = Reference RO, (5) Reff Internal = nomor RO, (6) tanggal RO, item dari RO
   const pickRo = async (rid: string) => {
     setRoId(rid); setComp(null); if (rid) setQRef(null); const r = ros.data?.find((x) => x.id === rid); if (!r) return
@@ -94,11 +96,11 @@ function DoForm() {
     if (!h.deliver_to.trim()) return setErr('Address Destination wajib diisi.')
     if (lines.some((l) => !l.pn.trim() || !l.description.trim() || !(l.qty > 0))) return setErr('Setiap item wajib Description, Part Number, dan Qty > 0.')
     try {
-      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, us_component_id: comp?.id ?? null, ro_id: roId || null, quotation_id: roId ? null : qRef?.id ?? null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
+      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, us_component_id: comp?.id ?? null, ro_id: roId || null, quotation_id: roId ? null : qRef?.id ?? null, borrow_reason: borrow ?? '', docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, shipped_by_name: h.shipped_by_name, note: h.note } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
-    } catch (e) { setErr((e as Error).message) }
+    } catch (e) { const m = (e as Error).message; setErr(m); if (/dicadangkan/.test(m) && borrow === null) setBorrow('') }
   })
   return (
     <>
@@ -151,6 +153,9 @@ function DoForm() {
           </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
+        {borrow !== null && <Alert kind="warn" title="Pinjam stok cadangan project lain">
+          <p className="mb-2">Isi alasan darurat lalu simpan ulang. Pinjaman tercatat pada stok dan terganti otomatis saat pembelian untuk RQ/SQ DO ini datang.</p>
+          <input className="input" aria-label="Alasan pinjam" placeholder="Mis. AOG, customer menunggu" value={borrow} onChange={(e) => setBorrow(e.target.value)} /></Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan DO</Button></div>
       </PageBody>
     </>
@@ -186,7 +191,12 @@ function DoDetail() {
   return (
     <>
       <PageHeader title={`Delivery Order ${d.no}`} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={d.deliver_to.split('\n')[0]}
-        actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} /></>} />
+        actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} />
+          <CorrectionButton doc="do" id={d.id} ownerId={d.shipped_by} title={`DO ${d.no}`} onSaved={reload} values={d as unknown as Record<string, unknown>}
+            fields={[{ key: 'deliver_to', label: 'Address Destination', type: 'textarea', required: true }, { key: 'your_ref', label: 'Your Ref' }, { key: 'our_ref', label: 'Our Ref' }, { key: 'received_by_name', label: 'Received by' },
+              { key: 'comment', label: 'Comment', type: 'textarea' }, { key: 'note', label: 'Catatan', type: 'textarea' }]}
+            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'Serial Number' }, { key: 'remarks', label: 'Remarks' }]}
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} /></>} />
       <PageBody>
         <Card title="Header (AT-031)">
           <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} />

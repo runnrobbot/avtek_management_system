@@ -7,6 +7,8 @@ import { sb } from '@/lib/supabase'
 import { listAll, must, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
+import { CostPanel } from '@/components/CostPanel'
+import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
@@ -209,6 +211,12 @@ function RoDetail() {
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Repair Order {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: r.no }]} subtitle={r.vendor_name}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/ro')}>Daftar</Button><PrintButton kind="ro" id={r.id} />
+          {r.status !== 'Cancelled' && <CorrectionButton doc="ro" id={r.id} ownerId={r.created_by} title={`RO ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
+            fields={[{ key: 'reference', label: 'Reference' }, { key: 'buyer', label: 'Buyer' }, { key: 'ship_via', label: 'Ship via' }, { key: 'method', label: 'Method' }, { key: 'terms', label: 'Terms' }, { key: 'fob', label: 'FOB' },
+              { key: 'discount', label: 'Discount', type: 'money' }, { key: 'vat_rate', label: 'PPN (%)', type: 'number' },
+              { key: 'vendor_lines', label: 'Vendor (per baris)', type: 'lines' }, { key: 'bill_lines', label: 'Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: 'Ship To (per baris)', type: 'lines' }, { key: 'comments', label: 'Comments (per baris)', type: 'lines' }]}
+            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'Serial Number' }, { key: 'remarks', label: 'Remaks' }, { key: 'unit_price', label: 'Unit price', type: 'money' }]}
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />}
           {canDo(role, 'rn.create') && (r.status === 'Issued' || r.status === 'Partially Received') && <Button icon={PackageCheck} onClick={() => nav(`/receiving/new?source=RO&ro=${r.id}`)}>Terima kembali (RN)</Button>}</>} />
       <PageBody>
         <Card title="Header">
@@ -228,6 +236,7 @@ function RoDetail() {
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
         <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
+        <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={r.status !== 'Cancelled'} />
         <ExtraFieldsPanel canEdit={canDo(role, 'ro.create')} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
           { key: 'rq_id', label: 'RQ No.', type: 'quotation', qtype: 'RQ', qlabel: rqNo, hint: 'Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut.' },
           { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },

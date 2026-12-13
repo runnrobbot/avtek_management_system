@@ -17,6 +17,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
 import { RelatedPdr } from '@/components/RelatedPdr'
@@ -252,6 +253,9 @@ function JoDetail() {
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Job Order {j.jo_no}<StatusBadge value={j.status} /></span>} crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: j.jo_no }]} subtitle={`${j.customer_name} · ${j.part_description}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/jo')}>Daftar</Button><PrintButton kind="jo" id={j.id} />
+          <CorrectionButton doc="jo" id={j.id} ownerId={j.created_by} title={`JO ${j.jo_no}`} onSaved={reload} values={j as unknown as Record<string, unknown>}
+            fields={[{ key: 'cust_ro', label: 'Cust. RO' }, { key: 'amendment', label: 'Amendment' }, { key: 'part_description', label: 'Part Description' }, { key: 'pn', label: 'P/N' }, { key: 'sn', label: 'S/N' },
+              { key: 'qty_text', label: 'Qty' }, { key: 'wo', label: 'WO' }, { key: 'location_code', label: 'Location code' }, { key: 'main_work', label: 'Main Work', type: 'textarea', required: true }, { key: 'additional_work', label: 'Additional Work', type: 'textarea' }]} />
           {canCreateMt(role, pages) && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={CalendarClock} onClick={() => { setEcd(j.ecd ?? ''); setEcdOpen(true) }}>Ubah ECD</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => { setDoneDate(today()); setClose(true) }}>Tutup JO</Button>}</>} />

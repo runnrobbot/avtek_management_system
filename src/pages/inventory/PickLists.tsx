@@ -15,6 +15,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
 type Row = PickList & { material_tickets: { no: string } | null; job_orders: { jo_no: string } | null }
@@ -85,6 +86,10 @@ function PlDetail() {
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/picklists')}>Daftar</Button>
           <PrintButton kind="pl" id={p.id} />
+          <CorrectionButton doc="pl" id={p.id} ownerId={p.created_by} title={`${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`} onSaved={reload} values={p as unknown as Record<string, unknown>}
+            fields={[{ key: 'name', label: 'Name', required: true }, { key: 'wo', label: 'WO' }, ...(p.kind === 'ISSUE' ? [{ key: 'take_at', label: 'Take at' }] : [{ key: 'return_at', label: 'Return at' }]),
+              { key: 'received_by_name', label: 'Received by' }, { key: 'on_duty_name', label: 'On duty' }, { key: 'note', label: 'Catatan', type: 'textarea' }]}
+            itemFields={[{ key: 'remarks', label: 'Remaks' }]} items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />
           {p.kind === 'ISSUE' && canDo(role, 'pl.return') && anyReturnable && <Button icon={Undo2} onClick={() => { setRet(Object.fromEntries(items.map((i) => [i.id, { qty: 0, remarks: '' }]))); setRetNote('') }}>Kembalikan material berlebih</Button>}
           {p.kind === 'RETURN' && p.status === 'Pending Verification' && canDo(role, 'pl.verify') && <><Button v="secondary" onClick={() => { setVerify('Hold'); setVNote('') }}>Verifikasi → Hold</Button><Button v="success" icon={ShieldCheck} onClick={() => { setVerify('Available'); setVNote('') }}>Verifikasi → Available</Button></>}
         </>} />

@@ -35,6 +35,7 @@ const Delivery = lazy(() => import('@/pages/inventory/Delivery'))
 const Stock = lazy(() => import('@/pages/inventory/Stock'))
 const Ledger = lazy(() => import('@/pages/inventory/Ledger'))
 const StockOpening = lazy(() => import('@/pages/inventory/StockOpening'))
+const StockAdjustments = lazy(() => import('@/pages/inventory/StockAdjustments'))
 const UsComponents = lazy(() => import('@/pages/us/UsComponents'))
 const JobOrders = lazy(() => import('@/pages/us/JobOrders'))
 const ProductionMonitor = lazy(() => import('@/pages/us/ProductionMonitor'))
@@ -89,6 +90,7 @@ function Gate() {
           <Route path="/delivery/*" element={g('do', <Delivery />)} />
           <Route path="/stock" element={g('stock', <Stock />)} />
           <Route path="/stock/opening" element={g('so', <StockOpening />)} />
+          <Route path="/stock/adjustments" element={g('so', <StockAdjustments />)} />
           <Route path="/stock/:pnId" element={g('stock', <Stock />)} />
           <Route path="/ledger" element={g('ledger', <Ledger />)} />
           <Route path="/us/*" element={g('us', <UsComponents />)} />

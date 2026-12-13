@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Wallet, type LucideIcon,
+  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Wallet, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 import type { Role } from '@/lib/types'
@@ -33,6 +33,7 @@ export const NAV: NavSection[] = [
     { to: '/stock', label: 'Inventory Stock', icon: Boxes, read: 'stock', short: 'Stok' },
     { to: '/ledger', label: 'Stock Ledger', icon: ScrollText, read: 'ledger' },
     { to: '/stock/opening', label: 'Saldo Awal / Stock Opname', icon: Archive, read: 'so' },
+    { to: '/stock/adjustments', label: 'Koreksi Stok', icon: MinusCircle, read: 'so' },
   ] },
   { title: 'US Component', items: [
     { to: '/us', label: 'US Component Monitoring', icon: Plane, read: 'us', short: 'US' },

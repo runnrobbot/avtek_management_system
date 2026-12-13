@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ListPlus, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Calculator, ListPlus, Plus, Save, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -21,8 +21,8 @@ import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string }
-const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '' })
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number }
+const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0 })
 /** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
@@ -45,7 +45,7 @@ export default function QuotationForm() {
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
-    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '' })))
+    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0) })))
   }, [existing.data])
   if (existing.loading && id) return <Spinner />
   if (existing.error) return <PageBody><ErrorState error={existing.error} retry={existing.reload} /></PageBody>
@@ -54,6 +54,25 @@ export default function QuotationForm() {
   const toggleCond = (c: string) => setH((x) => { const ls = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: (ls.includes(c) ? ls.filter((y) => y !== c) : [...ls, c]).join('\n') } })
   const applyTpl = (ls: string[]) => setH((x) => { const cur = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: [...cur, ...ls.filter((l) => !cur.includes(l))].join('\n') } })
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  /** Harga jual = Harga modal (IDR) × (1 + Markup %), dikonversi ke mata uang quotation (USD memakai kurs cetak). */
+  const sellPrice = (cost: number, m: number) => {
+    const idr = cost * (1 + (m || 0) / 100)
+    if (h.currency === 'USD') return cv.fx_rate > 0 ? Math.round((idr / cv.fx_rate) * 100) / 100 : null
+    return Math.round(idr * 100) / 100
+  }
+  const setCost = (i: number, p: Partial<Pick<Line, 'cost_price' | 'markup_pct'>>) => {
+    const l = { ...lines[i], ...p }; const sp = l.cost_price > 0 ? sellPrice(l.cost_price, l.markup_pct) : null
+    setL(i, sp == null ? p : { ...p, unit_price: sp })
+  }
+  const loadCost = (i: number) => act.run(async () => {
+    const l = lines[i]; if (!l.part_number_id) return
+    try {
+      const [c] = await rpc<{ avg_cost: number | null; last_cost: number | null }[]>('pn_costs', { p_ids: [l.part_number_id] })
+      const v = Number(c?.avg_cost ?? c?.last_cost ?? 0)
+      if (!v) return toast('warning', `Harga modal ${l.pn} belum tersedia (belum ada lot dari PO / harga manual).`)
+      setCost(i, { cost_price: v }); toast('success', `Harga modal ${l.pn}: ${fmtMoney(v, 'IDR')}${c?.avg_cost ? ' (rata-rata stok)' : ' (terakhir)'}`)
+    } catch (e) { toast('error', (e as Error).message) }
+  })
   const tot = quoteTotals(lines.map((l) => ({ qty: l.qty || 0, unit_price: l.unit_price || 0 })), h.tax_rate)
   const save = () => act.run(async () => {
     setErr(null)
@@ -68,7 +87,7 @@ export default function QuotationForm() {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
         p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
-        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section })),
+        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section, cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
       })
       const cp = currencyPayload(cv, h.currency)
       if (cp.print_currency || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
@@ -133,6 +152,15 @@ export default function QuotationForm() {
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
                     <Field label="Remarks" hint="Tercetak di kolom Remarks." className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.note} onChange={(e) => setL(i, { note: e.target.value })} />}</Field>
+                    <div className="grid items-end gap-3 rounded-lg bg-ink-50 p-2.5 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
+                      <Field label="Harga modal / unit (IDR)" hint="Internal, tidak dicetak." className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.cost_price} onChange={(n) => setCost(i, { cost_price: n })} />}</Field>
+                      <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" step="any" className="input" value={l.markup_pct} onChange={(e) => setCost(i, { markup_pct: Number(e.target.value) })} />}</Field>
+                      <div className="flex flex-wrap items-center gap-2 text-[12.5px] sm:col-span-2 lg:col-span-7">
+                        {l.part_number_id && <Button size="sm" v="secondary" icon={Calculator} busy={act.busy} onClick={() => void loadCost(i)}>Ambil harga modal stok</Button>}
+                        {l.cost_price > 0 && (h.currency === 'USD' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi kurs (Rp per 1 USD) pada Header agar harga jual dihitung.</span>
+                          : <span className="text-ink-500">Harga jual = {fmtMoney(l.cost_price, 'IDR')} × {1 + (l.markup_pct || 0) / 100}{h.currency === 'USD' ? ` ÷ ${cv.fx_rate}` : ''} → Unit price</span>)}
+                      </div>
+                    </div>
                     <div className="sm:col-span-6 lg:col-span-12"><PriceHistory key={`${l.part_number_id ?? ''}|${l.pn}`} pn={l.pn} partNumberId={l.part_number_id} excludeQuotationId={id} onUse={(n) => setL(i, { unit_price: n })} /></div>
                     <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></div>
                   </div>

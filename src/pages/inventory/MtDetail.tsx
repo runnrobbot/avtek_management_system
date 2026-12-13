@@ -46,7 +46,7 @@ export default function MtDetail() {
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
   const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; remarks: string }> | null>(null)
-  const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[] })
+  const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[], borrow_reason: '' }); const [needBorrow, setNeedBorrow] = useState(false)
   // edit MT: pemilik (atau Purchasing untuk interchange PN) mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
   const [editReq, setEditReq] = useState(false); const [editOpen, setEditOpen] = useState(false)
   const [ed, setEd] = useState<EditState | null>(null)
@@ -186,7 +186,7 @@ export default function MtDetail() {
         footer={<><Button v="secondary" onClick={() => setIssue(null)}>Batal</Button><Button busy={act.busy} disabled={!plHead.name.trim()} onClick={() => issue && void run(async () => {
           const lines = Object.entries(issue).filter(([, x]) => x.qty > 0).map(([mt_item_id, x]) => ({ mt_item_id, qty: x.qty, remarks: x.remarks }))
           if (!lines.length) throw new Error('Isi qty minimal satu item.')
-          const plId = await rpc<string>('pl_issue', { p_mt_id: m.id, p: plHead, p_lines: lines }); nav(`/picklists/${plId}`)
+          const plId = await rpc<string>('pl_issue', { p_mt_id: m.id, p: plHead, p_lines: lines }).catch((e: Error) => { if (/dicadangkan/.test(e.message)) setNeedBorrow(true); throw e }); nav(`/picklists/${plId}`)
         }, 'Pick List diterbitkan; stok berkurang dan tercatat di ledger.')}>Keluarkan material</Button></>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -196,6 +196,9 @@ export default function MtDetail() {
             <Field label="TAKE AT" hint="Kosong = jam sekarang">{(fid) => <input id={fid} type="time" className="input" value={plHead.take_at} onChange={(e) => setPlHead({ ...plHead, take_at: e.target.value })} />}</Field>
           </div>
           <div className="flex flex-wrap gap-2">{CATS.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={plHead.categories.includes(c)} onChange={(e) => setPlHead({ ...plHead, categories: e.target.checked ? [...plHead.categories, c] : plHead.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
+          {needBorrow && <Alert kind="warn" title="Pinjam stok cadangan project lain">
+            <p className="mb-2">Sebagian stok dicadangkan untuk RQ/SQ lain. Dalam keadaan darurat isi alasannya; pinjaman tercatat dan terganti otomatis saat pembelian untuk project MT ini datang.</p>
+            <input className="input" aria-label="Alasan pinjam" placeholder="Mis. AOG, menunggu PO" value={plHead.borrow_reason} onChange={(e) => setPlHead({ ...plHead, borrow_reason: e.target.value })} /></Alert>}
           {issue && Object.keys(issue).length === 0 && <Alert kind="info">Tidak ada saldo MT yang tersisa.</Alert>}
           {items.filter((i) => issue?.[i.id]).map((i) => { const x = issue![i.id]; return (
             <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-5">

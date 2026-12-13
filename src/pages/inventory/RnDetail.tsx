@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, Sta
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ExtraFieldsPanel } from '@/components/ExtraFieldsPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
@@ -79,7 +80,13 @@ export default function RnDetail() {
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Receiving Notice {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
-        actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} /></>} />
+        actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} />
+          <CorrectionButton doc="rn" id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
+            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty dan hasil inspeksi tidak dikoreksi di sini."
+            fields={[{ key: 'supplier', label: 'Supplier', required: true }, { key: 'your_ref', label: 'Your Ref' }, { key: 'your_ref_date', label: 'Your Ref date', type: 'date' }, { key: 'our_ref', label: 'Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
+              { key: 'nonconformity', label: 'Nonconformity', type: 'textarea' }, { key: 'suggestion', label: 'Suggestion', type: 'textarea' }, { key: 'others_note', label: 'Others', type: 'textarea' }]}
+            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'S/N' }, { key: 'batch_lot', label: 'Batch/Lot' }, { key: 'condition', label: 'Kondisi' }, { key: 'shelf_life', label: 'Shelf life' }, { key: 'expiry_date', label: 'Expiry', type: 'date' }]}
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} /></>} />
       <PageBody>
         {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">{r.source === 'US'
           ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya, lalu Store memutuskan Accepted atau Rejected.'
