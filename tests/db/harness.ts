@@ -4,7 +4,7 @@ import path from 'node:path'
 
 /* Menjalankan migration SQL asli di PGlite (PostgreSQL WASM).
    Skema `auth` dan `storage` Supabase diganti stub minimal: auth.users, auth.uid() dari setting request.jwt.claim.sub,
-   storage.buckets/objects + storage.foldername(). Ini menguji SQL, RPC, constraint, dan RLS — BUKAN koneksi Supabase sungguhan. */
+   storage.buckets/objects + storage.foldername(). Ini menguji SQL, RPC, constraint, dan RLS â€” BUKAN koneksi Supabase sungguhan. */
 const STUB = `
 create role anon nologin; create role authenticated nologin;
 create schema auth;
@@ -32,6 +32,19 @@ export class TestDb {
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
       try { await db.exec(readFileSync(path.join(dir, f), 'utf8')) } catch (e) { throw new Error(`Migration ${f} gagal: ${(e as Error).message}`) }
     }
+    // Seperti Supabase: objek dimiliki role `postgres` yang BUKAN superuser (BYPASSRLS). Fungsi security definer berjalan sebagai role ini.
+    if (process.env.DB_NONSUPER) await db.exec(`
+      create role supa_owner nosuperuser bypassrls; grant usage, create on schema public, auth, storage to supa_owner;
+      grant all on all tables in schema auth, storage to supa_owner; grant execute on all functions in schema auth, storage to supa_owner;
+      do $$ declare r record; begin
+        for r in select format('%s %s', case c.relkind when 'r' then 'table' when 'v' then 'view' when 'S' then 'sequence' when 'm' then 'materialized view' end, c.oid::regclass) obj
+                 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'v', 'm') loop
+          execute 'alter ' || r.obj || ' owner to supa_owner'; end loop;
+        for r in select p.oid::regprocedure f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' loop
+          execute 'alter function ' || r.f || ' owner to supa_owner'; end loop;
+        for r in select t.typname from pg_type t join pg_namespace n on n.oid = t.typnamespace where n.nspname = 'public' and t.typtype in ('e', 'd') loop
+          execute format('alter type public.%I owner to supa_owner', r.typname); end loop;
+      end $$;`)
     return new TestDb(db)
   }
   /** Membuat user lewat auth.users (memicu trigger profil), lalu mengaktifkan role-nya sebagai superuser (setara bootstrap SQL). */

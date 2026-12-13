@@ -2127,5 +2127,6 @@
 "Your Ref date": "Your Ref date",
 "Our Ref date": "Our Ref date",
 "Cust. RO": "Cust. RO",
-"Part Description": "Part Description"
+"Part Description": "Part Description",
+"Akses ditolak: Anda tidak berwenang untuk aksi ini. ({0})": "Access denied: you are not authorized for this action. ({0})"
 }

@@ -16,7 +16,8 @@ export function toDbError(e: PostgrestError | Error | { message?: string; code?:
   // .single() tanpa baris (atau baris tidak boleh dibaca RLS) dan ID di URL yang bukan UUID → halaman 404
   const details = 'details' in e && typeof e.details === 'string' ? e.details : ''
   if ((code === 'PGRST116' && /\b0 rows\b|no rows/i.test(`${details} ${msg}`)) || (code === '22P02' && /uuid/i.test(msg))) return new DbError('Data tidak ditemukan atau Anda tidak memiliki akses.', 'NOT_FOUND')
-  if (code === '42501') return new DbError(msg.includes('Akses ditolak') || msg.includes('belum aktif') ? msg : 'Akses ditolak: Anda tidak berwenang untuk aksi ini.', code)
+  // pesan asli database ikut ditampilkan agar penyebab (mis. grant/tabel yang ditolak) dapat dilacak
+  if (code === '42501') return new DbError(msg.includes('Akses ditolak') || msg.includes('belum aktif') ? msg : `Akses ditolak: Anda tidak berwenang untuk aksi ini. (${msg})`, code)
   if (code === '23505') return new DbError('Data sudah ada (duplikat). Periksa kode/nama yang dimasukkan.', code)
   if (code === '23514') return new DbError('Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.', code)
   if (code === 'PGRST301' || /JWT/i.test(msg)) return new DbError('Sesi berakhir. Silakan login kembali.', code)
