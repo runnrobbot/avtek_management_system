@@ -3,7 +3,9 @@ import type { WorkPackage } from '@/forms/dto'
 export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager' | 'quality'
 export type CivMil = 'Civil' | 'Military'
 export type ShopLine = 'Workshop' | 'Hangar'
-export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
+export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'EXPENDABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
+/** Urutan pilihan Material Category (form, filter, import Master PN). */
+export const MAT_CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'EXPENDABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 export type DocType = 'part_number' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string; signature?: string | null }
@@ -77,7 +79,8 @@ export const JO_TYPES: { value: JoType; label: string }[] = [
   { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' },
 ]
 export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM']
-export interface StageMh { plan?: number; actual?: number }
+/** Per tahap produksi: man-hours plan/actual dan progress 0–100%. */
+export interface StageMh { plan?: number; actual?: number; pct?: number }
 export interface UsComponent {
   id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
   manufacturer: string; reason: string; docs_attached: string[]; manual_ref: string; capability: 'Review' | 'Capable' | 'No Cap'; shop: string; shop_line: ShopLine; scope: string
@@ -114,6 +117,27 @@ export interface MtItem {
   /** PN baru yang diketik pemohon: Pending sampai Engineering mendaftarkannya (part_number_id masih kosong). */
   pn_status: 'OK' | 'Pending' | 'Rejected'; pn_request_id: string | null
   /** PN awal sebelum interchange oleh Purchasing (kosong bila tidak pernah diganti). */ original_pn?: string
+  /** Kelebihan qty PO di atas kebutuhan MT (MOQ) yang sudah disetujui MM dan belum dipakai. */ moq_extra?: number
+}
+
+/** Pengajuan perubahan item MT oleh Purchasing: ganti PN (Engineering + MM) dan/atau qty pembelian > kebutuhan (MM). */
+export interface MtItemChange {
+  id: string; mt_id: string; mt_item_id: string; line_no: number; pn: string; new_part_number_id: string | null; new_pn: string; po_qty: number | null; need_qty: number | null
+  reason: string; status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'; requested_by: string; requested_by_name: string; created_at: string
+  eng_by_name: string; eng_at: string | null; mm_by_name: string; mm_at: string | null; decided_at: string | null; decision_note: string
+}
+
+/** Pekerjaan lama dari rekap INCOMING US (monitoring saja; RN/MT/Job hanya nomor teks). */
+export interface UsLegacy {
+  id: string; date_input: string | null; estimate_svc: string | null; rn_no: string; customer: string; description: string; pn: string; sn: string; manufacturer: string
+  reason: string; docs_attached: string; mt_no: string; manual_ref: string; capability: string; job_no: string; shop: string; scope: string; status: string
+  mh_plan: number | null; mh_actual: number | null; svc_date: string | null; remarks: string; customer_wo: string; production_stages: Record<string, StageMh>; stage_note: string
+  active: boolean; created_at: string; updated_at: string; updated_by_name: string
+}
+/** Baris v_production_progress: komponen yang masih dikerjakan (US Component + pekerjaan lama). */
+export interface ProductionProgress {
+  kind: 'us' | 'legacy'; id: string; customer: string; description: string; pn: string; sn: string; job_no: string; shop: string; status: string
+  production_stages: Record<string, StageMh>; stage_note: string; pct: number; target_svc: string | null; updated_at: string
 }
 
 export interface PurchaseOrder {
@@ -181,6 +205,7 @@ export interface StockSummary {
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
   /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
+  /** Jumlah stok tersedia seluruh PN alternate (Alt. PN) yang terdaftar di Master. */ qty_alt_available: number
 }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number

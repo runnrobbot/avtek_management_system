@@ -12,7 +12,6 @@ import { quoteTotals } from '@/lib/rules'
 import type { Customer, Issuer, Quotation, QuotationItem } from '@/lib/types'
 import { CONDITION_TEMPLATES, DEFAULT_ISSUER, quoteNo } from '@/lib/quotation'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
-import { SignaturePad } from '@/components/ui/SignaturePad'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
@@ -27,13 +26,12 @@ const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom:
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
 export default function QuotationForm() {
-  const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
+  const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, profile } = useAuth(); const act = useAction()
   const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id], { live: false })
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
-  const [sig, setSig] = useState<string | null>(null)
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [wp, setWp] = useState<WorkPackage>({})
   const [intro, setIntro] = useState(DEFAULT_INTRO)
@@ -44,9 +42,11 @@ export default function QuotationForm() {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setSig(d.q.prepared_signature ?? null); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0) })))
   }, [existing.data])
+  // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
+  useEffect(() => { if (!id && profile) setH((x) => ({ ...x, prepared_by_name: x.prepared_by_name || profile.full_name, prepared_by_title: x.prepared_by_title || profile.title || '' })) }, [id, profile])
   if (existing.loading && id) return <Spinner />
   if (existing.error) return <PageBody><ErrorState error={existing.error} retry={existing.reload} /></PageBody>
   if (existing.data && existing.data.q.status !== 'Draft') return <PageBody><Alert kind="warn" title="Quotation tidak dapat diubah">Hanya quotation berstatus Draft yang dapat diubah. Kembalikan ke Draft (revisi) dari halaman detail.</Alert></PageBody>
@@ -86,7 +86,7 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: sig, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: profile?.signature ?? null, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section, cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
       })
       const cp = currencyPayload(cv, h.currency)
@@ -188,13 +188,15 @@ export default function QuotationForm() {
         <Card title="Narasi penutup" subtitle="Teks bebas di bawah Standard Conditions (opsional), mis. ucapan terima kasih, kontak, atau catatan khusus proyek. Tercetak seperti diketik.">
           <Field label="Narasi penutup">{(fid) => <textarea id={fid} className="input min-h-20" value={closing} onChange={(e) => setClosing(e.target.value)} placeholder="Contoh: Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja samanya kami ucapkan terima kasih." />}</Field>
         </Card>
-        <Card title="Prepared By & Authorized Signature" subtitle="Diisi manual; nama, jabatan, dan tanda tangan tercetak pada kolom Authorized Signature.">
+        <Card title="Prepared By & Authorized Signature" subtitle="Nama dan jabatan tercetak pada kolom Authorized Signature; tanda tangan diambil dari Profil akun yang menyimpan quotation.">
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="grid content-start gap-4 sm:grid-cols-2">
               <Field label="Prepared By" required>{(fid) => <input id={fid} className="input" value={h.prepared_by_name} onChange={(e) => setH({ ...h, prepared_by_name: e.target.value })} placeholder="Nama penyusun" />}</Field>
               <Field label="Jabatan">{(fid) => <input id={fid} className="input" value={h.prepared_by_title} onChange={(e) => setH({ ...h, prepared_by_title: e.target.value })} placeholder="mis. Account Manager" />}</Field>
             </div>
-            <SignaturePad label="Tanda tangan digital (opsional)" value={sig} onChange={setSig} />
+            <div><p className="mb-1 text-xs font-semibold text-ink-700">Tanda tangan digital</p>
+              {profile?.signature ? <img src={profile.signature} alt="Tanda tangan" className="h-20 max-w-60 rounded-lg border border-ink-200 object-contain p-1" /> : <p className="text-[12.5px] text-ink-500">Belum ada tanda tangan digital — atur di halaman Profil.</p>}
+              <p className="mt-1 text-[11px] text-ink-500">Tanda tangan dari halaman Profil ikut tersimpan saat quotation disimpan.</p></div>
           </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}

@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { poTotals, purchaseNeed, searchTerm } from '@/lib/rules'
-import type { MaterialTicket, MtItem, Vendor } from '@/lib/types'
+import type { MaterialTicket, MtItem, MtItemChange, Vendor } from '@/lib/types'
 import { VendorPicker } from '@/components/shared'
 import { vendorLines } from '@/lib/rules'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -60,7 +60,10 @@ export default function PoForm() {
     const items = await must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', mtId).order('line_no'))
     const open = items.filter((i) => purchaseNeed(i) > 0)
     if (!open.length) { setErr(`MT ${m.no} tidak memiliki kebutuhan pembelian yang belum dipesan.`); return }
-    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null, moq_note: '' }))])
+    // MOQ yang disetujui MM (pengajuan perubahan item): qty dan alasannya langsung terisi
+    const moq = Object.fromEntries((await must<Pick<MtItemChange, 'mt_item_id' | 'reason'>[]>(sb().from('mt_item_changes').select('mt_item_id, reason')
+      .eq('mt_id', mtId).eq('status', 'Approved').not('po_qty', 'is', null).order('created_at'))).map((c) => [c.mt_item_id, c.reason]))
+    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i) + Number(i.moq_extra ?? 0), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null, moq_note: Number(i.moq_extra ?? 0) > 0 ? moq[i.id] ?? '' : '' }))])
   }, [mts])
   const dropMt = (id: string) => { setMts((x) => x.filter((m) => m.id !== id)); setMtLines((x) => x.filter((l) => l.mt.id !== id)) }
   // daftar MT pending (Approved, masih ada kebutuhan pembelian) yang dapat dipilih sekaligus untuk digabung ke PO
@@ -97,9 +100,12 @@ export default function PoForm() {
     if (!ml.length) return setErr('PO minimal berisi satu item dari Material Ticket yang disetujui.')
     const noV = ml.find((l) => !l.vendor)
     if (noV) return setErr(`${noV.item.pn} (MT ${noV.mt.no}): pilih vendor untuk item ini.`)
-    // MOQ: qty boleh melebihi kebutuhan MT asalkan alasan diisi; baris yang kebutuhannya sudah habis oleh baris lain ditolak
+    // MOQ: kelebihan qty di atas kebutuhan MT wajib sudah disetujui MM (pengajuan perubahan item di MT) dan beralasan;
+    // baris yang kebutuhannya sudah habis oleh baris lain ditolak
     const done = ml.find((l) => l.qty > 0 && (ex.get(l.key) ?? 0) >= l.qty)
     if (done) return setErr(`${done.item.pn} (MT ${done.mt.no}): kebutuhan pembelian sudah tertutup baris lain; hapus baris ini atau kurangi qty baris lain.`)
+    const over = ml.find((l) => { const e = ml.filter((o) => o.item.id === l.item.id).reduce((s, o) => s + (ex.get(o.key) ?? 0), 0); return e > Number(l.item.moq_extra ?? 0) })
+    if (over) return setErr(`${over.item.pn} (MT ${over.mt.no}): qty melebihi kebutuhan MT. Kelebihan qty (MOQ) wajib diajukan lewat "Ajukan perubahan item" di MT dan disetujui Maintenance Manager (disetujui: ${fmtQty(Number(over.item.moq_extra ?? 0))} ${over.item.uom}).`)
     const noMoq = ml.find((l) => (ex.get(l.key) ?? 0) > 0 && !l.moq_note.trim())
     if (noMoq) return setErr(`${noMoq.item.pn} (MT ${noMoq.mt.no}): qty melebihi kebutuhan MT, isi alasan MOQ.`)
     const badMt = ml.find((l) => !(l.qty > 0) || l.unit_price < 0)
@@ -168,7 +174,7 @@ export default function PoForm() {
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
                       <Field label="Vendor" required={l.use} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate invalid={!!err && l.use && !l.vendor} value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
-                      {(ex.get(l.key) ?? 0) > 0 && <Field label="Alasan MOQ (dicetak di Comments)" required hint={`Qty PO melebihi kebutuhan MT sebanyak ${fmtQty(ex.get(l.key) ?? 0)} ${l.item.uom}. Data MT tidak berubah.`} className="sm:col-span-6 lg:col-span-12">{(id) =>
+                      {(ex.get(l.key) ?? 0) > 0 && <Field label="Alasan MOQ (dicetak di Comments)" required hint={`Qty PO melebihi kebutuhan MT sebanyak ${fmtQty(ex.get(l.key) ?? 0)} ${l.item.uom}; disetujui Maintenance Manager: ${fmtQty(Number(l.item.moq_extra ?? 0))} ${l.item.uom}.`} className="sm:col-span-6 lg:col-span-12">{(id) =>
                         <input id={id} className="input" value={l.moq_note} placeholder="Mis. MOQ VENDOR 10 EA" onChange={(e) => setML(i, { moq_note: e.target.value })} />}</Field>}
                       <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-4">
                         <Button size="sm" v="ghost" icon={Split} disabled={!l.use} onClick={() => splitML(i)}>Pecah ke vendor lain</Button>

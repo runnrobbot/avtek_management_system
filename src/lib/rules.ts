@@ -42,8 +42,7 @@ export function mtItemState(i: MtItem): MtItemState {
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
-/* Rumus total mengikuti sel workbook sampel (bukan ketentuan resmi; lihat Pending Confirmation):
-   AT-069: Total = Sub Total + Vat; "Other" ditampilkan tetapi tidak masuk Total.
+/* Rumus total (dipakai layar dan cetakan):
    AT-069: Total = (Sub Total − Other) + Vat. AT-107: Grand Total = (Sub Total − Discount) + PPN. Other/Discount = potongan (dikonfirmasi MM).
    RQ: Grand Total = Sub Total + Vat. */
 export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: number, other: number) => {

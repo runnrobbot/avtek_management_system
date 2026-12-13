@@ -1,5 +1,6 @@
 import { fdate, acct, round2 } from './fmt'
 import { BOLD, type Bound, type Spec } from './GridForm'
+import { poTotals, roTotals } from '@/lib/rules'
 
 /* Print DTO = HANYA field yang ada pada form AT asli. Data internal (shelf life, expiry, kondisi, status inspeksi,
    lampiran, catatan internal PO, dst.) tidak ikut — komponen cetak hanya menerima DTO, bukan baris database.
@@ -47,13 +48,11 @@ export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages:
 
 // ---------- PO · AT-069
 export interface POPrint { attn: string; signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
-/* Rumus mengikuti sel workbook AT-069 apa adanya: Sub Total = Σ(Qty×Unit Price); Vat = Sub Total × rate (K45 = K43×11%);
-   Total = Sub Total + Vat (K46 = K43+K45). "Other" (K44) hanya ditampilkan — Pending Confirmation. */
-export const poTotals = (p: { items: { qty: number; price: number }[]; other: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const net = round2(sub - (p.other || 0)); const vat = round2(net * p.vatRate / 100); return { sub, other: round2(p.other), vat, total: round2(net + vat) } }
+/* Total PO memakai poTotals (lib/rules, sama dengan layar): Total = (Sub Total − Other) + Vat. */
 export const PO_SPEC: Spec = { key: 'PO', data: ['K4:K6', 'D14:D18', 'C21:K21', 'C26:K41', 'K43:K46', 'C44:C45'], items: { first: 26, last: 41, mode: 'grow', styleRow: 26 }, head: [23, 24], logo: 'Picture 2', overlays: { comments: { from: 'C45', to: 'E47', font: 10 }, attach: { from: 'F49', to: 'I55', font: 10 } } }
 export const PO_ATTACH = ['☐ Certificate of Conformance', '☐ DAC Form 21-18 Rev.1 (10/05)', '☐ FAA Form 8130 / JAR Form 1', '☐ Certificate of Origin', '☐ Packing Slip']
 export function bindPO(p: POPrint): { bound: Bound; pages: number } {
-  const t = poTotals({ items: p.items, other: p.other, vatRate: p.vatRate }); const dec = 2
+  const t = poTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.other); const dec = 2
   const c: Record<string, string> = { J18: p.attn ? 'Attn : ' + p.attn : '', D54: p.signerName, D55: p.signerTitle, K4: p.no, K5: fdate(p.date, 'd-mmm-yy'), K6: p.ref, C21: p.buyer, D21: p.shipVia, E21: p.method, I21: p.terms, K21: p.fob, C44: ' Internal REF : ' + p.internalRef, C45: '', J45: `Vat (${p.vatRate}%)`, K43: acct(p.cur, t.sub, dec), K44: acct(p.cur, t.other, dec), K45: acct(p.cur, t.vat, dec), K46: acct(p.cur, t.total, dec) }
   p.vendorLines.slice(0, 5).forEach((l, i) => { c['D' + (14 + i)] = l })
   const rows = p.items.map((i, k) => ({ C: String(k + 1), D: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: i.cond, I: i.lead, J: acct(p.cur, i.price, dec), K: acct(p.cur, round2(i.qty * i.price), dec) }))
@@ -62,12 +61,10 @@ export function bindPO(p: POPrint): { bound: Bound; pages: number } {
 
 // ---------- RO · AT-TBA
 export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
-/* Mengikuti sel workbook AT-TBA: PPN = Sub Total × rate (I39 = I37×11%); Grand Total = Sub Total + PPN (I40 = I37+I39).
-   "Discount" (I38) hanya ditampilkan — Pending Confirmation. */
-export const roTotals = (p: { items: { qty: number; price: number }[]; discount: number; vatRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.price, 0)); const net = round2(sub - (p.discount || 0)); const ppn = round2(net * p.vatRate / 100); return { sub, discount: round2(p.discount), ppn, grand: round2(net + ppn) } }
+/* Total RO memakai roTotals (lib/rules, sama dengan layar): Grand Total = (Sub Total − Discount) + PPN. */
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11 } } }
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
-  const t = roTotals({ items: p.items, discount: p.discount, vatRate: p.vatRate }); const cur = p.cur || 'IDR'
+  const t = roTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.discount); const cur = p.cur || 'IDR'
   const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, t.ppn, 2), I40: acct(cur, t.grand, 2) }
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
   const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, C: i.pn, D: i.sn, E: String(i.qty), F: i.uom, G: i.remarks, H: acct(cur, i.price, 2), I: acct(cur, round2(i.qty * i.price), 2) }))
@@ -156,4 +153,6 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
 export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
   requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
+/** Kotak kategori Pick List (AT-074): pilihan di sistem = kotak tercetak. */
+export const PL_CATEGORIES = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
 export interface PLPrint { /** (15) Pick List No. */ no: string; name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string }

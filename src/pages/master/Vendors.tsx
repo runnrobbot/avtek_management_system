@@ -9,7 +9,7 @@ import { must, toDbError } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import type { Vendor } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton } from '@/components/ui/primitives'
+import { ActiveBadge, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
@@ -18,7 +18,6 @@ import { VENDOR_SPEC } from '@/lib/masterSheet'
 
 type Form = Pick<Vendor, 'code' | 'name' | 'address' | 'contact' | 'country' | 'city' | 'province' | 'phone' | 'email' | 'active'>
 const EMPTY: Form = { code: '', name: '', address: '', contact: '', country: 'Indonesia', city: '', province: '', phone: '', email: '', active: true }
-const StatusBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'green' : 'red'}>{active ? 'Active' : 'Deactive'}</Badge>
 
 function VendorForm({ initial, onSaved, onClose }: { initial?: Vendor; onSaved: () => void; onClose: () => void }) {
   const toast = useToast()
@@ -90,7 +89,7 @@ export default function Vendors() {
     { key: 'addr', header: 'Alamat', cell: (c) => <span className="line-clamp-2 max-w-72 whitespace-pre-line text-ink-600">{c.address || '-'}</span> },
     { key: 'country', header: 'Negara', sortKey: 'country', cell: (c) => c.country || '-' },
     { key: 'phone', header: 'Telepon', cell: (c) => c.phone || '-' },
-    { key: 'st', header: 'Status', cell: (c) => <span className="inline-flex items-center gap-2"><StatusBadge active={c.active} />{can && <Button size="sm" v="ghost" icon={Power} onClick={(e) => { e.stopPropagation(); setToggle(c) }}>{c.active ? 'Deactive' : 'Active'}</Button>}</span> },
+    { key: 'st', header: 'Status', cell: (c) => <span className="inline-flex items-center gap-2"><ActiveBadge active={c.active} />{can && <Button size="sm" v="ghost" icon={Power} onClick={(e) => { e.stopPropagation(); setToggle(c) }}>{c.active ? 'Deactive' : 'Active'}</Button>}</span> },
   ]
   return (
     <>
@@ -108,7 +107,7 @@ export default function Vendors() {
       {edit && <VendorForm initial={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setView(null); t.reload() }} />}
       <Drawer open={!!view} onClose={() => setView(null)} title={view?.name ?? ''} footer={can && view && <><Button v="secondary" icon={Power} onClick={() => setToggle(view)}>{view.active ? 'Deactive' : 'Active'}</Button><Button icon={Pencil} onClick={() => setEdit(view)}>Ubah</Button></>}>
         {view && <div className="space-y-4">
-          <KVGrid><KV k="Nama PIC" v={view.contact} /><KV k="Kode" v={view.code} /><KV k="Kota" v={view.city} /><KV k="Provinsi / State" v={view.province} /><KV k="Negara" v={view.country} /><KV k="Telepon" v={view.phone} /><KV k="Email" v={view.email} /><KV k="Status" v={<StatusBadge active={view.active} />} /></KVGrid>
+          <KVGrid><KV k="Nama PIC" v={view.contact} /><KV k="Kode" v={view.code} /><KV k="Kota" v={view.city} /><KV k="Provinsi / State" v={view.province} /><KV k="Negara" v={view.country} /><KV k="Telepon" v={view.phone} /><KV k="Email" v={view.email} /><KV k="Status" v={<ActiveBadge active={view.active} />} /></KVGrid>
           <div><p className="text-xs font-semibold text-ink-700">Alamat</p><p className="whitespace-pre-line text-[13px] text-ink-700">{view.address || '-'}</p></div>
           <VendorDocs vendorId={view.id} />
           <AttachmentsPanel docType="vendor" docId={view.id} canUpload={can} />

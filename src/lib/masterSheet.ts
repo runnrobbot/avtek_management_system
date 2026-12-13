@@ -3,7 +3,8 @@
  * Kolom dan tata letak mengikuti file template master (judul baris 1, judul kolom baris 2 mulai kolom B, data mulai baris 4).
  * Definisi yang sama dipakai untuk ekspor dan impor, jadi file hasil ekspor dapat diubah lalu diimpor kembali.
  */
-import type { MatCategory } from '@/lib/types'
+import { MAT_CATEGORIES, type MatCategory } from '@/lib/types'
+import { today } from '@/lib/format'
 import { downloadXlsx } from '@/lib/xlsx'
 
 export type Rec = Record<string, unknown> & { id: string }
@@ -32,13 +33,18 @@ export interface MasterSpec {
   parse: (get: (field: string) => string) => Record<string, unknown> | string
 }
 
-const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 /** Isian centang: Y/Ya/Yes/V/X/✓/√/1/TRUE (termasuk checkbox Excel) = dicentang; N/No/Tidak/0/FALSE/- = tidak; kosong = tidak. null = tidak dikenal. */
 export const capOf = (v: string): boolean | null => {
   const s = v.trim()
   if (/^(y|ya|yes|v|x|ok|1|true|benar|✓|✔|√|☑)$/i.test(s)) return true
   if (!s || /^(n|no|tidak|0|false|salah|-|✗|✘|☐)$/i.test(s)) return false
   return null
+}
+/** Material Category dari nama lengkap atau kode TYPE rekap Store (EXP, ROT, CON, TOOLS). null = tidak dikenal. */
+const CAT_CODE: Record<string, MatCategory> = { EXP: 'EXPENDABLE', ROT: 'ROTABLE', CON: 'CONSUMABLE', TOOL: 'TOOLS', TOOLS: 'TOOLS', CHEM: 'CHEMICAL' }
+export const categoryOf = (v: string): MatCategory | null => {
+  const s = v.trim().toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
+  return MAT_CATEGORIES.includes(s as MatCategory) ? (s as MatCategory) : CAT_CODE[s] ?? null
 }
 const CAP_HELP = 'Isi Y (atau V, X, ✓, √, 1, TRUE, checkbox Excel) bila dicentang; N untuk menghapus centang. Kosong = tidak dicentang (data baru) atau tidak diubah (perbarui).'
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -53,8 +59,9 @@ export const PN_SPEC: MasterSpec = {
     { field: 'description', header: 'DESCRIPTION', required: true, width: 36, help: 'Nama / deskripsi part.', value: f('description') },
     { field: 'pn', header: 'PART NUMBER', required: true, aliases: ['pn'], width: 22, help: 'Kode PN. Unik; PN yang sama dianggap data yang sudah terdaftar.', value: f('pn') },
     { field: 'alt_pn', header: 'ALT. PART NUMBER', aliases: ['alt_pn'], width: 20, help: 'Part number alternatif (opsional).', value: f('alt_pn') },
-    { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${CATS.join(', ')}.`, value: f('category') },
-    { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (ROT/CON); tidak perlu diisi.', value: f('type_code') },
+    { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${MAT_CATEGORIES.join(', ')}; kode TYPE EXP / ROT / CON / TOOLS juga diterima.`, value: f('category') },
+    { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (EXP/ROT/CON/TOOLS); tidak perlu diisi.', value: f('type_code') },
+    { field: 'uom', header: 'UOM', aliases: ['unit', 'satuan'], width: 8, help: 'Satuan, mis. EA, SET, CAN. Kosong = EA (data baru) atau tidak diubah (perbarui).', value: f('uom') },
     { field: 'manufacturer', header: 'MANUFACTURE', aliases: ['manufacturer'], width: 20, help: OPTIONAL, value: f('manufacturer') },
     { field: 'effectivity', header: 'EFFECTIVITY', width: 18, help: OPTIONAL, value: f('effectivity') },
     { field: 'cap_civil', header: 'CAP CIVIL', aliases: ['cap_civil'], width: 11, help: CAP_HELP, value: flag('cap_civil') },
@@ -67,12 +74,12 @@ export const PN_SPEC: MasterSpec = {
     const minRaw = g('min_stock').replace(/,/g, '.'); const min = minRaw === '' ? undefined : Number(minRaw)
     if (min !== undefined && !(min >= 0)) return `MIN STOCK "${g('min_stock')}" harus angka ≥ 0.`
     if (!g('description')) return 'Description kosong.'
-    const category = g('category').toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') as MatCategory
-    if (!CATS.includes(category)) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
+    const category = categoryOf(g('category'))
+    if (!category) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
     const civil = capOf(g('cap_civil')); const military = capOf(g('cap_military'))
     if (civil === null) return `${'CAP CIVIL'} "${g('cap_civil')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
     if (military === null) return `${'CAP MILITARY'} "${g('cap_military')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
-    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks'), ...(min !== undefined ? { min_stock: min } : {}) }
+    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks'), ...(g('uom') ? { uom: g('uom').toUpperCase() } : {}), ...(min !== undefined ? { min_stock: min } : {}) }
   },
 }
 
@@ -106,7 +113,6 @@ export const VENDOR_SPEC: MasterSpec = {
 
 // ---------------------------------------------------------------- template & ekspor
 
-const today = () => new Date().toISOString().slice(0, 10)
 /** Tata letak template: kolom A kosong, judul di baris 1, judul kolom di baris 2, baris 3 kosong, data mulai baris 4. */
 function dataSheet(spec: MasterSpec, body: string[][]) {
   return { name: 'Data', headerRow: 1, titleRow: 0, freeze: 3, widths: [3, ...spec.cols.map((c) => c.width ?? 18)],

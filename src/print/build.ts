@@ -18,13 +18,13 @@ const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i,
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
 const many = async <T,>(table: string, col: string, id: string) => must<T[]>(sb().from(table).select('*').eq(col, id).order('line_no'))
 
-/** Nama lengkap pengguna (penanda tangan) dari profil; kosong bila tidak ada / tidak terbaca. */
 /** Tanda tangan digital pemegang akun (diatur di halaman Profil). */
 async function personSig(id: string | null | undefined): Promise<string | null> {
   if (!id) return null
   const { data } = await sb().from('profiles').select('signature').eq('id', id).maybeSingle()
   return (data as { signature: string | null } | null)?.signature ?? null
 }
+/** Nama lengkap pengguna (penanda tangan) dari profil; kosong bila tidak ada / tidak terbaca. */
 async function personName(id: string | null | undefined): Promise<string> {
   if (!id) return ''
   const { data } = await sb().from('profiles').select('full_name, email').eq('id', id).maybeSingle()

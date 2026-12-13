@@ -5,7 +5,7 @@ import { sb } from '@/lib/supabase'
 import { toDbError } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { PN_SPEC } from '@/lib/masterSheet'
-import type { MatCategory, PartNumber } from '@/lib/types'
+import { MAT_CATEGORIES, type MatCategory, type PartNumber } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -13,7 +13,6 @@ import { Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { MasterIoButtons } from '@/components/MasterImport'
 
-export const CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 const typeOf = (c: MatCategory) => (c === 'ROTABLE' ? 'ROT' : c === 'CONSUMABLE' ? 'CON' : null)
 /* UOM dan Specification tidak diisi di Master PN (revisi Pak Donny); UOM tersimpan bawaan EA. */
 type Form = Pick<PartNumber, 'pn' | 'description' | 'alt_pn' | 'manufacturer' | 'category' | 'effectivity' | 'remarks' | 'active' | 'cap_civil' | 'cap_military' | 'min_stock'>
@@ -45,7 +44,7 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
         <Field label="Part Number" required error={err.pn} hint={initial ? 'Kode PN yang sudah dipakai dokumen tidak dapat diubah.' : undefined}>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => set('pn', e.target.value)} aria-invalid={!!err.pn} />}</Field>
         <Field label="Alt. Part Number">{(id) => <input id={id} className="input font-mono" value={f.alt_pn} onChange={(e) => set('alt_pn', e.target.value)} />}</Field>
         <Field label="Description" required error={err.description} className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => set('description', e.target.value)} aria-invalid={!!err.description} />}</Field>
-        <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => set('category', e.target.value as MatCategory)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+        <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => set('category', e.target.value as MatCategory)}>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
         <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan</span>}</div>}</Field>
         <Field label="Manufacturer">{(id) => <input id={id} className="input" value={f.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />}</Field>
         <Field label="Effectivity">{(id) => <input id={id} className="input" value={f.effectivity} onChange={(e) => set('effectivity', e.target.value)} />}</Field>
@@ -87,7 +86,7 @@ export default function PartNumbers() {
         <Card pad={false}>
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN, description, alt PN, manufacturer" />
-            <FilterSelect label="Kategori" value={cat} onChange={setCat} options={CATEGORIES} />
+            <FilterSelect label="Kategori" value={cat} onChange={setCat} options={MAT_CATEGORIES} />
             <FilterSelect label="Status" value={active} onChange={setActive} options={[{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }]} />
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={setView}

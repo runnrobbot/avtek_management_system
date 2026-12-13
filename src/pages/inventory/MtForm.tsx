@@ -8,7 +8,7 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { MT_KINDS_BY_SOURCE, MT_SOURCES, canCreateMt } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
-import { MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber, type Quotation, type QuotationItem } from '@/lib/types'
+import { MAT_CATEGORIES, MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber, type Quotation, type QuotationItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
@@ -23,7 +23,6 @@ const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', remarks: '' 
 // Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>, mis. BRK, PRP. MT pendukung (tools, test bench, dll.) ditandai lewat Jenis MT Support (MT.SUP.…), bukan seri SUP. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
 // selama daftar belum diisi, kode diketik manual (2–5 huruf). Default per sumber hanya saran.
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: '', RQ: '' }
-const CATS: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 
 export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
@@ -161,7 +160,7 @@ export default function MtForm() {
           <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={pnReq.pn} onChange={(e) => setPnReq({ ...pnReq, pn: e.target.value })} />}</Field>
           <Field label="UOM">{(id) => <input id={id} className="input uppercase" value={pnReq.uom} onChange={(e) => setPnReq({ ...pnReq, uom: e.target.value.toUpperCase() })} />}</Field>
           <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={pnReq.description} onChange={(e) => setPnReq({ ...pnReq, description: e.target.value })} />}</Field>
-          <Field label="Kategori (usulan)">{(id) => <select id={id} className="input" value={pnReq.category} onChange={(e) => setPnReq({ ...pnReq, category: e.target.value as MatCategory })}><option value="">— ditentukan Engineering —</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+          <Field label="Kategori (usulan)">{(id) => <select id={id} className="input" value={pnReq.category} onChange={(e) => setPnReq({ ...pnReq, category: e.target.value as MatCategory })}><option value="">— ditentukan Engineering —</option>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
           <Field label="Manufacturer">{(id) => <input id={id} className="input" value={pnReq.manufacturer} onChange={(e) => setPnReq({ ...pnReq, manufacturer: e.target.value })} />}</Field>
           <Field label="Catatan untuk Engineering" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={pnReq.note} onChange={(e) => setPnReq({ ...pnReq, note: e.target.value })} />}</Field>
           {pnErr && <div className="sm:col-span-2"><Alert kind="error">{pnErr}</Alert></div>}

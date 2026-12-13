@@ -13,6 +13,7 @@ import { Alert, Button, Card, EmptyState, Field } from '@/components/ui/primitiv
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { DocNo, PnPicker } from '@/components/shared'
+import { StockImport } from '@/components/StockImport'
 
 interface Line { pn: PartNumber | null; qty: number; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; status: 'Available' | 'Hold' }
 const blank = (): Line => ({ pn: null, qty: 1, sn: '', batch_lot: '', condition: 'NEW', expiry_date: '', store_location: '', rack: '', status: 'Available' })
@@ -80,7 +81,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 }
 
 export default function StockOpening() {
-  const { role } = useAuth(); const [open, setOpen] = useState(false)
+  const { role } = useAuth(); const [open, setOpen] = useState(false); const [imp, setImp] = useState(false)
   const t = useServerTable<SO>({ table: 'stock_openings', searchCols: ['no', 'reference'], defaultSort: { col: 'created_at', asc: false } })
   const cols: Column<SO>[] = [
     { key: 'no', header: 'No', mobile: 'title', cell: (s) => <span id={s.id}><DocNo>{s.no}</DocNo></span> },
@@ -91,7 +92,8 @@ export default function StockOpening() {
   return (
     <>
       <PageHeader title="Saldo Awal / Stock Opname" crumbs={[{ label: 'Inventory' }, { label: 'Saldo Awal' }]} subtitle="Satu-satunya cara memasukkan stok tanpa PO, misalnya saat migrasi dari REKAP INVENTORY MATERIAL. Wajib referensi dan tercatat di Stock Ledger."
-        actions={canDo(role, 'so.create') && <Button icon={Plus} onClick={() => setOpen(true)}>Posting saldo awal</Button>} />
+        actions={(canDo(role, 'so.create') || canDo(role, 'pn.manage')) && <><Button v="secondary" icon={FileSpreadsheet} onClick={() => setImp(true)}>Import Excel stok awal</Button>
+          {canDo(role, 'so.create') && <Button icon={Plus} onClick={() => setOpen(true)}>Posting saldo awal</Button>}</>} />
       <PageBody>
         <Card pad={false}>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="No / referensi" /></Toolbar>
@@ -100,6 +102,7 @@ export default function StockOpening() {
         </Card>
       </PageBody>
       {open && <NewOpening onClose={() => setOpen(false)} onDone={() => { setOpen(false); t.reload() }} />}
+      {imp && <StockImport onClose={() => setImp(false)} onDone={t.reload} />}
     </>
   )
 }

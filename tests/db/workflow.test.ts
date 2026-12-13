@@ -389,36 +389,55 @@ describe('Material Ticket → PO → RN → stok', () => {
       .toEqual({ stage: 'Approved', ecd: '2027-01-31', n: 1 })
     await t.rpc(u.production, 'mt_cancel', [mt, 'uji']).catch(() => undefined)
   })
-  it('MOQ: qty PO boleh melebihi kebutuhan MT dengan alasan; MT tidak berubah; batal PO mengembalikan bagian MT saja', async () => {
+  it('MOQ: qty PO melebihi kebutuhan MT wajib diajukan & disetujui MM; ganti PN oleh Purchasing wajib approval Engineering + MM', async () => {
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
       [{ part_number_id: id['M83248/1-012'], qty: 3 }, { part_number_id: id['AN737TW74'], qty: 2 }]])
     await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
     const [a1, a2] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
+    // tanpa approval: kelebihan MOQ ditolak walau alasan diisi
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10 }]]), /alasan MOQ/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10, moq_note: 'MOQ vendor 10 EA' }]]), /disetujui Maintenance Manager \(disetujui: 0\)/)
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 3, reason: 'x' }]), /tidak perlu pengajuan/)
+    const ch = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 10, reason: 'MOQ vendor 10 EA' }])
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 12, reason: 'lagi' }]), /menunggu approval/)
+    await fails(t.rpc(u.engineering, 'mt_item_change_decide', [ch, 'Approved', '']), /hanya disetujui Maintenance Manager/)
+    await fails(t.rpc(u.purchasing, 'mt_item_change_decide', [ch, 'Approved', '']), /tidak berwenang/)
+    await t.rpc(u.maintenance_manager, 'mt_item_change_decide', [ch, 'Approved', ''])
+    expect(await t.one(u.purchasing, 'select status, moq_extra::text from public.mt_item_changes c join public.mt_items i on i.id = c.mt_item_id where c.id = $1', [ch])).toEqual({ status: 'Approved', moq_extra: '7.000' })
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 11, moq_note: 'MOQ' }]]), /disetujui: 7/)
     const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10, moq_note: 'MOQ vendor 10 EA' }, { mt_item_id: a2.id, qty: 2, moq_note: 'abaikan' }]])
     expect(await t.as(u.purchasing, 'select qty::text, mt_qty::text, moq_note from public.po_items where po_id = $1 order by line_no', [po]))
       .toEqual([{ qty: '10.000', mt_qty: '3.000', moq_note: 'MOQ vendor 10 EA' }, { qty: '2.000', mt_qty: '2.000', moq_note: '' }])
-    expect(await t.as(u.purchasing, 'select qty_request::text, qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt]))
-      .toEqual([{ qty_request: '3.000', qty_ordered: '3.000' }, { qty_request: '2.000', qty_ordered: '2.000' }])
-    // MT yang sudah punya PO terkunci untuk edit
+    expect(await t.as(u.purchasing, 'select qty_request::text, qty_ordered::text, moq_extra::text from public.mt_items where mt_id = $1 order by line_no', [mt]))
+      .toEqual([{ qty_request: '3.000', qty_ordered: '3.000', moq_extra: '0.000' }, { qty_request: '2.000', qty_ordered: '2.000', moq_extra: '0.000' }])   // approval MOQ sekali pakai
+    // MT yang sudah punya PO terkunci untuk edit; item yang sudah dipesan tidak dapat diganti PN
     await fails(t.rpc(u.maintenance_manager, 'mt_edit_open', [mt, '']), /sudah memiliki PO/)
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { new_part_number_id: id['LPS 2'], reason: 'x' }]), /sudah dikeluarkan \/ dipesan/)
     await t.rpc(u.purchasing, 'po_cancel', [po, 'Ganti PN'])
     expect(await t.as(u.purchasing, 'select qty_ordered::text from public.mt_items where mt_id = $1 order by line_no', [mt])).toEqual([{ qty_ordered: '0.000' }, { qty_ordered: '0.000' }])
-    // interchange PN: Purchasing ajukan → MM buka edit → Purchasing ganti PN → MM approve lagi (terkunci); nomor MT tetap
+    // jalur lama Purchasing ditutup
+    await fails(t.rpc(u.purchasing, 'mt_edit_request', [mt, 'PN pengganti dari vendor']), /Ajukan perubahan item/)
+    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['LPS 2'], '']), /Ajukan perubahan item/)
+    // ganti PN: Engineering + MM (urutan bebas); selama menunggu, item tidak dapat di-PO; nomor MT tetap, MT tetap Approved
     const no = (await t.one<{ no: string }>(u.purchasing, 'select no from public.material_tickets where id = $1', [mt])).no
-    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['LPS 2'], '']), /belum dibuka untuk edit/)
-    await fails(t.rpc(u.purchasing, 'mt_edit_open', [mt, '']), /tidak berwenang/)
-    await t.rpc(u.purchasing, 'mt_edit_request', [mt, 'PN pengganti dari vendor'])
-    await t.rpc(u.maintenance_manager, 'mt_edit_open', [mt, ''])
-    expect(await t.one(u.purchasing, 'select stage::text, edit_open from public.material_tickets where id = $1', [mt])).toEqual({ stage: 'Pending Approval', edit_open: true })
-    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 1 }]]), /disetujui Maintenance Manager/)
-    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['M83248/1-012'], '']), /sama dengan PN/)
-    await t.rpc(u.purchasing, 'mt_item_interchange', [a1.id, id['LPS 2'], 'Interchangeable'])
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { new_part_number_id: id['M83248/1-012'], reason: 'x' }]), /sama dengan PN/)
+    const c2 = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a1.id, { new_part_number_id: id['LPS 2'], reason: 'Interchangeable (IPC)' }])
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 1 }]]), /sedang diajukan ganti PN/)
+    await t.rpc(u.maintenance_manager, 'mt_item_change_decide', [c2, 'Approved', ''])
+    expect(await t.one(u.purchasing, 'select pn from public.mt_items where id = $1', [a1.id])).toEqual({ pn: 'M83248/1-012' })   // masih menunggu Engineering
+    await fails(t.rpc(u.maintenance_manager, 'mt_item_change_decide', [c2, 'Approved', '']), /sudah menyetujui/)
+    await t.rpc(u.engineering, 'mt_item_change_decide', [c2, 'Approved', 'OK per IPC'])
     expect(await t.one(u.purchasing, 'select pn, original_pn, qty_request::text, qty_available::text from public.mt_items where id = $1', [a1.id]))
       .toEqual({ pn: 'LPS 2', original_pn: 'M83248/1-012', qty_request: '3.000', qty_available: '0.000' })
-    await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', 'Kunci kembali'])
     expect(await t.one(u.purchasing, 'select no, stage::text, edit_open from public.material_tickets where id = $1', [mt])).toEqual({ no, stage: 'Approved', edit_open: false })
-    await fails(t.rpc(u.purchasing, 'mt_item_interchange', [a2.id, id['LPS 2'], '']), /belum dibuka untuk edit/)
+    // ditolak salah satu = selesai; alasan wajib; pengaju dapat membatalkan
+    const c3 = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a2.id, { new_part_number_id: id['LPS 2'], po_qty: 5, reason: 'Alternatif + MOQ' }])
+    await fails(t.rpc(u.engineering, 'mt_item_change_decide', [c3, 'Rejected', '']), /Alasan penolakan/)
+    await t.rpc(u.engineering, 'mt_item_change_decide', [c3, 'Rejected', 'Tidak interchangeable'])
+    expect(await t.one(u.purchasing, 'select status, eng_by_name <> \'\' as eng from public.mt_item_changes where id = $1', [c3])).toEqual({ status: 'Rejected', eng: true })
+    const c4 = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a2.id, { po_qty: 6, reason: 'MOQ' }])
+    await t.rpc(u.purchasing, 'mt_item_change_cancel', [c4])
+    expect(await t.one(u.purchasing, 'select status from public.mt_item_changes where id = $1', [c4])).toEqual({ status: 'Cancelled' })
   })
   it('RN tidak boleh melebihi outstanding PO (termasuk barang yang masih diinspeksi)', async () => {
     const pis = await t.as<{ id: string; pn: string }>(u.store, 'select id, pn from public.po_items where po_id = $1 order by line_no', [id.po])
@@ -483,7 +502,11 @@ describe('Pick List, Material Return, Stock Ledger', () => {
     expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(92)
   })
   it('MT tertutup otomatis setelah seluruh qty dikeluarkan; komponen Awaiting Parts kembali WIP', async () => {
-    await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Awaiting Parts', 10, { Disassembly: { plan: 4, actual: 3 } }, 'Tunggu O-ring'])
+    await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'WIP', null, { Repair: { pct: 120 } }, '']), /maksimal 100%/)
+    await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'WIP', null, { Repair: { pct: '50' } }, '']), /tidak valid/)
+    await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Awaiting Parts', 10, { Disassembly: { plan: 4, actual: 3, pct: 100 }, Cleaning: { pct: 80 } }, 'Tunggu O-ring'])
+    // progress komponen = rata-rata % 9 tahap: (100 + 80) / 9
+    expect(await t.one(u.ppic_workshop, `select pct::text, stage_note from public.v_production_progress where kind = 'us' and id = $1`, [id.comp])).toEqual({ pct: '20.0', stage_note: 'Tunggu O-ring' })
     await t.rpc(u.production, 'pl_issue', [id.mt, { name: 'Bayu', on_duty: 'Store A' }, [{ mt_item_id: id.mi1, qty: 90 }]])   // Production juga dapat menerbitkan Pick Slip
     expect((await t.one<{ stage: string }>(u.store, 'select stage from public.material_tickets where id = $1', [id.mt])).stage).toBe('Closed')
     expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('WIP')
@@ -1183,5 +1206,45 @@ describe('Stok minimum & indikator warna (Pak Donny: kuning = minimum, merah = h
     await fails(t.as(u.engineering, 'update public.part_numbers set min_stock = -1 where id = $1', [pn.id]), /check constraint|violates/)
     const free = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('MIN-STK-2', 'Tanpa minimum', 'EA', 'CONSUMABLE') returning id`)
     expect(await t.one(u.store, 'select stock_level from public.v_stock_summary where part_number_id = $1', [free.id])).toEqual({ stock_level: 'OK' })   // belum pernah stok & tanpa minimum: tidak merah
+  })
+})
+
+describe('Import stok awal, Type EXP, OEM + Alternate satu baris (Pak Donny)', () => {
+  it('kategori EXPENDABLE bertipe EXP; qty PN alternate tampil pada baris PN OEM', async () => {
+    const oem = await t.one<{ id: string; type_code: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category, alt_pn) values ('OEM-1', 'Packing', 'EA', 'EXPENDABLE', 'ALT-1' || chr(10) || 'ALT-2') returning id, type_code`)
+    expect(oem.type_code).toBe('EXP')
+    expect(await t.one(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('TL-1', 'Torque wrench', 'EA', 'TOOLS') returning type_code`)).toEqual({ type_code: 'TOOLS' })
+    const a1 = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category, alt_pn) values ('ALT-1', 'Packing', 'EA', 'EXPENDABLE', 'OEM-1') returning id`)
+    const a2 = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('alt-2', 'Packing', 'EA', 'EXPENDABLE') returning id`)
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'REKAP STORE' }, [{ part_number_id: oem.id, qty: 5, condition: 'NEW' }, { part_number_id: a1.id, qty: 2 }, { part_number_id: a2.id, qty: 3, expiry_date: '2020-01-01' }]])
+    const row = (pid: string) => t.one(u.store, 'select qty_available::int av, qty_alt_available::int alt from public.v_stock_summary where part_number_id = $1', [pid])
+    expect(await row(oem.id)).toEqual({ av: 5, alt: 2 })   // ALT-2 expired tidak dihitung tersedia
+    expect(await row(a1.id)).toEqual({ av: 2, alt: 5 })
+    expect(await t.one(u.store, 'select count(*)::int n from public.v_stock_summary where alt_pn ilike $1', ['%alt-1%'])).toEqual({ n: 1 })
+  })
+})
+
+describe('Register pekerjaan lama & progress produksi (INCOMING US)', () => {
+  it('import PPIC: kunci RN|PN|SN; import ulang memperbarui rekap tanpa menimpa progress; SVC/C/O/U/S keluar dari progres berjalan', async () => {
+    const rows = [
+      { rn_no: '147/02/26/RN/US', customer: 'AIRFAST', description: 'MAIN WHEEL ASSY', pn: 'C20626200', sn: 'M372', job_no: '1052-10B26', shop: 'Wheel', status: 'wip', date_input: '2026-02-10', mh_plan: '15' },
+      { rn_no: '002/02/26/RN/US', customer: 'IAT', description: 'BLADE', pn: 'R815505', sn: 'FR2006', status: 'SVC' },
+    ]
+    await fails(t.rpc(u.sales, 'us_legacy_import', [rows]), /tidak berwenang/)
+    await fails(t.rpc(u.store, 'us_legacy_import', [rows]), /tidak berwenang/)
+    await fails(t.rpc(u.ppic_workshop, 'us_legacy_import', [[{ rn_no: 'x' }]]), /Part Number atau Description wajib/)
+    expect(await t.rpc(u.ppic_workshop, 'us_legacy_import', [rows])).toEqual({ inserted: 2, updated: 0 })
+    const w = await t.one<{ id: string; status: string; active: boolean }>(u.ppic_workshop, `select id, status, active from public.us_legacy where pn = 'C20626200'`)
+    expect(w).toMatchObject({ status: 'WIP', active: true })
+    await fails(t.rpc(u.store, 'us_legacy_progress', [w.id, 'WIP', {}, '']), /tidak berwenang/)
+    await fails(t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { Preliminary: { pct: 10 } }, '']), /tidak dikenal/)
+    await t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { 'Incoming Inspection': { pct: 100 }, Disassembly: { pct: 100 }, Repair: { pct: 70 } }, 'Tunggu bearing'])
+    expect(await t.rpc(u.ppic_workshop, 'us_legacy_import', [[{ ...rows[0], status: 'A/S', remarks: '- Awaiting Stage' }]])).toEqual({ inserted: 0, updated: 1 })
+    expect(await t.one(u.ppic_workshop, `select l.status, l.remarks, l.stage_note, v.pct::text from public.us_legacy l join public.v_production_progress v on v.id = l.id where l.id = $1`, [w.id]))
+      .toEqual({ status: 'A/S', remarks: '- Awaiting Stage', stage_note: 'Tunggu bearing', pct: '30.0' })   // (100 + 100 + 70) / 9
+    expect(await t.as(u.ppic_workshop, `select pn from public.v_production_progress where kind = 'legacy' order by pn`)).toEqual([{ pn: 'C20626200' }])   // SVC tidak dihitung
+    await fails(t.rpc(u.ppic_workshop, 'us_legacy_delete', [w.id]), /tidak berwenang/)
+    await t.rpc(u.maintenance_manager, 'us_legacy_delete', [w.id])
+    expect(await t.one(u.maintenance_manager, 'select count(*)::int n from public.us_legacy')).toEqual({ n: 1 })
   })
 })

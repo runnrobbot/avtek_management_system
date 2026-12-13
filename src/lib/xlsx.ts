@@ -128,16 +128,10 @@ const texts = (s: string) => [...s.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAl
 const attr = (tag: string, name: string) => tag.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))?.[1]
 const colIndex = (ref: string) => { let n = 0; for (const ch of ref.replace(/\d+$/, '').toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1 }
 
-/** Isi sheet pertama workbook sebagai tabel teks (baris kosong di akhir dibuang). */
-export async function readXlsx(data: ArrayBuffer | Uint8Array): Promise<string[][]> {
-  const get = await unzip(data instanceof Uint8Array ? data : new Uint8Array(data))
-  const wb = await get('xl/workbook.xml'); if (!wb) throw new Error('File bukan Excel (.xlsx) yang valid.')
-  const rid = attr(wb.match(/<sheet\b[^>]*>/)?.[0] ?? '', '[\\w]+:id')
-  const rels = (await get('xl/_rels/workbook.xml.rels')) ?? ''
-  const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((r) => attr(r, 'Id') === rid)
-  const target = (attr(rel ?? '', 'Target') ?? 'worksheets/sheet1.xml').replace(/^\/?(xl\/)?/, '')
-  const sheet = await get(`xl/${target}`); if (!sheet) throw new Error('Sheet pertama tidak ditemukan di file Excel.')
-  const shared = [...((await get('xl/sharedStrings.xml')) ?? '').matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) => texts(m[1] ?? ''))
+/** Satu sheet workbook sebagai tabel teks. */
+export interface SheetTable { name: string; rows: string[][] }
+
+function sheetRows(sheet: string, shared: string[]): string[][] {
   const out: string[][] = []
   let next = 0
   for (const rm of sheet.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
@@ -158,13 +152,40 @@ export async function readXlsx(data: ArrayBuffer | Uint8Array): Promise<string[]
   return out.map((r) => r.map((c) => c.replace(/\r\n?/g, '\n')))
 }
 
-/** File unggahan → tabel teks. Mendukung .xlsx serta .csv/.txt (UTF-8, UTF-16 dari Excel; koma, titik koma, atau tab). */
+/** Semua sheet workbook (urutan seperti di Excel) sebagai tabel teks; baris kosong di akhir dibuang. */
+export async function readXlsxBook(data: ArrayBuffer | Uint8Array): Promise<SheetTable[]> {
+  const get = await unzip(data instanceof Uint8Array ? data : new Uint8Array(data))
+  const wb = await get('xl/workbook.xml'); if (!wb) throw new Error('File bukan Excel (.xlsx) yang valid.')
+  const rels = [...((await get('xl/_rels/workbook.xml.rels')) ?? '').matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0])
+  const shared = [...((await get('xl/sharedStrings.xml')) ?? '').matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) => texts(m[1] ?? ''))
+  const out: SheetTable[] = []
+  for (const [i, tag] of [...wb.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0]).entries()) {
+    const rid = attr(tag, '[\\w]+:id'); const rel = rels.find((r) => attr(r, 'Id') === rid)
+    const target = (attr(rel ?? '', 'Target') ?? `worksheets/sheet${i + 1}.xml`).replace(/^\/?(xl\/)?/, '')
+    const sheet = await get(`xl/${target}`); if (!sheet) continue
+    out.push({ name: unxml(attr(tag, 'name') ?? `Sheet${i + 1}`), rows: sheetRows(sheet, shared) })
+  }
+  if (!out.length) throw new Error('Sheet tidak ditemukan di file Excel.')
+  return out
+}
+
+/** Isi sheet pertama workbook sebagai tabel teks (baris kosong di akhir dibuang). */
+export async function readXlsx(data: ArrayBuffer | Uint8Array): Promise<string[][]> {
+  return (await readXlsxBook(data))[0].rows
+}
+
+/** File unggahan → tabel teks (sheet pertama). Mendukung .xlsx serta .csv/.txt (UTF-8, UTF-16 dari Excel; koma, titik koma, atau tab). */
 export async function readTable(file: File): Promise<string[][]> {
+  return (await readBook(file))[0].rows
+}
+
+/** File unggahan → semua sheet (.csv/.txt = satu sheet). */
+export async function readBook(file: File): Promise<SheetTable[]> {
   const buf = new Uint8Array(await file.arrayBuffer())
-  if (buf[0] === 0x50 && buf[1] === 0x4b) return readXlsx(buf)          // "PK": zip / xlsx
+  if (buf[0] === 0x50 && buf[1] === 0x4b) return readXlsxBook(buf)      // "PK": zip / xlsx
   if (/\.xls$/i.test(file.name)) throw new Error('Format .xls lama tidak didukung. Simpan ulang sebagai .xlsx (Excel Workbook).')
   const text = buf[0] === 0xff && buf[1] === 0xfe ? new TextDecoder('utf-16le').decode(buf.subarray(2))
     : buf[0] === 0xfe && buf[1] === 0xff ? new TextDecoder('utf-16be').decode(buf.subarray(2))
     : new TextDecoder().decode(buf).replace(/^﻿/, '')
-  return parseCsv(text)
+  return [{ name: file.name.replace(/\.[^.]+$/, ''), rows: parseCsv(text) }]
 }

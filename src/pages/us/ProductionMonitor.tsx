@@ -6,9 +6,10 @@ import { rpc } from '@/services/db'
 import { fmtDate, fmtQty } from '@/lib/format'
 import type { ShopLine } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Badge, Card, EmptyState } from '@/components/ui/primitives'
+import { Badge, Card, EmptyState, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, SearchInput, Toolbar, type Column } from '@/components/ui/DataTable'
 import { DocNo } from '@/components/shared'
+import { LegacyRegister, ProgressBoard } from './ProgressBoard'
 
 /** Baris RPC production_monitor: satu per JO, tanpa harga. */
 interface MonitorRow {
@@ -25,7 +26,7 @@ const KPIS: { key: Exclude<Kpi, ''>; label: string; hint: string; test: (r: Moni
 ]
 
 export default function ProductionMonitor() {
-  const nav = useNavigate()
+  const nav = useNavigate(); const [tab, setTab] = useState<'jo' | 'progress' | 'legacy'>('jo')
   const [status, setStatus] = useState('Open'); const [shop, setShop] = useState(''); const [q, setQ] = useState(''); const [kpi, setKpi] = useState<Kpi>('')
   const { data, error, loading, reload } = useAsync(() => rpc<MonitorRow[]>('production_monitor', { p_status: status || null }), [status])
   const base = useMemo(() => (data ?? []).filter((r) => !shop || r.shop === shop), [data, shop])
@@ -48,8 +49,12 @@ export default function ProductionMonitor() {
   return (
     <>
       <PageHeader title="Monitoring Produksi" crumbs={[{ label: 'US Component' }, { label: 'Monitoring Produksi' }]}
-        subtitle="Semua JO Bizhub dan Hangar beserta apa yang sedang dikerjakan: pengerjaan komponen, MT, PO/RO, PDR. Klik baris untuk detail progres JO." />
+        subtitle="Semua JO Bizhub dan Hangar beserta apa yang sedang dikerjakan, progress produksi per komponen (0–100% per tahap), dan pekerjaan lama hasil import rekap." />
       <PageBody>
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'jo', label: 'Job Order' }, { value: 'progress', label: 'Progress komponen' }, { value: 'legacy', label: 'Pekerjaan lama' }]} />
+        {tab === 'progress' && <ProgressBoard />}
+        {tab === 'legacy' && <LegacyRegister />}
+        {tab === 'jo' && <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {KPIS.map((k) => (
             <button key={k.key} type="button" onClick={() => setKpi(kpi === k.key ? '' : k.key)} className={`rounded-xl border bg-white p-4 text-left transition hover:border-brand-300 ${kpi === k.key ? 'border-brand-500 ring-1 ring-brand-500' : 'border-ink-100'}`}>
@@ -65,7 +70,7 @@ export default function ProductionMonitor() {
             <FilterSelect label="Status JO" value={status} onChange={setStatus} options={['Open', 'Closed']} /></Toolbar>
           <DataTable columns={cols} rows={rows} loading={loading} error={error} retry={reload} onRowClick={(r) => nav(`/jo/${r.id}`)}
             empty={<EmptyState icon={Factory} title="Tidak ada JO pada filter ini" />} />
-        </Card>
+        </Card></>}
       </PageBody>
     </>
   )

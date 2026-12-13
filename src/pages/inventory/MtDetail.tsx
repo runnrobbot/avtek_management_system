@@ -19,6 +19,8 @@ import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shar
 import { PrintButton } from '@/print/PrintPreview'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
+import { PL_CATEGORIES } from '@/forms/dto'
+import { MtItemChanges } from '@/components/MtItemChanges'
 
 interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
   ros: { ro_id: string; repair_orders: { no: string; status: string } | null }[] }
@@ -37,7 +39,6 @@ async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean
 
 interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
 interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; ecd: string }; items: EditItem[] }
-const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
 
 export default function MtDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session, pages } = useAuth(); const act = useAction()
@@ -47,7 +48,8 @@ export default function MtDetail() {
   const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
   const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; remarks: string }> | null>(null)
   const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[], borrow_reason: '' }); const [needBorrow, setNeedBorrow] = useState(false)
-  // edit MT: pemilik (atau Purchasing untuk interchange PN) mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
+  // edit MT: pemilik mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
+  // Purchasing mengubah PN / qty pembelian lewat pengajuan perubahan item (MtItemChanges).
   const [editReq, setEditReq] = useState(false); const [editOpen, setEditOpen] = useState(false)
   const [ed, setEd] = useState<EditState | null>(null)
   if (loading && !data) return <Spinner />
@@ -74,7 +76,7 @@ export default function MtDetail() {
   const isRequester = me === m.requested_by
   const live = m.stage === 'Submitted' || m.stage === 'Pending Approval' || m.stage === 'Approved'
   // MT terkunci untuk pengajuan edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
-  const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && (isRequester || canDo(role, 'po.create'))
+  const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && isRequester
   const canOpen = isMM && live && !m.edit_open && !!m.edit_requested_at && !hasPo
   const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
   const isRo = m.mt_kind === 'RO'
@@ -107,6 +109,7 @@ export default function MtDetail() {
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
     { key: 'pn', header: 'P/N', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>
       {i.original_pn && <span className="block text-[11px] text-amber-700">Interchange dari {i.original_pn}</span>}
+      {Number(i.moq_extra ?? 0) > 0 && <span className="block text-[11px] text-emerald-700">MOQ disetujui: +{fmtQty(Number(i.moq_extra))} {i.uom}</span>}
 </> },
     { key: 'sn', header: 'S/N', cell: (i) => i.sn ? <span className="font-mono text-[12px]">{i.sn}</span> : '-' },
     { key: 'req', header: 'Qty request', align: 'right', cell: (i) => `${fmtQty(i.qty_request)} ${i.uom}` },
@@ -155,6 +158,7 @@ export default function MtDetail() {
           </KVGrid>
         </Card>
         <Card title="Item & saldo kebutuhan" pad={false}><DataTable columns={cols} rows={items} /></Card>
+        <MtItemChanges m={m} items={items} onChanged={reload} />
         <div className="grid gap-4 lg:grid-cols-2">
           {!isRo && canRead(role, 'pl') && <Card title="Pick List & Return" pad={false}>
             {pls.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada pengeluaran material.</p> : <ul className="divide-y divide-ink-100">{pls.map((p) => <li key={p.id}><Link to={`/picklists/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.no}</DocNo><Badge tone={p.kind === 'ISSUE' ? 'brand' : 'blue'}>{p.kind === 'ISSUE' ? 'Issue' : 'Return'}</Badge><Badge>{p.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(p.pl_date)}</span></Link></li>)}</ul>}
@@ -195,7 +199,7 @@ export default function MtDetail() {
             {role !== 'store' && <Field label="PERSON ON DUTY (Store)" hint="Petugas Store yang menyerahkan material">{(fid) => <input id={fid} className="input" value={plHead.on_duty} onChange={(e) => setPlHead({ ...plHead, on_duty: e.target.value })} />}</Field>}
             <Field label="TAKE AT" hint="Kosong = jam sekarang">{(fid) => <input id={fid} type="time" className="input" value={plHead.take_at} onChange={(e) => setPlHead({ ...plHead, take_at: e.target.value })} />}</Field>
           </div>
-          <div className="flex flex-wrap gap-2">{CATS.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={plHead.categories.includes(c)} onChange={(e) => setPlHead({ ...plHead, categories: e.target.checked ? [...plHead.categories, c] : plHead.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
+          <div className="flex flex-wrap gap-2">{PL_CATEGORIES.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={plHead.categories.includes(c)} onChange={(e) => setPlHead({ ...plHead, categories: e.target.checked ? [...plHead.categories, c] : plHead.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
           {needBorrow && <Alert kind="warn" title="Pinjam stok cadangan project lain">
             <p className="mb-2">Sebagian stok dicadangkan untuk RQ/SQ lain. Dalam keadaan darurat isi alasannya; pinjaman tercatat dan terganti otomatis saat pembelian untuk project MT ini datang.</p>
             <input className="input" aria-label="Alasan pinjam" placeholder="Mis. AOG, menunggu PO" value={plHead.borrow_reason} onChange={(e) => setPlHead({ ...plHead, borrow_reason: e.target.value })} /></Alert>}
@@ -217,7 +221,7 @@ export default function MtDetail() {
       </ConfirmDialog>
       <ConfirmDialog open={editReq} title="Ajukan edit MT" busy={act.busy} note={{ label: 'Alasan edit', required: true }} onClose={() => setEditReq(false)}
         onConfirm={(note) => void run(() => rpc('mt_edit_request', { p_id: m.id, p_note: note }), 'Pengajuan edit dikirim ke Maintenance Manager.')}>
-        <p>Setelah Maintenance Manager membuka akses edit, Anda dapat mengubah header dan item MT (termasuk mengganti PN dengan PN yang sudah terdaftar di Master Part Number). Nomor MT tetap; MM approve lagi untuk mengunci.</p>
+        <p>Setelah Maintenance Manager membuka akses edit, Anda dapat mengubah header dan item MT milik Anda (termasuk mengganti PN dengan PN yang sudah terdaftar di Master Part Number). Nomor MT tetap; MM approve lagi untuk mengunci.</p>
       </ConfirmDialog>
       <ConfirmDialog open={editOpen} title={`Buka akses edit MT untuk ${m.edit_requested_by_name || 'pengaju'}`} busy={act.busy} note={{ label: 'Catatan (opsional)' }} onClose={() => setEditOpen(false)}
         onConfirm={(note) => void run(() => rpc('mt_edit_open', { p_id: m.id, p_note: note }), 'Akses edit dibuka; MT kembali menunggu approval.')}>

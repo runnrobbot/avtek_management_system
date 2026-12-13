@@ -51,9 +51,17 @@ const renderText = (v: string): ReactNode => {
   return v
 }
 
+/* Margin kiri-kanan (inci) yang menggantikan pageMargins workbook: RN (kiri 0,25" kanan 0) dan JO (kiri-kanan 0) di Excel menempel ke
+   tepi kertas sehingga tercetak terlalu ke kiri / terpotong area tak-tercetak printer. Dibuat simetris; isi form diletakkan di tengah. */
+const H_MARGIN: Partial<Record<Spec['key'], number>> = { RN: 0.3, JO: 0.3 }
+/** Margin halaman efektif (inci) sebuah form grid. */
+export function marginsOf(key: Spec['key']): { left: number; right: number; top: number; bottom: number } {
+  const m = LAYOUTS[key].margins as { left?: number; right?: number; top?: number; bottom?: number }; const h = H_MARGIN[key]
+  return { left: h ?? (m.left || 0), right: h ?? (m.right || 0), top: m.top || 0, bottom: m.bottom || 0 }
+}
 /** zoom agar area cetak muat di halaman A4 (margin dari pageMargins); fitToPage ⇒ selalu muat lebar; fixed ⇒ muat satu halaman. */
 export function pageZoom(key: Spec['key'], fixed: boolean) {
-  const L = LAYOUTS[key]; const m = L.margins; const pw = (8.27 - (m.left || 0) - (m.right || 0)) * 96, ph = (11.69 - (m.top || 0) - (m.bottom || 0)) * 96
+  const L = LAYOUTS[key]; const m = marginsOf(key); const pw = (8.27 - (m.left || 0) - (m.right || 0)) * 96, ph = (11.69 - (m.top || 0) - (m.bottom || 0)) * 96
   let z = L.fitToPage ? pw / L.widthPx : Math.min(L.scale / 100, pw / L.widthPx)
   if (fixed) z = Math.min(z, ph / L.heightPx)
   return Math.round(z * 1000) / 1000

@@ -8,14 +8,13 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { cx, fmtDate, fmtDateTime, fmtMoney, fmtQty, today } from '@/lib/format'
-import type { LedgerRow, PartNumber, StockBorrow, StockLot, StockReservation, StockSummary } from '@/lib/types'
+import { MAT_CATEGORIES, type LedgerRow, type PartNumber, type StockBorrow, type StockLot, type StockReservation, type StockSummary } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { QuotationRefPicker } from '@/components/ExtraFieldsPanel'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
-import { CATEGORIES } from '@/pages/master/PartNumbers'
 import { docLink } from './Ledger'
 
 /** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
@@ -34,7 +33,9 @@ function Summary() {
   const cols: Column<StockSummary & { id: string }>[] = [
     { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (r) => <span className="font-mono font-medium">{r.pn}</span> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
-    { key: 'alt', header: 'Alt PN', cell: (r) => r.alt_pn || '-' },
+    // PN OEM dan alternate dalam satu baris: qty tersedia seluruh PN alternate (Alt. PN yang terdaftar di Master)
+    { key: 'alt', header: 'Alt PN · qty', cell: (r) => r.alt_pn ? <span className="text-[12.5px]"><span className="whitespace-pre-line font-mono">{r.alt_pn}</span>
+      <b className={`block tabular ${Number(r.qty_alt_available) > 0 ? 'text-emerald-700' : 'text-ink-400'}`}>{fmtQty(Number(r.qty_alt_available))} {r.uom}</b></span> : <span className="text-ink-400">-</span> },
     { key: 'type', header: 'Type', cell: (r) => r.type_code ?? '-' },
     { key: 'av', header: 'Available', align: 'right', sortKey: 'qty_available', cell: (r) => <StockLevel r={r} /> },
     { key: 'min', header: 'Min', align: 'right', cell: (r) => Number(r.min_stock) > 0 ? fmtQty(Number(r.min_stock)) : <span className="text-ink-400">-</span> },
@@ -49,7 +50,7 @@ function Summary() {
       <PageBody>
         <Card pad={false}>
           <Toolbar><Tabs value={f} onChange={setF} tabs={[{ value: 'available', label: 'Ada stok tersedia' }, { value: 'hold', label: 'Hold' }, { value: 'expired', label: 'Expired' }, { value: 'low', label: 'Menipis (≤ min)' }, { value: 'out', label: 'Habis' }, { value: 'all', label: 'Semua PN' }]} /></Toolbar>
-          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / description" /><FilterSelect label="Kategori" value={cat} onChange={setCat} options={CATEGORIES} /></Toolbar>
+          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / Alt PN / description" /><FilterSelect label="Kategori" value={cat} onChange={setCat} options={MAT_CATEGORIES} /></Toolbar>
           <DataTable columns={cols} rows={rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(r) => nav(`/stock/${r.part_number_id}`)}
             empty={<EmptyState icon={Boxes} title="Belum ada stok">Stok masuk melalui Receiving Notice yang Accepted, verifikasi Material Return, atau Saldo Awal / Stock Opname.</EmptyState>} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />

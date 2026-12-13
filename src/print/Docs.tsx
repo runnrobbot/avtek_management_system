@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { fdate } from '@/forms/fmt'
-import { GridForm, pageZoom, paginateGrow, logoUrl, type Bound, type Spec } from '@/forms/GridForm'
-import { LAYOUTS } from '@/forms/layouts'
-import type { MTPrint, PLPrint } from '@/forms/dto'
+import { GridForm, marginsOf, pageZoom, paginateGrow, logoUrl, type Bound, type Spec } from '@/forms/GridForm'
+import { PL_CATEGORIES, type MTPrint, type PLPrint } from '@/forms/dto'
 
 export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string; codeUp?: number }
 export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean }
@@ -14,9 +13,9 @@ const Box = ({ children, style, rowSpan }: { children?: ReactNode; style?: CSSPr
 /** Halaman dari form berbasis grid workbook (RN, DO, JO, PO, RO, RQ, SQ). */
 export function gridPages(spec: Spec, bound: Bound, pages: number): DocPage[] {
   const key = spec.key; const grow = spec.items?.mode === 'grow'
-  const m = LAYOUTS[key].margins as { left?: number; right?: number; top?: number; bottom?: number }
+  const m = marginsOf(key)
   const z = pageZoom(key, !grow)
-  const margins = { l: m.left || 0, r: m.right || 0, t: m.top || 0, b: m.bottom || 0 }
+  const margins = { l: m.left, r: m.right, t: m.top, b: m.bottom }
   const codeUp = (spec.codeUp ?? 0) * z
   if (grow) return paginateGrow(spec, bound, z).map((part) => ({ key, zoom: z, margins, codeUp, node: <GridForm spec={spec} bound={bound} part={part} /> }))
   const cap = spec.items ? spec.items.last - spec.items.first + 1 : 0
@@ -61,7 +60,6 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
 
 /* ---------- Pick List · AT-074 — 12 baris per halaman ---------- */
 export const PL_ROWS = 12
-const CATS = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
 export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: number }) {
   const items = d.items.slice(page * PL_ROWS, (page + 1) * PL_ROWS)
   const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 6 : PL_ROWS) - items.length) }, () => null)]
@@ -72,7 +70,7 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
       {/* (15) PICK LIST NO. — nomor otomatis sistem, mis. PL.0001/12/26 (material return: PL.R.0001/12/26) */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 12, marginBottom: 10 }}><span>PICK LIST NO.</span><span>:</span><b style={{ fontFamily: 'Consolas, monospace' }}>{d.no}</b></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 30 }}>{fld('NAME', d.name)}{fld('J.O', d.jo)}{fld('DATE', fdate(d.date, 'dd mmmm yyyy'))}{fld('W.O', d.wo)}{fld('TAKE AT', d.takeAt)}{fld('RETURN AT', d.returnAt)}</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', margin: '16px 0 12px', fontSize: 11 }}>{CATS.map((c) => <div key={c} style={{ textAlign: 'center' }}><div style={{ fontSize: 14, height: 18 }}>{d.cats.includes(c) ? '☑' : '☐'}</div>{c}</div>)}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', margin: '16px 0 12px', fontSize: 11 }}>{PL_CATEGORIES.map((c) => <div key={c} style={{ textAlign: 'center' }}><div style={{ fontSize: 14, height: 18 }}>{d.cats.includes(c) ? '☑' : '☐'}</div>{c}</div>)}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
         <thead><tr>{['NO.', 'DESCRIPTION', 'PART NO./TYPE', 'QUANTITY', 'REMAKS'].map((h, i) => <th key={h} style={{ border: bd, padding: '3px 4px', fontWeight: 400, width: ['8%', '34%', '24%', '14%', '20%'][i] }}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 22 }}><Box style={{ textAlign: 'center' }}>{i ? page * PL_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box>{i?.pn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
@@ -91,7 +89,8 @@ export function Paper({ page, preview, idx, total, draft, code }: { page: DocPag
   const m = page.margins
   return (
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
-      <div style={{ zoom: page.zoom }}>{page.node}</div>
+      {/* isi form di tengah area cetak (lebar sisa dibagi rata kiri-kanan) */}
+      <div style={{ zoom: page.zoom, width: 'fit-content', margin: '0 auto' }}>{page.node}</div>
       {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
       {code && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
       {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}

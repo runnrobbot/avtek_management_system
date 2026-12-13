@@ -18,10 +18,9 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
+import { PctBar, PROD_STAGES, StageChart, StagePctInputs, stagePct } from '@/components/ProgressChart'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
-// Tahap produksi sesuai kolom PRODUCTION MHRS pada rekap Incoming US.
-export const PROD_STAGES = ['Incoming Inspection', 'Disassembly', 'Cleaning', 'Inspection', 'Repair', 'Inspection (after Repair)', 'Assembly', 'Testing', 'Fault Isolation'] as const
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
 
 type UsRow = UsComponent & { job_orders: { jo_no: string } | null }
@@ -30,7 +29,7 @@ const REPORT: CsvColumn<UsRow>[] = [
   { header: 'Tanggal masuk', value: (c) => c.received_date }, { header: 'Customer', value: (c) => c.customer_name }, { header: 'Customer WO', value: (c) => c.customer_wo },
   { header: 'Komponen', value: (c) => c.description }, { header: 'P/N', value: (c) => c.pn }, { header: 'S/N', value: (c) => c.sn },
   { header: 'Job No.', value: (c) => c.job_orders?.jo_no ?? '' }, { header: 'Capability', value: (c) => c.capability }, { header: 'Shop', value: (c) => c.shop },
-  { header: 'Status', value: (c) => c.status }, { header: 'Progress', value: (c) => c.stage_note }, { header: 'SVC', value: (c) => c.svc },
+  { header: 'Status', value: (c) => c.status }, { header: 'Progress %', value: (c) => stagePct(c.production_stages) }, { header: 'Remarks PPIC', value: (c) => c.stage_note }, { header: 'SVC', value: (c) => c.svc },
   { header: 'Target SVC', value: (c) => c.target_svc }, { header: 'Mhrs plan', value: (c) => c.mh_plan }, { header: 'Mhrs actual', value: (c) => c.mh_actual },
   { header: 'Terakhir diperbarui', value: (c) => c.updated_at?.slice(0, 10) },
 ]
@@ -47,7 +46,7 @@ function UsList() {
     { key: 'cap', header: 'Cap', cell: (c) => <Badge>{c.capability}</Badge> },
     { key: 'tgt', header: 'Target SVC', cell: (c) => <span className={late(c) ? 'font-semibold text-signal-500' : ''}>{fmtDate(c.target_svc)}</span> },
     { key: 'st', header: 'Status', sortKey: 'status', cell: (c) => <Badge>{c.status}</Badge> },
-    { key: 'prog', header: 'Progress', cell: (c) => <span className="text-[12.5px]">{c.stage_note || '-'}</span> },
+    { key: 'prog', header: 'Progress', cell: (c) => <div className="min-w-36 text-[12.5px]"><PctBar pct={stagePct(c.production_stages)} />{c.stage_note && <span className="mt-0.5 block text-ink-500">{c.stage_note}</span>}</div> },
     { key: 'svc', header: 'SVC', cell: (c) => <Badge>{c.svc}</Badge> },
   ]
   const exportReport = () => exp.run(async () => {
@@ -130,12 +129,16 @@ function UsDetail() {
             <KV k="Part Number" v={c.pn} mono /><KV k="Serial Number" v={c.sn} mono /><KV k="Manufacture" v={c.manufacturer} />{c.reason && <KV k="Reason customer" v={c.reason} />}
             <KV k="Doc. attached" v={c.docs_attached.join(', ')} /><KV k="Manual book" v={c.manual_ref} /><KV k="Cap / No Cap" v={<Badge>{c.capability}</Badge>} /><KV k="Shop" v={`${c.shop || '-'} (${c.shop_line})`} />
             <KV k="Scope" v={c.scope} /><KV k="Job No." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO customer" v={c.customer_wo} /><KV k="Kode project" v={c.project_code} />
-            <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Progress" v={c.stage_note} />
+            <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Remarks PPIC" v={c.stage_note} />
           </KVGrid>
         </Card>
-        {Object.keys(c.production_stages).length > 0 && <Card title="Production man-hours per tahap" pad={false}>
+        <Card title="Progress produksi per tahap" subtitle="Diisi PPIC lewat “Update progress” (0–100% per tahap). Progress komponen = rata-rata 9 tahap.">
+          <StageChart stages={c.production_stages} />
+          {c.stage_note && <p className="mt-3 rounded-lg bg-ink-50 p-2.5 text-[13px]"><b>Remarks PPIC:</b> {c.stage_note}</p>}
+        </Card>
+        {PROD_STAGES.some((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null) && <Card title="Production man-hours per tahap" pad={false}>
           <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[13px]"><thead className="bg-ink-50 text-[11px] uppercase text-ink-500"><tr><th className="px-4 py-2 text-left">Tahap</th><th className="px-4 py-2 text-right">Plan</th><th className="px-4 py-2 text-right">Actual</th></tr></thead>
-            <tbody className="divide-y divide-ink-100">{PROD_STAGES.filter((s) => c.production_stages[s]).map((s) => <tr key={s}><td className="px-4 py-2">{s}</td><td className="px-4 py-2 text-right">{c.production_stages[s].plan ?? '-'}</td><td className="px-4 py-2 text-right">{c.production_stages[s].actual ?? '-'}</td></tr>)}</tbody></table></div>
+            <tbody className="divide-y divide-ink-100">{PROD_STAGES.filter((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null).map((s) => <tr key={s}><td className="px-4 py-2">{s}</td><td className="px-4 py-2 text-right">{c.production_stages[s].plan ?? '-'}</td><td className="px-4 py-2 text-right">{c.production_stages[s].actual ?? '-'}</td></tr>)}</tbody></table></div>
         </Card>}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Repair Order" pad={false}>{ros.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Tidak ada.</p> : <ul className="divide-y divide-ink-100">{ros.map((r) => <li key={r.id}><Link to={`/purchasing/ro/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{r.no}</span><span className="text-xs text-ink-500">{r.vendor_name}</span><Badge className="ml-auto">{r.status}</Badge></Link></li>)}</ul>}</Card>
@@ -163,11 +166,13 @@ function UsDetail() {
       <Modal open={prog} onClose={() => setProg(false)} size="lg" title="Update progress pengerjaan"
         footer={<><Button v="secondary" onClick={() => setProg(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(() => rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: pg.mh_actual, p_stages: pg.stages, p_note: pg.note }), 'Progress diperbarui.')}>Simpan</Button></>}>
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'] as UsStatus[]).map((s) => <option key={s}>{s}</option>)}</select>}</Field>
             <Field label="Man hours actual (total)">{(fid) => <input id={fid} type="number" min={0} step="0.5" className="input" value={pg.mh_actual} onChange={(e) => setPg({ ...pg, mh_actual: Number(e.target.value) })} />}</Field>
-            <Field label="Progress" hint="Diperbarui PPIC; tampil di daftar & laporan.">{(fid) => <input id={fid} className="input" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
           </div>
+          <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
+          <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages)}%`}</p>
+          <StagePctInputs value={pg.stages} onChange={(v) => setPg({ ...pg, stages: v })} />
           <p className="text-xs font-semibold text-ink-700">Man-hours per tahap (opsional)</p>
           <div className="grid gap-2 sm:grid-cols-3">{PROD_STAGES.map((s) => (
             <div key={s} className="rounded-lg border border-ink-200 p-2"><p className="mb-1 text-[12px] font-medium">{s}</p><div className="grid grid-cols-2 gap-1">

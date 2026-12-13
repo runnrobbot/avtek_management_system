@@ -47,6 +47,8 @@ export function Badge({ children, tone, className }: { children: ReactNode; tone
   const t = tone ?? (typeof children === 'string' ? STATUS_TONE[children] : undefined) ?? 'neutral'
   return <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset', TONE[t], className)}>{children}</span>
 }
+/** Status aktif master (Customer, Vendor). */
+export const ActiveBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'green' : 'red'}>{active ? 'Active' : 'Deactive'}</Badge>
 /** Badge status dengan transisi saat nilainya berubah. */
 export function StatusBadge({ value }: { value: string }) {
   return (

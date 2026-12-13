@@ -21,13 +21,17 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 8 | Nomor RQ dan SQ tetap mengikuti nomor Sales (RQ.459/2026, SQ.151/2026), tidak 4 digit. Sudah sesuai? | ~~Tidak diubah.~~ Diubah Desember 2026 (arahan Pak Donny): RQ.0001/MM/YY dan SQ.0001/MM/YY, seragam dengan form lain. |
 | 9 | Nomor dokumen memakai tahun 2 digit (/26), termasuk PO dan RO yang sebelumnya 4 digit. Sudah sesuai? | Tahun 2 digit untuk semua dokumen. |
 | 11 | Master data (Part Number, Customer, Vendor) ikut dikosongkan saat reset database untuk mulai dari awal? | Skrip reset yang diberikan ikut mengosongkan master data; baris master dapat dihapus dari skrip bila ingin disimpan. |
-| 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | Semua PN tersimpan UOM bawaan EA. |
+| 12 | Master PN tidak lagi memuat UOM. Untuk material yang satuannya bukan EA (liter, meter, kg), UOM diisi di mana? | ~~Semua PN tersimpan UOM bawaan EA.~~ Import Master PN kini punya kolom UOM (opsional; kosong = EA untuk PN baru, tidak diubah untuk PN lama). Import stok awal juga membawa UOM untuk PN baru. |
 | 13 | Capability pada JO INT (internal, tanpa customer pesawat): diisi otomatis dari Master PN atau selalu manual oleh PPIC? | Mengikuti aturan yang sama: CS/CN memakai Cap Civil, MC memakai Cap Military, selain itu diisi manual. |
 | 17 | Form AT-011R2 tidak lagi memuat Priority (Normal/Urgent/AOG). Apakah Priority masih perlu dicatat di sistem? | Priority tetap ada di form input dan detail MT, tetapi tidak dicetak. |
 | 18 | (WA 12 Des, no. 1) Tombol "verifikasi dokumen release" (Engineering) dan "otorisasi release" (MM) di US Component: dihapus, atau jadi syarat sebelum DO? | Tetap ada sebagai catatan; DO US Component tidak menunggu release (keputusan C). |
 | 19 | (WA 12 Des, no. 2) Komponen hasil U/S / RAI: dikembalikan ke customer dengan DO (keterangan U/S) atau dikerjakan ulang? | Belum ada alur lanjutan (lihat B-11). |
 | 20 | (WA 12 Des, no. 3) Penilaian SVC dibatasi hanya Inspector / Certifying Staff yang terdaftar dan masih berlaku? | Engineering, PPIC, dan Production dapat menilai. |
 | 21 | (WA 12 Des, no. 21) Kode project masih ada di review US Component dan di Isian tambahan PO (Kode Project). Ikut dihapus? | Tetap ada (opsional, tidak dicetak). |
+| 22 | Pengajuan ganti PN oleh Purchasing: langkah Engineering hanya bisa disetujui user Engineering (MM tidak bisa mewakili). Sudah sesuai, atau MM boleh menyetujui kedua langkah? | Engineering dan MM masing-masing wajib menyetujui; MM tidak dapat mengisi langkah Engineering. |
+| 23 | MOQ yang sudah disetujui MM berlaku sekali. Bila PO-nya dibatalkan, apakah persetujuan MOQ kembali tersedia? | Tidak kembali; Purchasing mengajukan ulang. |
+| 24 | Stok awal: kode TYPE "EXP" di rekap Store dibaca sebagai kategori baru EXPENDABLE (bukan CONSUMABLE). Sudah sesuai? | Kategori EXPENDABLE (kode EXP) ditambahkan ke Master PN. |
+| 25 | Rekap INCOMING US: status C/O dianggap selesai (seperti SVC dan U/S) sehingga tidak tampil di monitoring progress. Sudah sesuai? | SVC, C/O, U/S = selesai; status lain = masih dikerjakan. |
 
 ## B. Menunggu keputusan AVTEK
 
@@ -43,6 +47,8 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 9 | PDR AT-059R1: penomoran blok form berbeda dengan Completion Guide | Form memakai (21)–(27), sedangkan Completion Guide bergeser sampai (29). Aplikasi mengikuti nomor yang tercetak di form. |
 | 10 | PDR: siapa yang mengisi "Additional Approval" (26)–(27) | Mengikuti Completion Guide no. 28–29 (customer), dicatat oleh Store. |
 | 11 | Tindak lanjut komponen U/S dan RAI (mis. dikembalikan ke customer) | Hasil U/S/RAI wajib disertai catatan dan tampil sebagai peringatan di detail US Component. Belum ada alur lanjutan. |
+| 12 | Import stok awal: barang milik customer (kolom CUSTOMER selain AVTEK) | Dilewati saat import dan tampil di pratinjau sebagai "menunggu keputusan Pak Donny" (Firman memastikan ke Pak Donny). |
+| 13 | Kit effectivity (matrix kit per pesawat) | Belum dibuat; Firman menanyakan ke Pak Donny. |
 
 ## C. Aturan yang sudah dikonfirmasi
 
@@ -236,3 +242,12 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Koreksi dokumen, bukan batal (item 9) | Tombol "Koreksi" di RO, RN, DO, Pick List, dan JO hanya untuk pembuat dokumen (MM tetap bisa sebagai administrator); alasan wajib dan isi sebelum/sesudah tercatat di audit trail. Yang dapat dikoreksi hanya isian teks/tanggal/harga (RO: header, harga, discount, PPN; RN: referensi, catatan, identitas barang yang ikut dikoreksi di lot stok; DO: tujuan, referensi, catatan; Pick List: nama, WO, jam, catatan; JO: isian pekerjaan). Qty dan stok tidak dikoreksi di sini: pakai Material Return atau Koreksi Stok. |
 | Hak akses saat issue/accept (bug "_mt_ro_auto") | Trigger penutup MT/RO yang berjalan saat COMMIT kini berjalan dengan hak sistem, sehingga RN accept, issue, dan transaksi lain tidak lagi gagal "Akses ditolak" untuk semua role (termasuk MM). MM juga dapat melampirkan file di semua dokumen yang dapat dibukanya. Pesan "Akses ditolak" kini menyertakan penyebab teknis agar mudah dilaporkan. |
 | Stok minimum & warna stok | Engineering dan MM mengisi "Stok minimum" di Master Part Number (form atau kolom MIN STOCK di import Excel; kolom kosong saat import = nilai lama tidak diubah). Inventory Stock: angka Available kuning bila tersedia ≤ minimum, merah bila habis (minimum diisi atau pernah ada lot, tersedia 0). Tab "Menipis (≤ min)" dan "Habis". Minimum 0 = tanpa batas minimum, PN tanpa minimum yang belum pernah punya stok tidak diberi warna merah. |
+| Tanda tangan RQ/SQ | Tanda tangan digital tidak lagi digambar di form quotation; diambil dari Profil akun yang menyimpan (sama seperti dokumen lain). Nama dan jabatan terisi dari Profil dan dapat diubah. |
+| Cetak RN dan JO | Isi form dicetak di tengah kertas (margin kiri-kanan seimbang), tidak terpotong ke kiri. |
+| Kategori material | Kategori baru EXPENDABLE (kode EXP). Type code otomatis: ROTABLE=ROT, CONSUMABLE=CON, EXPENDABLE=EXP, TOOLS=TOOLS. Import Master PN menerima nama kategori atau kodenya. |
+| Import stok awal (Saldo Awal) | Menu Saldo Awal → "Import Excel stok awal". Sheet dan baris judul dicari otomatis (fleksibel, tidak harus format rekap Store); wajib PART NUMBER dan QTY. PN ALT = PN alternatif: qty ALT menjadi lot pada PN alternatif. STATUS = kondisi, TYPE = kategori. Dilewati dan ditampilkan di pratinjau: PN tidak valid (-, NPN, UNK), barang customer, qty 0, baris yang sama persis. PN yang belum terdaftar didaftarkan Engineering/MM dari layar import atau lewat Import Master PN. |
+| Qty PN alternatif di Inventory Stock | Kolom "Alt PN · qty" menampilkan Alt PN beserta total stok tersedia PN alternatifnya pada baris yang sama. |
+| Progress produksi | PPIC mengisi 0–100% untuk tiap 9 tahap produksi (tahap sistem, bukan kolom Excel) dan Remarks PPIC (rapat produksi) di US Component. Progress komponen = rata-rata 9 tahap. Monitoring Produksi → tab "Progress komponen" menampilkan progress keseluruhan dan per komponen. |
+| Pekerjaan lama (rekap INCOMING US) | Monitoring Produksi → tab "Pekerjaan lama": PPIC/MM mengimpor rekap; hanya untuk monitoring (nomor RN/MT/Job berupa teks, tidak membuat dokumen/stok). Import ulang memperbarui baris yang sama (RN + PN + SN) tanpa menimpa progress dan remarks PPIC. MM dapat menghapus baris salah import. |
+| Perubahan item MT oleh Purchasing | Purchasing tidak lagi mengedit MT atau interchange langsung. Tombol "Ajukan perubahan item" di MT: ganti PN wajib disetujui Engineering dan MM; qty PO melebihi kebutuhan MT (MOQ) wajib disetujui MM. Setelah disetujui, perubahan langsung diterapkan (MOQ berlaku sekali) dan PO baru dapat dibuat sesuai persetujuan. Edit MT tetap untuk pemilik MT dengan izin MM. |
+| Kerapian kode | Daftar kategori material, kategori Pick List, badge Aktif/Nonaktif, dan rumus total PO/RO kini satu sumber (tidak ada salinan ganda). |

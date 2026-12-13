@@ -7,13 +7,12 @@ import { sb } from '@/lib/supabase'
 import { rpc, toDbError } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDateTime } from '@/lib/format'
-import type { MatCategory, PartNumber, PnRequest } from '@/lib/types'
+import { MAT_CATEGORIES, type MatCategory, type PartNumber, type PnRequest } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, Field, Tabs } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { DocNo, PnPicker } from '@/components/shared'
-import { CATEGORIES } from '@/pages/master/PartNumbers'
 
 type Row = PnRequest & { quotations: { no: string; type: string } | null }
 
@@ -48,7 +47,7 @@ function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: 
           <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => setF({ ...f, pn: e.target.value })} />}</Field>
           <Field label="UOM" required>{(id) => <input id={id} className="input uppercase" value={f.uom} onChange={(e) => setF({ ...f, uom: e.target.value })} />}</Field>
           <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>
-          <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as MatCategory })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+          <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as MatCategory })}>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
           <p className="self-end text-xs text-ink-500">Atribut lain dapat dilengkapi di Master Part Number.</p>
         </div>}
         {mode === 'existing' && <Field label="PN di Master">{(id) => <PnPicker id={id} value={pick?.id ?? null} label={pick?.pn} onChange={setPick} />}</Field>}
