@@ -1170,3 +1170,18 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(await t.one(u.purchasing, 'select comments, buyer from public.repair_orders where id = $1', [id.ro])).toEqual({ comments: ['Line 1', 'Line 2'], buyer: 'Budi' })
   })
 })
+
+describe('Stok minimum & indikator warna (Pak Donny: kuning = minimum, merah = habis)', () => {
+  it('Engineering / MM mengisi min_stock di Master PN; v_stock_summary memberi stock_level OK / LOW / OUT', async () => {
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category, min_stock) values ('MIN-STK-1', 'Seal', 'EA', 'CONSUMABLE', 3) returning id`)
+    const lvl = async () => (await t.one<{ stock_level: string }>(u.store, 'select stock_level from public.v_stock_summary where part_number_id = $1', [pn.id])).stock_level
+    expect(await lvl()).toBe('OUT')   // minimum diisi, stok belum ada = habis
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO MIN' }, [{ part_number_id: pn.id, qty: 3 }]])
+    expect(await lvl()).toBe('LOW')   // tersedia 3 = minimum 3
+    await t.as(u.maintenance_manager, 'update public.part_numbers set min_stock = 2 where id = $1', [pn.id])
+    expect(await lvl()).toBe('OK')
+    await fails(t.as(u.engineering, 'update public.part_numbers set min_stock = -1 where id = $1', [pn.id]), /check constraint|violates/)
+    const free = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('MIN-STK-2', 'Tanpa minimum', 'EA', 'CONSUMABLE') returning id`)
+    expect(await t.one(u.store, 'select stock_level from public.v_stock_summary where part_number_id = $1', [free.id])).toEqual({ stock_level: 'OK' })   // belum pernah stok & tanpa minimum: tidak merah
+  })
+})

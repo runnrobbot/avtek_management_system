@@ -47,3 +47,14 @@ describe('akses halaman per divisi', () => {
     expect(await access(u.production)).toMatchObject({ pl: true, qs: false, stock: false })
   })
 })
+
+describe('trigger deferred & hak fungsi', () => {
+  // Trigger DEFERRED dijalankan saat COMMIT sebagai role `authenticated` (di luar konteks RPC security definer).
+  // Fungsinya wajib security definer, jika tidak: "permission denied for function _mt_ro_auto" untuk semua role (termasuk MM).
+  it('setiap fungsi constraint trigger deferred adalah security definer', async () => {
+    const rows = await t.sql<{ fn: string; definer: boolean }>(`select p.proname fn, p.prosecdef definer from pg_trigger g join pg_proc p on p.oid = g.tgfoid
+      where g.tgdeferrable and not g.tgisinternal`)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.filter((r) => !r.definer)).toEqual([])
+  })
+})

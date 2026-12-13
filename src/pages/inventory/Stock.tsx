@@ -18,18 +18,26 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { CATEGORIES } from '@/pages/master/PartNumbers'
 import { docLink } from './Ledger'
 
+/** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
+function StockLevel({ r }: { r: StockSummary }) {
+  if (r.stock_level === 'OUT') return <b className="inline-flex items-center gap-1.5 rounded bg-signal-50 px-1.5 text-signal-700" title="Stok habis">{fmtQty(r.qty_available)}</b>
+  if (r.stock_level === 'LOW') return <b className="inline-flex items-center gap-1.5 rounded bg-gold-100 px-1.5 text-gold-600" title={`Stok menipis (minimum ${fmtQty(Number(r.min_stock))})`}>{fmtQty(r.qty_available)}</b>
+  return <b className={r.qty_available > 0 ? 'text-emerald-700' : 'text-ink-400'}>{fmtQty(r.qty_available)}</b>
+}
+
 function Summary() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
-  const [f, setF] = useState<'all' | 'available' | 'hold' | 'expired'>((sp.get('f') as 'hold') ?? 'available'); const [cat, setCat] = useState('')
+  const [f, setF] = useState<'all' | 'available' | 'hold' | 'expired' | 'low' | 'out'>((sp.get('f') as 'hold') ?? 'available'); const [cat, setCat] = useState('')
   const gt = f === 'available' ? 'qty_available' : f === 'hold' ? 'qty_hold' : f === 'expired' ? 'qty_expired' : null
-  const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:part_number_id', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
+  const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:part_number_id', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat, stock_level: f === 'low' ? 'LOW' : f === 'out' ? 'OUT' : '' }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
   const rows = t.rows
   const cols: Column<StockSummary & { id: string }>[] = [
     { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (r) => <span className="font-mono font-medium">{r.pn}</span> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
     { key: 'alt', header: 'Alt PN', cell: (r) => r.alt_pn || '-' },
     { key: 'type', header: 'Type', cell: (r) => r.type_code ?? '-' },
-    { key: 'av', header: 'Available', align: 'right', sortKey: 'qty_available', cell: (r) => <b className={r.qty_available > 0 ? 'text-emerald-700' : 'text-ink-400'}>{fmtQty(r.qty_available)}</b> },
+    { key: 'av', header: 'Available', align: 'right', sortKey: 'qty_available', cell: (r) => <StockLevel r={r} /> },
+    { key: 'min', header: 'Min', align: 'right', cell: (r) => Number(r.min_stock) > 0 ? fmtQty(Number(r.min_stock)) : <span className="text-ink-400">-</span> },
     { key: 'hold', header: 'Hold', align: 'right', sortKey: 'qty_hold', cell: (r) => <span className={r.qty_hold > 0 ? 'text-gold-600' : 'text-ink-400'}>{fmtQty(r.qty_hold)}</span> },
     { key: 'exp', header: 'Expired', align: 'right', cell: (r) => <span className={r.qty_expired > 0 ? 'text-signal-500' : 'text-ink-400'}>{fmtQty(r.qty_expired)}</span> },
     { key: 'uom', header: 'UOM', cell: (r) => r.uom },
@@ -40,7 +48,7 @@ function Summary() {
         actions={canDo(role, 'so.create') && <Button icon={Plus} onClick={() => nav('/stock/opening')}>Tambah stok (saldo awal)</Button>} />
       <PageBody>
         <Card pad={false}>
-          <Toolbar><Tabs value={f} onChange={setF} tabs={[{ value: 'available', label: 'Ada stok tersedia' }, { value: 'hold', label: 'Hold' }, { value: 'expired', label: 'Expired' }, { value: 'all', label: 'Semua PN' }]} /></Toolbar>
+          <Toolbar><Tabs value={f} onChange={setF} tabs={[{ value: 'available', label: 'Ada stok tersedia' }, { value: 'hold', label: 'Hold' }, { value: 'expired', label: 'Expired' }, { value: 'low', label: 'Menipis (≤ min)' }, { value: 'out', label: 'Habis' }, { value: 'all', label: 'Semua PN' }]} /></Toolbar>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / description" /><FilterSelect label="Kategori" value={cat} onChange={setCat} options={CATEGORIES} /></Toolbar>
           <DataTable columns={cols} rows={rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(r) => nav(`/stock/${r.part_number_id}`)}
             empty={<EmptyState icon={Boxes} title="Belum ada stok">Stok masuk melalui Receiving Notice yang Accepted, verifikasi Material Return, atau Saldo Awal / Stock Opname.</EmptyState>} />

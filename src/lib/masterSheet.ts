@@ -60,16 +60,19 @@ export const PN_SPEC: MasterSpec = {
     { field: 'cap_civil', header: 'CAP CIVIL', aliases: ['cap_civil'], width: 11, help: CAP_HELP, value: flag('cap_civil') },
     { field: 'cap_military', header: 'CAP MILITARY', aliases: ['cap_military'], width: 13, help: CAP_HELP, value: flag('cap_military') },
     { field: 'remarks', header: 'REMARKS', width: 24, help: OPTIONAL, value: f('remarks') },
+    { field: 'min_stock', header: 'MIN STOCK', aliases: ['min_stock', 'stok_minimum', 'minimum'], width: 11, help: 'Stok minimum (angka ≥ 0, opsional). Stok tersedia ≤ minimum tampil kuning, habis tampil merah.', value: f('min_stock') },
   ],
   parse: (g) => {
     if (!g('pn')) return 'Part Number kosong.'
+    const minRaw = g('min_stock').replace(/,/g, '.'); const min = minRaw === '' ? undefined : Number(minRaw)
+    if (min !== undefined && !(min >= 0)) return `MIN STOCK "${g('min_stock')}" harus angka ≥ 0.`
     if (!g('description')) return 'Description kosong.'
     const category = g('category').toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ') as MatCategory
     if (!CATS.includes(category)) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
     const civil = capOf(g('cap_civil')); const military = capOf(g('cap_military'))
     if (civil === null) return `${'CAP CIVIL'} "${g('cap_civil')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
     if (military === null) return `${'CAP MILITARY'} "${g('cap_military')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
-    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks') }
+    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks'), ...(min !== undefined ? { min_stock: min } : {}) }
   },
 }
 

@@ -2128,5 +2128,13 @@
 "Our Ref date": "Our Ref date",
 "Cust. RO": "Cust. RO",
 "Part Description": "Part Description",
-"Akses ditolak: Anda tidak berwenang untuk aksi ini. ({0})": "Access denied: you are not authorized for this action. ({0})"
+"Akses ditolak: Anda tidak berwenang untuk aksi ini. ({0})": "Access denied: you are not authorized for this action. ({0})",
+"Habis": "Out of stock",
+"Inventory Stock: kuning bila stok tersedia ≤ minimum, merah bila habis. 0 = tanpa batas minimum.": "Inventory Stock: yellow when available stock ≤ minimum, red when out of stock. 0 = no minimum.",
+"Menipis (≤ min)": "Low (≤ min)",
+"MIN STOCK \"{0}\" harus angka ≥ 0.": "MIN STOCK \"{0}\" must be a number ≥ 0.",
+"Stok habis": "Out of stock",
+"Stok menipis (minimum {0})": "Low stock (minimum {0})",
+"Stok minimum": "Minimum stock",
+"Stok minimum (angka ≥ 0, opsional). Stok tersedia ≤ minimum tampil kuning, habis tampil merah.": "Minimum stock (number ≥ 0, optional). Available stock ≤ minimum shows yellow, out of stock shows red."
 }

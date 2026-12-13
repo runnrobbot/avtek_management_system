@@ -12,6 +12,7 @@ export interface PartNumber {
   id: string; pn: string; description: string; alt_pn: string; manufacturer: string; uom: string; category: MatCategory; type_code: string | null
   effectivity: string; specification: string; remarks: string; active: boolean; created_at: string; updated_at: string
   /** Capability list: komponen dapat dikerjakan untuk customer sipil / militer. */ cap_civil: boolean; cap_military: boolean
+  /** Stok minimum (Engineering / MM): indikator kuning di Inventory Stock. */ min_stock: number
 }
 export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; city: string; province: string; phone: string; email: string; active: boolean; created_at: string }
 
@@ -179,6 +180,7 @@ export interface StockLot {
 export interface StockSummary {
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
+  /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
 }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number

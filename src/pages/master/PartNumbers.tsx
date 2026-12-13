@@ -16,8 +16,8 @@ import { MasterIoButtons } from '@/components/MasterImport'
 export const CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 const typeOf = (c: MatCategory) => (c === 'ROTABLE' ? 'ROT' : c === 'CONSUMABLE' ? 'CON' : null)
 /* UOM dan Specification tidak diisi di Master PN (revisi Pak Donny); UOM tersimpan bawaan EA. */
-type Form = Pick<PartNumber, 'pn' | 'description' | 'alt_pn' | 'manufacturer' | 'category' | 'effectivity' | 'remarks' | 'active' | 'cap_civil' | 'cap_military'>
-const EMPTY: Form = { pn: '', description: '', alt_pn: '', manufacturer: '', category: 'CONSUMABLE', effectivity: '', remarks: '', active: true, cap_civil: false, cap_military: false }
+type Form = Pick<PartNumber, 'pn' | 'description' | 'alt_pn' | 'manufacturer' | 'category' | 'effectivity' | 'remarks' | 'active' | 'cap_civil' | 'cap_military' | 'min_stock'>
+const EMPTY: Form = { pn: '', description: '', alt_pn: '', manufacturer: '', category: 'CONSUMABLE', effectivity: '', remarks: '', active: true, cap_civil: false, cap_military: false, min_stock: 0 }
 const capText = (p: Pick<PartNumber, 'cap_civil' | 'cap_military'>) => [p.cap_civil && 'Cap Civil', p.cap_military && 'Cap Military'].filter(Boolean).join(' · ') || 'No Cap'
 
 function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: () => void; onClose: () => void }) {
@@ -49,6 +49,7 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
         <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan</span>}</div>}</Field>
         <Field label="Manufacturer">{(id) => <input id={id} className="input" value={f.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />}</Field>
         <Field label="Effectivity">{(id) => <input id={id} className="input" value={f.effectivity} onChange={(e) => set('effectivity', e.target.value)} />}</Field>
+        <Field label="Stok minimum" hint="Inventory Stock: kuning bila stok tersedia ≤ minimum, merah bila habis. 0 = tanpa batas minimum.">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={f.min_stock} onChange={(e) => set('min_stock', Math.max(0, Number(e.target.value) || 0))} />}</Field>
         <Field label="Capability" hint="Dipakai otomatis saat PPIC menerbitkan JO sipil / militer." className="sm:col-span-2">{() => <div className="flex flex-wrap gap-3">
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_civil} onChange={(e) => set('cap_civil', e.target.checked)} />Cap Civil</label>
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_military} onChange={(e) => set('cap_military', e.target.checked)} />Cap Military</label>
@@ -98,7 +99,7 @@ export default function PartNumbers() {
       {edit && <PnForm initial={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setView(null); t.reload() }} />}
       <Drawer open={!!view} onClose={() => setView(null)} title={view ? `PN ${view.pn}` : ''} footer={can && view && <Button icon={Pencil} onClick={() => setEdit(view)}>Ubah</Button>}>
         {view && <div className="space-y-4">
-          <KVGrid><KV k="Description" v={view.description} /><KV k="Alt PN" v={view.alt_pn} mono /><KV k="Category" v={view.category} /><KV k="Type" v={view.type_code ?? 'Belum ditetapkan'} /><KV k="Manufacturer" v={view.manufacturer} /><KV k="Effectivity" v={view.effectivity} /><KV k="Capability" v={capText(view)} /><KV k="Status" v={<Badge>{view.active ? 'Active' : 'Inactive'}</Badge>} /></KVGrid>
+          <KVGrid><KV k="Description" v={view.description} /><KV k="Alt PN" v={view.alt_pn} mono /><KV k="Category" v={view.category} /><KV k="Type" v={view.type_code ?? 'Belum ditetapkan'} /><KV k="Manufacturer" v={view.manufacturer} /><KV k="Effectivity" v={view.effectivity} /><KV k="Stok minimum" v={String(Number(view.min_stock ?? 0))} /><KV k="Capability" v={capText(view)} /><KV k="Status" v={<Badge>{view.active ? 'Active' : 'Inactive'}</Badge>} /></KVGrid>
           {view.remarks && <p className="text-[13px] text-ink-700">{view.remarks}</p>}
           <AttachmentsPanel docType="part_number" docId={view.id} canUpload={can} />
           <AuditTrail docType="part_number" docId={view.id} />
