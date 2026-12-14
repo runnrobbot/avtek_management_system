@@ -149,18 +149,21 @@ export interface PurchaseOrder {
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   ship_attn: string; signer_name: string; signer_title: string
+  /** AT-069: biaya tambahan (masuk Grand Total), Bill To / Ship To, External Ref, tick box dokumen yang wajib disertakan vendor. */
+  shipping_cost: number; bank_fee: number; misc_charges: number; bill_lines: string[]; ship_lines: string[]; external_ref: string; delivery_docs: string[]
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null; project_name: string; project_code: string; pib_cn: string; ph_storage_cost: number
   /** Biaya total IDR: kurs biaya (Rp per 1 mata uang PO) & biaya lain-lain (IDR). */ cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
 }
 export interface OtherCost { label: string; amount: number }
 /** Rincian biaya PO/RO dalam IDR (po_ro_cost). */
 export interface DocCost {
-  currency: string; sub: number; less: number; vat: number; total: number; rate: number | null; rate_source: 'IDR' | 'cost' | 'print' | null; goods_idr: number | null
+  currency: string; sub: number; less: number; vat: number; /** PO: Shipping Cost + Bank fee + Misc/Hazmat. */ charges?: number; total: number; rate: number | null; rate_source: 'IDR' | 'cost' | 'print' | null; goods_idr: number | null
   freight: number; duty: number; exp_freight: number; ph_storage: number; other_costs: OtherCost[]; other: number; total_idr: number | null; factor: number | null
 }
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
   unit_price: number; qty_received: number; mt_id: string | null; mt_item_id: string | null
+  /** Keterangan item, dicetak di bawah Full Description. */ remarks?: string
   vendor_id: string | null; vendor_name: string
   /** MOQ: bagian qty yang menutup kebutuhan MT (sisanya kelebihan MOQ) dan alasannya. */ mt_qty?: number | null; moq_note?: string
 }

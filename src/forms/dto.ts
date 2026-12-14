@@ -1,6 +1,6 @@
 import { fdate, acct, round2 } from './fmt'
 import { BOLD, type Bound, type Spec } from './GridForm'
-import { poTotals, roTotals } from '@/lib/rules'
+import { roTotals } from '@/lib/rules'
 
 /* Print DTO = HANYA field yang ada pada form AT asli. Data internal (shelf life, expiry, kondisi, status inspeksi,
    lampiran, catatan internal PO, dst.) tidak ikut — komponen cetak hanya menerima DTO, bukan baris database.
@@ -46,17 +46,22 @@ export interface JOPrint { no: string; issuedBy: string; issuedSig?: string | nu
 export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4'], images: { issuedSig: { from: 'C13', to: 'F13' } } }
 export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') }, images: { issuedSig: p.issuedSig } } })
 
-// ---------- PO · AT-069
-export interface POPrint { attn: string; signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string; items: { desc: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]; commentLines: string[]; internalRef: string; other: number; vatRate: number }
-/* Total PO memakai poTotals (lib/rules, sama dengan layar): Total = (Sub Total − Other) + Vat. */
-export const PO_SPEC: Spec = { key: 'PO', data: ['K4:K6', 'D14:D18', 'C21:K21', 'C26:K41', 'K43:K46', 'C44:C45'], items: { first: 26, last: 41, mode: 'grow', styleRow: 26 }, head: [23, 24], logo: 'Picture 2', overlays: { comments: { from: 'C45', to: 'E47', font: 10 }, attach: { from: 'F49', to: 'I55', font: 10 } } }
-export const PO_ATTACH = ['☐ Certificate of Conformance', '☐ DAC Form 21-18 Rev.1 (10/05)', '☐ FAA Form 8130 / JAR Form 1', '☐ Certificate of Origin', '☐ Packing Slip']
-export function bindPO(p: POPrint): { bound: Bound; pages: number } {
-  const t = poTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.other); const dec = 2
-  const c: Record<string, string> = { J18: p.attn ? 'Attn : ' + p.attn : '', D54: p.signerName, D55: p.signerTitle, K4: p.no, K5: fdate(p.date, 'd-mmm-yy'), K6: p.ref, C21: p.buyer, D21: p.shipVia, E21: p.method, I21: p.terms, K21: p.fob, C44: ' Internal REF : ' + p.internalRef, C45: '', J45: `Vat (${p.vatRate}%)`, K43: acct(p.cur, t.sub, dec), K44: acct(p.cur, t.other, dec), K45: acct(p.cur, t.vat, dec), K46: acct(p.cur, t.total, dec) }
-  p.vendorLines.slice(0, 5).forEach((l, i) => { c['D' + (14 + i)] = l })
-  const rows = p.items.map((i, k) => ({ C: String(k + 1), D: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: i.cond, I: i.lead, J: acct(p.cur, i.price, dec), K: acct(p.cur, round2(i.qty * i.price), dec) }))
-  return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines, attach: PO_ATTACH } }, pages: 1 }
+// ---------- PO · AT-069 (format sheet PO pada "ISIAN FIELD SESUAI DENGAN FORM.xlsx"; dirender oleh src/print/PoDoc.tsx)
+/** (28) Tick box dokumen yang wajib disertakan vendor saat pengiriman (urutan sesuai form). */
+export const PO_DOCS = ['Certificate of Conformance', 'DAC Form 21-18 Rev.1 (10/05)', 'FAA Form 8130 / JAR Form 1', 'Certificate of Origin', 'Packing Slip'] as const
+/** Nilai awal PO baru (sama dengan default kolom di migration 20260101007100_po_form_at069.sql). */
+export const PO_DEFAULTS = {
+  bill_lines: ['PT AVTEK TRANSUTAMA', 'Jl. Kemukus No 32 Blok A18', 'Jakarta 11110', 'Phone : +62216900088', 'Tax Nbr. 0017776089037000'],
+  ship_lines: ['PT AVTEK TRANSUTAMA', 'Pergudangan Bizhub, Blok GJ3-5-6', 'Jl Raya Serpong, Gunung Sindur', 'Bogor, Jawa Barat, Indonesia - 16340', 'Phone : +622175675007', 'exim@avtektransutama.com'],
+  external_ref: 'PLEASE RELEASE THE ORDER SHIP COMPLETE. Kindly Notify once shipping paperwork and Tracking available',
+  delivery_docs: ['Certificate of Conformance', 'FAA Form 8130 / JAR Form 1', 'Packing Slip'] as string[],
+}
+export interface POPrint {
+  no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; attn: string
+  buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string
+  items: { desc: string; remarks?: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]
+  /** (21) Comments or Special Instruction: Internal REF lalu baris komentar. */ internalRef: string; commentLines: string[]; externalRef: string
+  disc: number; vatRate: number; shipping: number; bank: number; misc: number; docs: string[]; signerName: string; signerTitle: string
 }
 
 // ---------- RO · AT-TBA

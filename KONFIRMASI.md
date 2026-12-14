@@ -33,6 +33,9 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 24 | Stok awal: kode TYPE "EXP" di rekap Store dibaca sebagai kategori baru EXPENDABLE (bukan CONSUMABLE). Sudah sesuai? | Kategori EXPENDABLE (kode EXP) ditambahkan ke Master PN. |
 | 25 | Rekap INCOMING US: status C/O dianggap selesai (seperti SVC dan U/S) sehingga tidak tampil di monitoring progress. Sudah sesuai? | SVC, C/O, U/S = selesai; status lain = masih dikerjakan. |
 | 26 | Quotation: baris jasa seperti "LABOR / Labor Cost" juga dianggap PN baru sehingga harus didaftarkan Engineering sebelum quotation dikirim ke customer. Perlu jenis baris "jasa / non-PN" yang tidak perlu didaftarkan? | Semua baris tanpa PN Master diajukan ke Engineering (sebelumnya juga wajib terdaftar sebelum penerusan ke PPIC). |
+| 27 | PO AT-069 (format sheet PO): tidak ada baris Vat. Bagaimana Vat? | (Dijawab Firman 14 Des) Isian Vat tetap; baris "Vat (x%)" dicetak di atas Grand Total hanya bila Vat > 0. Grand Total = Sub Total − Disc + Vat + Shipping Cost + Bank fee + Misc/Hazmat. |
+| 28 | Harga satuan PO 4 desimal (contoh USD 0,177)? Tick box dokumen awal seperti contoh? | (Dijawab Firman 14 Des) Ya, 4 desimal. Tick box awal: Certificate of Conformance, FAA Form 8130 / JAR Form 1, Packing Slip; dapat diubah per PO. PO lama tercetak tanpa centang. |
+| 29 | Shipping Cost, Bank fee, dan Misc/Hazmat PO ikut masuk Total biaya (IDR) dan harga modal item (dibagi proporsional nilai item). Sudah sesuai? | Masuk total biaya dan harga modal. |
 
 ## B. Menunggu keputusan AVTEK
 
@@ -171,7 +174,7 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | AT-074 | Pick List | Sebagian besar sesuai | FORM PICK LIST (AT-074).pdf |
 | AT-031 | Delivery Order | Sebagian besar sesuai | FORM DELIVERY DOC (AT-031).xlsx |
 | AT-009 | Job Order | Sebagian besar sesuai | Form JO (AT-009).xlsx |
-| AT-069 | Purchase Order | Sebagian besar sesuai | FORM PURCHASE ORDER (AT-069).xlsx |
+| AT-069 | Purchase Order | Sebagian besar sesuai (format baru Des 2026) | Sheet PO, ISIAN FIELD SESUAI DENGAN FORM.xlsx |
 | AT-107 | Repair Order | Sebagian besar sesuai | FORM REPIR ORDER (AT-TBA).xlsx |
 | RQ | Repair Quotation | Sebagian besar sesuai | RQ.431 - 440.xlsx |
 | SQ | Sales Quotation | Sebagian besar sesuai | 2-SQ.151 - 160.xlsx |
@@ -253,3 +256,4 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Perubahan item MT oleh Purchasing | Purchasing tidak lagi mengedit MT atau interchange langsung. Tombol "Ajukan perubahan item" di MT: ganti PN wajib disetujui Engineering dan MM; qty PO melebihi kebutuhan MT (MOQ) wajib disetujui MM. Setelah disetujui, perubahan langsung diterapkan (MOQ berlaku sekali) dan PO baru dapat dibuat sesuai persetujuan. Edit MT tetap untuk pemilik MT dengan izin MM. |
 | Kerapian kode | Daftar kategori material, kategori Pick List, badge Aktif/Nonaktif, dan rumus total PO/RO kini satu sumber (tidak ada salinan ganda). |
 | PN baru di RQ/SQ (seperti MT) | Di kotak pencarian PN, ketik PN lalu pilih "Ajukan PN baru … ke Engineering" (seperti tambah customer baru), atau klik "PN baru" di baris; isi PN, Description, UOM, serta usulan kategori, manufacturer, dan catatan (opsional). Pilihan yang sama ada di kotak PN Material Ticket. saat Draft disimpan, PN otomatis diajukan ke Engineering (menu Pengajuan PN), baris berstatus "Menunggu Engineering". Tombol "Kirim ke customer" (dan approval) baru bisa setelah Engineering mendaftarkan semua PN baru; baris otomatis tertaut ke Master. Bila ditolak, Sales mengubah baris di Draft. PN yang ternyata sudah ada di Master langsung tertaut. Pengajuan untuk PN yang sama dipakai bersama (MT/quotation). Sebelumnya pengajuan baru dibuat setelah customer approve. |
+| Format PO AT-069 | Cetak PO mengikuti sheet PO pada ISIAN FIELD: kop + kotak PO #/Date/REF, Vendor/Bill To/Ship To (Tax Nbr, Attn, email exim), baris Buyer–FOB, tabel item dengan keterangan di bawah description, Comments (Internal REF + External Ref), Sub Total, Disc, Shipping Cost, Bank fee, Misc Charges/Hazmat Fee, Grand Total, tick box dokumen, catatan AWB, Authorized Signature. Form Buat PO dan Detail PO (Isian cetak) mendapat isian yang sama; harga satuan hingga 4 desimal. Other di PO lama sekarang bernama Disc. |

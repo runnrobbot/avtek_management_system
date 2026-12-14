@@ -32,7 +32,9 @@ describe('outstanding PO & return', () => {
 
 describe('total dokumen mengikuti rumus sel workbook', () => {
   it('AT-069: Total = Sub Total + Vat; Other tidak dijumlahkan', () => {
-    expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 26.4, total: 266.4 })   // (290 − 50) + 11%
+    expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 26.4, shipping: 0, bank: 0, misc: 0, total: 266.4 })   // (290 − 50) + 11%
+    // AT-069: Grand Total = (Sub − Disc) + Vat + Shipping + Bank fee + Misc/Hazmat; harga 4 desimal (2000 × 0,177)
+    expect(poTotals([{ qty: 2000, unit_price: 0.177 }], 0, 4, { shipping: 25.5, bank: 10, misc: 35 })).toEqual({ sub: 354, other: 4, vat: 0, shipping: 25.5, bank: 10, misc: 35, total: 420.5 })
   })
   it('AT-TBA: Grand Total = Sub Total + PPN; Discount tidak dikurangkan', () => {
     expect(roTotals([{ qty: 1, unit_price: 1000 }], 11, 100)).toEqual({ sub: 1000, discount: 100, ppn: 99, grand: 999 })        // (1000 − 100) + 11%

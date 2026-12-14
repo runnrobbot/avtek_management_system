@@ -45,10 +45,15 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /* Rumus total (dipakai layar dan cetakan):
    AT-069: Total = (Sub Total − Other) + Vat. AT-107: Grand Total = (Sub Total − Discount) + PPN. Other/Discount = potongan (dikonfirmasi MM).
    RQ: Grand Total = Sub Total + Vat. */
-export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: number, other: number) => {
+/** Total PO (AT-069): Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charges/Hazmat Fee. Disc = kolom other_amount. */
+export interface PoCharges { shipping?: number; bank?: number; misc?: number }
+export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: number, other: number, ch: PoCharges = {}) => {
   const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (other || 0)); const vat = round2((net * vatRate) / 100)
-  return { sub, other: round2(other), vat, total: round2(net + vat) }
+  const shipping = round2(ch.shipping || 0), bank = round2(ch.bank || 0), misc = round2(ch.misc || 0)
+  return { sub, other: round2(other), vat, shipping, bank, misc, total: round2(net + vat + shipping + bank + misc) }
 }
+export const poChargesOf = (o: { shipping_cost?: number | null; bank_fee?: number | null; misc_charges?: number | null }): PoCharges =>
+  ({ shipping: Number(o.shipping_cost ?? 0), bank: Number(o.bank_fee ?? 0), misc: Number(o.misc_charges ?? 0) })
 export const roTotals = (items: { qty: number; unit_price: number }[], vatRate: number, discount: number) => {
   const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (discount || 0)); const ppn = round2((net * vatRate) / 100)
   return { sub, discount: round2(discount), ppn, grand: round2(net + ppn) }

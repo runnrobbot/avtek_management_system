@@ -7,7 +7,7 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 // Layar login/daftar akun selalu berbahasa Inggris (translate="no"), jadi tidak masuk kamus.
-const SKIP_DIRS = ['src/pages/auth/AuthScreens.tsx', 'src/auth/AuthProvider.tsx', 'src/i18n', 'src/forms', 'src/print/build.ts', 'src/print/Docs.tsx', 'src/print/PdrDoc.tsx', 'src/lib/types.ts', 'src/lib/supabase.ts', 'src/vite-env.d.ts',
+const SKIP_DIRS = ['src/pages/auth/AuthScreens.tsx', 'src/auth/AuthProvider.tsx', 'src/i18n', 'src/forms', 'src/print/build.ts', 'src/print/Docs.tsx', 'src/print/PdrDoc.tsx', 'src/print/PoDoc.tsx', 'src/lib/types.ts', 'src/lib/supabase.ts', 'src/vite-env.d.ts',
   // isi XML file Excel, bukan teks tampilan (pesan galatnya tetap diterjemahkan lewat en.json)
   'src/lib/xlsx.ts']
 // argumen fungsi/properti yang berisi nama teknis, bukan teks tampilan

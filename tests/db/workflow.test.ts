@@ -366,6 +366,29 @@ describe('Material Ticket → PO → RN → stok', () => {
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: id.mi1, qty: 1 }]]), /sudah dipesan seluruhnya/)
     await fails(t.as(u.production, 'select 1 from public.purchase_orders').then((r) => { if (!r.length) throw new Error('hidden') }), /hidden/)
   })
+  it('PO AT-069: Disc, Shipping Cost, Bank fee, Hazmat masuk Grand Total & biaya; harga 4 desimal; isian cetak Bill/Ship To & tick box', async () => {
+    const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
+      [{ part_number_id: id['M83248/1-012'], qty: 2000 }]])
+    await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
+    const [mi] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [mt])
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'WireMasters', bank_fee: -1 }, [{ mt_item_id: mi.id, qty: 1 }]]), /tidak boleh negatif/)
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'WireMasters', currency: 'IDR', other_amount: 4, shipping_cost: 25, bank_fee: 10, misc_charges: 35 },
+      [{ mt_item_id: mi.id, qty: 2000, unit_price: 0.177, remarks: 'Packed in 500 FT/ Roll' }]])
+    const o = await t.one<{ bill_lines: string[]; ship_lines: string[]; delivery_docs: string[]; external_ref: string }>(u.purchasing, 'select bill_lines, ship_lines, delivery_docs, external_ref from public.purchase_orders where id = $1', [po])
+    expect(o.bill_lines.at(-1)).toBe('Tax Nbr. 0017776089037000'); expect(o.ship_lines.at(-1)).toBe('exim@avtektransutama.com')
+    expect(o.delivery_docs).toEqual(['Certificate of Conformance', 'FAA Form 8130 / JAR Form 1', 'Packing Slip']); expect(o.external_ref).toMatch(/^PLEASE RELEASE/)
+    const it = await t.one<{ unit_price: string; remarks: string }>(u.purchasing, 'select unit_price::text, remarks from public.po_items where po_id = $1', [po])
+    expect(Number(it.unit_price)).toBe(0.177); expect(it.remarks).toBe('Packed in 500 FT/ Roll')
+    // Grand Total IDR = 2000 × 0,177 − 4 + 25 + 10 + 35 = 420
+    const c = await t.rpc<{ total: number; charges: number; total_idr: number }>(u.purchasing, 'po_ro_cost', ['po', po])
+    expect(Number(c.charges)).toBe(70); expect(Number(c.total)).toBe(420); expect(Number(c.total_idr)).toBe(420)
+    // isian cetak: hanya kunci yang dikirim yang berubah; dokumen di luar form ditolak
+    await t.rpc(u.purchasing, 'po_ro_set_print_fields', ['po', po, { delivery_docs: ['Packing Slip', 'Certificate of Origin'], ship_lines: ['GUDANG X', ' ', 'x@y.com'] }])
+    const o2 = await t.one<{ ship_lines: string[]; delivery_docs: string[]; bill_lines: string[] }>(u.purchasing, 'select ship_lines, delivery_docs, bill_lines from public.purchase_orders where id = $1', [po])
+    expect(o2.delivery_docs).toEqual(['Certificate of Origin', 'Packing Slip']); expect(o2.ship_lines).toEqual(['GUDANG X', 'x@y.com']); expect(o2.bill_lines).toEqual(o.bill_lines)
+    await fails(t.rpc(u.purchasing, 'po_ro_set_print_fields', ['po', po, { delivery_docs: ['Invoice'] }]), /tidak ada pada form/)
+    await t.rpc(u.purchasing, 'po_cancel', [po, 'test AT-069'])
+  })
   it('item dari vendor berbeda terbit sebagai PO terpisah per vendor; qty item dapat dipecah; total tidak melebihi kebutuhan', async () => {
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
       [{ part_number_id: id['M83248/1-012'], qty: 10 }, { part_number_id: id['AN737TW74'], qty: 6 }]])

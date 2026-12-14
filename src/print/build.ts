@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
-import { bindDO, bindJO, bindPO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, PO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type RQPrint } from '@/forms/dto'
+import { bindDO, bindJO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type POPrint, type RQPrint } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 import { mtRequirementText } from '@/lib/types'
 import { customerLines } from '@/lib/rules'
@@ -9,6 +9,7 @@ import { quoteNo } from '@/lib/quotation'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, QuotationRevision, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild } from './Docs'
 import { PDRDoc } from './PdrDoc'
+import { PODoc, poPageItems } from './PoDoc'
 
 /* Semua dokumen cetak dibangun dari transaksi database yang sebenarnya (bukan contoh). */
 export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl' | 'pdr'
@@ -55,10 +56,18 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
       const pc = printCurrency(o.currency, o.print_currency, o.fx_rate)
-      const { bound, pages } = bindPO({ attn: o.ship_attn ?? '', signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: pc.cur,
-        items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: convert(i.unit_price, pc) })), commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], internalRef: o.internal_ref, other: convert(o.other_amount, pc), vatRate: o.vat_rate })
-      return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), pages: gridPages(PO_SPEC, bound, pages), draft: o.status === 'Cancelled',
-        note: pc.converted ? `Other mengurangi total sebelum Vat. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Other mengurangi total sebelum Vat.' }
+      // harga satuan dikonversi tanpa pembulatan 2 desimal (harga PO sampai 4 desimal)
+      const unit = (n: number) => (pc.converted ? Math.round(n * pc.factor * 10000) / 10000 : n)
+      const d: POPrint = { no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], billLines: o.bill_lines ?? [], shipLines: o.ship_lines ?? [], attn: o.ship_attn ?? '',
+        buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: pc.cur,
+        items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, remarks: i.remarks ?? '', pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: unit(i.unit_price) })),
+        internalRef: o.internal_ref, commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], externalRef: o.external_ref ?? '',
+        disc: convert(o.other_amount, pc), vatRate: o.vat_rate, shipping: convert(o.shipping_cost ?? 0, pc), bank: convert(o.bank_fee ?? 0, pc), misc: convert(o.misc_charges ?? 0, pc),
+        docs: o.delivery_docs ?? [], signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director' }
+      const parts = poPageItems(d.items)
+      return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), draft: o.status === 'Cancelled',
+        pages: parts.map((items, k) => plainPage('PO', createElement(PODoc, { d, items, page: k, pages: parts.length }))),
+        note: `Grand Total = Sub Total − Disc + ${o.vat_rate > 0 ? 'Vat + ' : ''}Shipping Cost + Bank fee + Misc/Hazmat.${pc.converted ? ` Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''}` }
     }
     case 'ro': {
       const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)

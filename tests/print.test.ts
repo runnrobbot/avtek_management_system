@@ -3,7 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
-import { bindDO, bindPO, bindRN, PO_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
+import { bindDO, bindRN, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
+import { PODoc, poPageItems } from '@/print/PoDoc'
 import { paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
@@ -26,27 +27,37 @@ describe('Konversi mata uang cetak', () => {
   })
 })
 
-/* Mesin cetak dipertahankan dari prototype v5; test ini memastikan pengikatan data & pagination tetap benar
-   setelah DTO dilepas dari model mock dan diisi dari baris database. */
-const po = (n: number): POPrint => ({ attn: 'Logistic Bizhub', signerName: 'Budi Direktur', signerTitle: 'Director', no: 'PO.001.01.2026', date: '2026-01-06', ref: '', vendorLines: ['Textron Aviation'], buyer: 'NR', shipVia: 'DHL', method: '', terms: '', fob: '', cur: 'USD', other: 0, vatRate: 11, internalRef: '0001/01/26/MT/BRK', commentLines: ['MT 0001/01/26/MT/BRK'],
-  items: Array.from({ length: n }, (_, i) => ({ desc: `ITEM ${i + 1}${i % 5 === 4 ? ' dengan deskripsi panjang yang membungkus beberapa baris pada kolom deskripsi' : ''}`, pn: `PN-${i + 1}`, qty: 1, uom: 'EA', cond: 'NEW', lead: '', price: 10 })) })
+/* AT-069 mengikuti sheet PO pada "ISIAN FIELD SESUAI DENGAN FORM.xlsx" (komponen PODoc). */
+const po = (n: number, p: Partial<POPrint> = {}): POPrint => ({ no: 'PO.0431/11/26', date: '2026-11-23', ref: '3836959', vendorLines: ['WireMasters, Inc.', '1788 Northpointe Road'], billLines: ['PT AVTEK TRANSUTAMA', 'Tax Nbr. 0017776089037000'],
+  shipLines: ['PT AVTEK TRANSUTAMA', 'Pergudangan Bizhub, Blok GJ3-5-6', 'exim@avtektransutama.com'], attn: 'Anita Melly', buyer: 'GLH', shipVia: 'DHL Import ACCT#\n956241823', method: 'AIRFREIGHT', terms: 'NET 30', fob: 'FOB USA', cur: 'USD',
+  items: Array.from({ length: n }, (_, i) => ({ desc: i === 0 ? 'Cable' : `ITEM ${i + 1}${i % 5 === 4 ? ' dengan deskripsi panjang yang membungkus beberapa baris pada kolom deskripsi' : ''}`, remarks: i === 0 ? 'Packed in 500 FT/ Roll' : '', pn: i === 0 ? 'M22759/18-20-9' : `PN-${i + 1}`, qty: i === 0 ? 2000 : 1, uom: i === 0 ? 'FT' : 'EA', cond: 'NE', lead: 'STOCK', price: i === 0 ? 0.177 : 10 })),
+  internalRef: 'SUP/0654/11/26/INT', commentLines: ['Gyro Shop & Stock Store'], externalRef: 'PLEASE RELEASE THE ORDER SHIP COMPLETE.', disc: 0, vatRate: 0, shipping: 0, bank: 0, misc: 0,
+  docs: ['Certificate of Conformance', 'FAA Form 8130 / JAR Form 1', 'Packing Slip'], signerName: 'Harjady Halim', signerTitle: 'Director', ...p })
+const html = (d: POPrint) => { const parts = poPageItems(d.items); return parts.map((items, k) => renderToStaticMarkup(createElement(PODoc, { d, items, page: k, pages: parts.length }))) }
 
 describe('cetak AT-069 (PO)', () => {
-  it('mengikat nomor, vendor, dan total sesuai sel workbook', () => {
-    const { bound } = bindPO(po(2))
-    expect(bound.cells.J18).toBe('Attn : Logistic Bizhub'); expect(bound.cells.D54).toBe('Budi Direktur')   // bukan isi sampel (Riky Setiawan / Harjady Halim)
-    expect(bound.cells.K4).toBe('PO.001.01.2026')
-    expect(bound.cells.D14).toBe('Textron Aviation')
-    expect(bound.cells.K46).toBe('USD\u000122.20')                  // 20 + 11%
-    expect(bound.items).toHaveLength(2)
+  it('memuat semua isian (1)–(29) seperti contoh: Sub Total, Disc, Shipping Cost, Bank fee, Hazmat, Grand Total, tick box', () => {
+    const [h] = html(po(1))
+    for (const s of ['PURCHASE ORDER', 'PO.0431/11/26', '23-Nov-26', '3836959', 'WireMasters, Inc.', 'Bill To :', 'Tax Nbr. 0017776089037000', 'SHIP To :', 'Attn :  Anita Melly', 'exim@avtektransutama.com',
+      'GLH', 'AIRFREIGHT', 'NET 30', 'FOB USA', 'Cable', 'Packed in 500 FT/ Roll', 'M22759/18-20-9', '2,000', '0.177', '354.00', 'Comments or Special Instruction :', 'Internal REF :', 'SUP/0654/11/26/INT',
+      'Gyro Shop &amp; Stock Store', 'Sub Total', 'Disc', 'Shipping Cost', 'Bank fee', 'Misc Charges/ Hazmat Fee', 'Grand Total', 'External Ref :', 'Certificate of Origin', 'Please add exim@avtektransutama.com on generating AWB',
+      'Authorized Signature :', 'Harjady Halim', 'Director'])
+      expect(h).toContain(s)
+    expect(h).not.toContain('Vat (')                                     // Vat 0: baris Vat tidak dicetak (sesuai format)
+    expect((h.match(/√/g) ?? []).length).toBe(3)
+  })
+  it('Grand Total = Sub − Disc + Vat + Shipping + Bank fee + Hazmat; baris Vat hanya bila Vat > 0', () => {
+    const [h] = html(po(1, { disc: 4, vatRate: 11, shipping: 25, bank: 10, misc: 35 }))
+    expect(h).toContain('Vat (11%)'); expect(h).toContain('38.50')       // (354 − 4) × 11%
+    expect(h).toContain('458.50')                                          // 350 + 38.5 + 25 + 10 + 35
   })
   it.each([1, 10, 20, 30, 50])('pagination %i item: semua item tercetak, total hanya di halaman terakhir', (n) => {
-    const { bound } = bindPO(po(n))
-    const parts = paginateGrow(PO_SPEC, bound, pageZoom('PO', false))
-    expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(n)
-    expect(parts.at(-1)!.kind === 'last' || parts.at(-1)!.kind === 'only').toBe(true)
-    expect(parts.filter((p) => p.kind === 'last' || p.kind === 'only')).toHaveLength(1)
-    if (n >= 30) expect(parts.length).toBeGreaterThan(1)
+    const d = po(n); const parts = poPageItems(d.items)
+    expect(parts.flat()).toHaveLength(n)
+    const pages = html(d)
+    expect(pages.filter((h) => h.includes('Grand Total'))).toHaveLength(1); expect(pages.at(-1)).toContain('Grand Total')
+    expect(pages.filter((h) => h.includes('SHIP To :'))).toHaveLength(1)
+    if (n >= 20) expect(parts.length).toBeGreaterThan(1)
   })
 })
 

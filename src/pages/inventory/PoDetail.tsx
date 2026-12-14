@@ -6,8 +6,9 @@ import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
-import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
-import { poOutstanding, poTotals } from '@/lib/rules'
+import { fmtDate, fmtMoney, fmtPrice, fmtQty } from '@/lib/format'
+import { poChargesOf, poOutstanding, poTotals } from '@/lib/rules'
+import { PO_DOCS } from '@/forms/dto'
 import type { PoItem, PurchaseOrder, ReceivingNotice, RnItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -39,16 +40,16 @@ export default function PoDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PO tidak ditemukan.')} retry={reload} /></PageBody>
   const { o, items, rnItems, rns, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCancel(false); setNote(false); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const tot = poTotals(items, o.vat_rate, o.other_amount)
+  const tot = poTotals(items, o.vat_rate, o.other_amount, poChargesOf(o))
   const open = o.status === 'Issued' || o.status === 'Partially Received'
   const cols: Column<PoLine>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
-    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>{i.remarks && <span className="block text-xs italic text-ink-500">{i.remarks}</span>}</> },
     { key: 'vendor', header: 'Vendor', cell: (i) => i.vendor_name || '-' },
     { key: 'mt', header: 'Ref MT', cell: (i) => i.mt_id ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${i.mt_id}`}>{i.material_tickets?.no}</Link> : <span className="text-ink-400">tanpa MT</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => i.moq_note ? <span>{fmtQty(i.qty)} {i.uom}<span className="block text-[11px] text-amber-700">MOQ · MT {fmtQty(Number(i.mt_qty ?? i.qty))}: {i.moq_note}</span></span> : `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'cond', header: 'Cond / lead', cell: (i) => `${i.condition} · ${i.lead_time || '-'}` },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, o.currency) },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtPrice(i.unit_price, o.currency) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, o.currency) },
     { key: 'rcv', header: 'Accepted', align: 'right', cell: (i) => fmtQty(i.qty_received) },
     { key: 'out', header: 'Outstanding', align: 'right', cell: (i) => <b>{fmtQty(poOutstanding(i, rnItems))}</b> },
@@ -68,7 +69,7 @@ export default function PoDetail() {
         <Card title="Header (AT-069)">
           <KVGrid>
             <KV k="PO #" v={o.no} mono /><KV k="Date" v={fmtDate(o.po_date)} /><KV k="Reff" v={o.reference} /><KV k="Vendor" v={o.vendor_lines.length ? <span className="whitespace-pre-line">{o.vendor_lines.join('\n')}</span> : o.vendor_name} />
-            <KV k="Buyer" v={o.buyer} /><KV k="Ship via" v={o.ship_via} /><KV k="Method" v={o.method} /><KV k="Terms / FOB" v={`${o.terms || '-'} / ${o.fob || '-'}`} />
+            <KV k="Buyer" v={o.buyer} /><KV k="Ship via" v={<span className="whitespace-pre-line">{o.ship_via}</span>} /><KV k="Method" v={o.method} /><KV k="Terms / FOB" v={`${o.terms || '-'} / ${o.fob || '-'}`} />
             <KV k="Internal REF" v={o.internal_ref} mono /><KV k="Currency" v={o.currency} />{o.internal_note && <KV k="Catatan internal (tidak dicetak)" v={o.internal_note} />}
           </KVGrid>
           {o.comments && <div className="mt-4 rounded-lg bg-ink-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Comments or Special Instruction</p><p className="mt-1 whitespace-pre-line font-mono text-[12.5px]">{o.comments}</p></div>}
@@ -77,14 +78,20 @@ export default function PoDetail() {
           <DataTable columns={cols} rows={items} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, o.currency)}</dd></div>
-            <div className="flex justify-between text-ink-500"><dt>Other</dt><dd className="tabular">{fmtMoney(tot.other, o.currency)}</dd></div>
-            <div className="flex justify-between"><dt>Vat ({o.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.vat, o.currency)}</dd></div>
-            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
+            <div className="flex justify-between text-ink-500"><dt>Disc</dt><dd className="tabular">{fmtMoney(tot.other, o.currency)}</dd></div>
+            <div className="flex justify-between"><dt>Shipping Cost</dt><dd className="tabular">{fmtMoney(tot.shipping, o.currency)}</dd></div>
+            <div className="flex justify-between"><dt>Bank fee</dt><dd className="tabular">{fmtMoney(tot.bank, o.currency)}</dd></div>
+            <div className="flex justify-between"><dt>Misc Charges / Hazmat Fee</dt><dd className="tabular">{fmtMoney(tot.misc, o.currency)}</dd></div>
+            {o.vat_rate > 0 && <div className="flex justify-between"><dt>Vat ({o.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.vat, o.currency)}</dd></div>}
+            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
           </dl>
         </Card>
         <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} total={tot.total} canEdit={canDo(role, 'po.create') && o.status !== 'Cancelled'} onSaved={reload} />
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Dapat dilengkapi setelah PO terbit." canEdit={canDo(role, 'po.create')} onSaved={reload}
-          fields={[{ key: 'ship_attn', label: '(3) Attn — Ship To' }]}
+          fields={[{ key: 'bill_lines', label: '(5) Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: '(6) Ship To (per baris)', type: 'lines', hint: 'Baris email (terakhir) dicetak setelah Attn.' },
+            { key: 'ship_attn', label: 'Attn — Ship To' }, { key: 'external_ref', label: 'External Ref', type: 'area' },
+            { key: 'delivery_docs', label: '(28) Dokumen yang wajib disertakan vendor', type: 'checks', options: PO_DOCS },
+            { key: 'signer_name', label: '(29) Authorized Signature — nama' }, { key: 'signer_title', label: '(29) Jabatan' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
         <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
         <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={o.status !== 'Cancelled'} />

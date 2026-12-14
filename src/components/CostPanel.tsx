@@ -38,9 +38,9 @@ export function CostPanel({ doc, id, currency, rate, otherCosts, stamp, canEdit:
         actions={canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={edit}>Kurs & biaya lain</Button>}>
         {cost.loading && !c ? <Spinner /> : cost.error ? <Alert kind="error">{cost.error.message}</Alert> : c && (
           <dl className="max-w-md space-y-1 text-[13px]">
-            {row(`Nilai barang (Total ${c.currency})`, fmtMoney(c.total, c.currency))}
+            {row(doc === 'po' ? `Grand Total PO (${c.currency})` : `Nilai barang (Total ${c.currency})`, fmtMoney(c.total, c.currency))}
             {c.currency !== 'IDR' && row('Kurs', c.rate ? `Rp ${Number(c.rate).toLocaleString('id-ID')}${c.rate_source === 'print' ? ' (kurs cetak)' : ''}` : 'belum diisi')}
-            {row('Nilai barang (IDR)', c.goods_idr == null ? '-' : idr(c.goods_idr))}
+            {row(doc === 'po' ? 'Grand Total PO (IDR)' : 'Nilai barang (IDR)',c.goods_idr == null ? '-' : idr(c.goods_idr))}
             {doc === 'ro' && row('Freight Cost Ekspor', idr(c.exp_freight))}
             {row(doc === 'ro' ? 'Freight Cost Impor' : 'Freight Cost', idr(c.freight))}
             {row('Duty Tax', idr(c.duty))}
