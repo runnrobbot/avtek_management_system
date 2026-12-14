@@ -18,7 +18,7 @@ export interface EximData {
 type Part = 'exp' | 'imp'
 type Form = { shipper: string; awb: string; ship_date: string; pib_cn: string; freight: number; duty_tax: number; exim_note: string }
 
-export function EximPanel({ doc, id, data, onSaved }: { doc: 'po' | 'ro'; id: string; data: EximData; onSaved: () => void }) {
+export function EximPanel({ doc, id, data, onSaved, readOnly = false }: { doc: 'po' | 'ro'; id: string; data: EximData; onSaved: () => void; /** PO: diedit lewat Edit PO */ readOnly?: boolean }) {
   const { role } = useAuth(); const toast = useToast(); const act = useAction()
   const [open, setOpen] = useState<Part | null>(null); const [err, setErr] = useState<string | null>(null)
   const init = (p: Part): Form => p === 'exp'
@@ -26,7 +26,7 @@ export function EximPanel({ doc, id, data, onSaved }: { doc: 'po' | 'ro'; id: st
     : { shipper: data.imp_shipper, awb: data.imp_awb, ship_date: data.imp_ship_date ?? '', pib_cn: data.pib_cn ?? '', freight: Number(data.freight_cost ?? 0), duty_tax: Number(data.duty_tax ?? 0), exim_note: data.exim_note }
   const [f, setF] = useState<Form>(() => init('imp'))
   const ro = doc === 'ro'
-  const canEdit = canDo(role, doc === 'po' ? 'po.create' : 'ro.create')
+  const canEdit = !readOnly && canDo(role, doc === 'po' ? 'po.create' : 'ro.create')
   const expEmpty = !data.exp_shipper && !data.exp_awb && !data.exp_ship_date && !Number(data.exp_freight_cost)
   const impEmpty = !data.pib_cn && !data.imp_shipper && !data.imp_awb && !data.imp_ship_date && !Number(data.freight_cost) && !Number(data.duty_tax)
   const edit = (p: Part) => { setF(init(p)); setErr(null); setOpen(p) }

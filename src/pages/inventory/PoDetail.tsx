@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Ban, PackageCheck, StickyNote } from 'lucide-react'
+import { ArrowLeft, Ban, PackageCheck, Pencil } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -35,11 +35,11 @@ async function load(id: string) {
 export default function PoDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(() => load(id), [id])
-  const [cancel, setCancel] = useState(false); const [note, setNote] = useState(false)
+  const [cancel, setCancel] = useState(false)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PO tidak ditemukan.')} retry={reload} /></PageBody>
   const { o, items, rnItems, rns, sqNo } = data
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCancel(false); setNote(false); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCancel(false); reload() } catch (e) { toast('error', (e as Error).message) } })
   const tot = poTotals(items, o.vat_rate, o.other_amount, poChargesOf(o))
   const open = o.status === 'Issued' || o.status === 'Partially Received'
   const cols: Column<PoLine>[] = [
@@ -61,7 +61,7 @@ export default function PoDetail() {
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/po')}>Daftar</Button>
           <PrintButton kind="po" id={o.id} />
           {canDo(role, 'rn.create') && open && <Button icon={PackageCheck} onClick={() => nav(`/receiving/new?source=PO&po=${o.id}`)}>Buat Receiving Notice</Button>}
-          {canDo(role, 'po.create') && <Button v="ghost" icon={StickyNote} onClick={() => setNote(true)}>Catatan internal</Button>}
+          {canDo(role, 'po.create') && o.status !== 'Cancelled' && <Button v="secondary" icon={Pencil} onClick={() => nav(`/purchasing/po/${o.id}/edit`)}>Edit PO</Button>}
           {canDo(role, 'po.create') && o.status === 'Issued' && rns.length === 0 && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
       <PageBody>
@@ -86,16 +86,16 @@ export default function PoDetail() {
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
           </dl>
         </Card>
-        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} total={tot.total} canEdit={canDo(role, 'po.create') && o.status !== 'Cancelled'} onSaved={reload} />
-        <PrintFieldsPanel subtitle="Tercetak pada AT-069. Dapat dilengkapi setelah PO terbit." canEdit={canDo(role, 'po.create')} onSaved={reload}
+        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} total={tot.total} canEdit={false} onSaved={reload} />
+        <PrintFieldsPanel subtitle="Tercetak pada AT-069. Ubah lewat tombol Edit PO." canEdit={false} onSaved={reload}
           fields={[{ key: 'bill_lines', label: '(5) Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: '(6) Ship To (per baris)', type: 'lines', hint: 'Baris email (terakhir) dicetak setelah Attn.' },
             { key: 'ship_attn', label: 'Attn — Ship To' }, { key: 'external_ref', label: 'External Ref', type: 'area' },
             { key: 'delivery_docs', label: '(28) Dokumen yang wajib disertakan vendor', type: 'checks', options: PO_DOCS },
             { key: 'signer_name', label: '(29) Authorized Signature — nama' }, { key: 'signer_title', label: '(29) Jabatan' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
-        <EximPanel doc="po" id={o.id} data={o} onSaved={reload} />
-        <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={o.status !== 'Cancelled'} />
-        <ExtraFieldsPanel canEdit={canDo(role, 'po.create')} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
+        <EximPanel doc="po" id={o.id} data={o} onSaved={reload} readOnly />
+        <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={false} />
+        <ExtraFieldsPanel canEdit={false} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
           { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.' },
           { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },
           { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
@@ -109,7 +109,6 @@ export default function PoDetail() {
       <ConfirmDialog open={cancel} title="Batalkan PO" tone="danger" busy={act.busy} note={{ label: 'Alasan pembatalan', required: true }} onClose={() => setCancel(false)} onConfirm={(r) => void run(() => rpc('po_cancel', { p_id: o.id, p_reason: r }), 'PO dibatalkan; qty dipesan pada MT dikembalikan.')}>
         <p>PO yang sudah memiliki Receiving Notice tidak dapat dibatalkan. Dokumen tetap tersimpan dengan status Cancelled.</p>
       </ConfirmDialog>
-      <ConfirmDialog open={note} title="Catatan internal PO" busy={act.busy} note={{ label: 'Catatan (tidak dicetak pada AT-069)' }} onClose={() => setNote(false)} onConfirm={(n) => void run(() => rpc('po_update_note', { p_id: o.id, p_note: n }), 'Catatan disimpan.')} />
     </>
   )
 }
