@@ -110,9 +110,10 @@ begin
       if mp.id is null then
         select id into v_req from public.pn_requests where upper(btrim(pn)) = upper(v_npn) and status = 'Open' order by requested_at limit 1;
         if v_req is null then
-          insert into public.pn_requests (source, quotation_id, pn, description, uom, request_note, requested_by, requested_by_name)
+          insert into public.pn_requests (source, quotation_id, pn, description, uom, category, manufacturer, request_note, requested_by, requested_by_name)
           values ('quotation', q.id, v_npn, btrim(x ->> 'description'), coalesce(nullif(upper(btrim(x ->> 'uom')), ''), 'EA'),
-            'Dari ' || q.no, me.id, public._uname(me))
+            nullif(x ->> 'category', '')::public.mat_category, btrim(coalesce(x ->> 'manufacturer', '')),
+            btrim('Dari ' || q.no || ' ' || coalesce(x ->> 'pn_note', '')), me.id, public._uname(me))
           returning id into v_req;
           perform public._audit('Create', 'pn_request', v_req, v_npn, null, 'Open', q.no);
         end if;

@@ -2313,5 +2313,15 @@
 "PN baru — diajukan ke Engineering saat disimpan": "New PN — submitted to Engineering on save",
 "PN baru · menunggu Engineering": "New PN · awaiting Engineering",
 "PN baru berikut belum disetujui (didaftarkan) Engineering: {0}. Quotation dapat dikirim setelah Engineering mendaftarkannya; PN yang ditolak diubah dulu di Draft.": "The following new PNs are not yet approved (registered) by Engineering: {0}. The quotation can be sent once Engineering registers them; rejected PNs must first be changed in Draft.",
-"Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.": "The quotation can be sent to the customer once Engineering registers these PNs in Master Part Number (New PN Requests menu). Change rejected PNs via the Edit button: choose a PN from Master or correct the PN."
+"Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.": "The quotation can be sent to the customer once Engineering registers these PNs in Master Part Number (New PN Requests menu). Change rejected PNs via the Edit button: choose a PN from Master or correct the PN.",
+"Ajukan PN baru \"{0}\" ke Engineering": "Request new PN \"{0}\" from Engineering",
+"Baris {0}: pilih PN dari Master, atau klik «PN baru» untuk mengajukannya ke Engineering.": "Row {0}: choose a PN from Master, or click «New PN» to submit it to Engineering.",
+"Belum ada di Master; diajukan ke Engineering": "Not yet in Master; submitted to Engineering",
+"Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering».": "Type the PN; if it is not in Master choose «Request new PN … from Engineering».",
+"Opsional, mis. referensi IPC / effectivity.": "Optional, e.g. IPC reference / effectivity.",
+"Opsional; ditetapkan Engineering.": "Optional; set by Engineering.",
+"Pilih PN dari Master, atau ajukan PN baru": "Choose a PN from Master, or request a new PN",
+"Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.": "Choose a PN from Master. If it is not registered, type the PN and choose «Request new PN … from Engineering» (or click «New PN»); on save the PN goes to Engineering's New PN Requests. The quotation can be sent to the customer once Engineering has registered all new PNs.",
+"PN tidak ditemukan. Ketik PN lengkap untuk mengajukannya ke Engineering.": "PN not found. Type the full PN to submit it to Engineering.",
+"Usulan kategori": "Suggested category"
 }

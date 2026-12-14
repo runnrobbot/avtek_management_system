@@ -91,7 +91,7 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     await fails(t.rpc(u.store, 'quotation_save', [null, {}, []]), /tidak berwenang/)
     id.rq = await t.rpc<string>(u.sales, 'quotation_save', [null,
       { ...QH, type: 'RQ', customer_id: id.cust, subject: 'Repair brake', shop: 'Workshop', tax_rate: 11, conditions: ['Warranty 3 month'] },
-      [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1500000 }, { pn: 'NEW-PN-1', description: 'SEAL KIT', qty: 2, unit_price: 50000 }]])
+      [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1500000 }, { pn: 'NEW-PN-1', description: 'SEAL KIT', qty: 2, unit_price: 50000, category: 'CONSUMABLE', manufacturer: 'GOODRICH', pn_note: 'IPC 32-42' }]])
     const q = await t.one<{ no: string; status: string; customer_snapshot: { name: string } }>(u.sales, 'select no, status, customer_snapshot from public.quotations where id = $1', [id.rq])
     expect(q.no).toMatch(/^RQ\.0001\/\d\d\/\d\d$/); expect(q.status).toBe('Draft'); expect(q.customer_snapshot.name).toBe('NAM AIR')
   })
@@ -109,7 +109,7 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     await fails(t.rpc(u.engineering, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'BRK' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Akses ditolak/)
   })
   it('PN baru langsung diajukan ke Engineering saat disimpan; kirim ke customer menunggu PN terdaftar', async () => {
-    expect(await t.as(u.engineering, 'select pn, status, source, quotation_id from public.pn_requests')).toEqual([{ pn: 'NEW-PN-1', status: 'Open', source: 'quotation', quotation_id: id.rq }])
+    expect(await t.as(u.engineering, 'select pn, status, source, quotation_id, category::text, manufacturer, request_note from public.pn_requests')).toEqual([{ pn: 'NEW-PN-1', status: 'Open', source: 'quotation', quotation_id: id.rq, category: 'CONSUMABLE', manufacturer: 'GOODRICH', request_note: expect.stringMatching(/^Dari RQ\.0001\/\d\d\/\d\d IPC 32-42$/) }])
     expect(await t.as(u.sales, 'select pn, pn_status, part_number_id from public.quotation_items where quotation_id = $1 order by line_no', [id.rq]))
       .toEqual([{ pn: '2606672-4', pn_status: 'OK', part_number_id: id['2606672-4'] }, { pn: 'NEW-PN-1', pn_status: 'Pending', part_number_id: null }])
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Submitted', '', null, '']), /NEW-PN-1.*belum disetujui|belum disetujui.*NEW-PN-1/)
