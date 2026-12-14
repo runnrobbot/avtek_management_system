@@ -9,25 +9,33 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
-import type { Customer, Issuer, Quotation, QuotationItem } from '@/lib/types'
+import type { Customer, Issuer, PnRequest, Quotation, QuotationItem } from '@/lib/types'
 import { CONDITION_TEMPLATES, DEFAULT_ISSUER, quoteNo } from '@/lib/quotation'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
+import { Alert, Badge, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 
-interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number }
+/** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string }
 const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0 })
 /** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
 export default function QuotationForm() {
   const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, profile } = useAuth(); const act = useAction()
-  const existing = useAsync(async () => id ? { q: await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()), items: await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')) } : null, [id], { live: false })
+  const existing = useAsync(async () => {
+    if (!id) return null
+    const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
+    const items = await must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no'))
+    const rids = items.flatMap((i) => (i.pn_request_id ? [i.pn_request_id] : []))
+    const reqs = rids.length ? await must<Pick<PnRequest, 'id' | 'response_note'>[]>(sb().from('pn_requests').select('id, response_note').in('id', rids)) : []
+    return { q, items, notes: new Map(reqs.map((r) => [r.id, r.response_note])) }
+  }, [id], { live: false })
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
@@ -43,7 +51,7 @@ export default function QuotationForm() {
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
-    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0) })))
+    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '' })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
   useEffect(() => { if (!id && profile) setH((x) => ({ ...x, prepared_by_name: x.prepared_by_name || profile.full_name, prepared_by_title: x.prepared_by_title || profile.title || '' })) }, [id, profile])
@@ -91,7 +99,8 @@ export default function QuotationForm() {
       })
       const cp = currencyPayload(cv, h.currency)
       if (cp.print_currency || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
-      toast('success', id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
+      const nNew = lines.filter((l) => !l.part_number_id).length
+      toast('success', nNew ? `Draft disimpan. ${nNew} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.` : id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
     } catch (e) { setErr((e as Error).message) }
   })
   return (
@@ -132,7 +141,7 @@ export default function QuotationForm() {
         <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak seperti diketik; baris berhuruf kapital semua dicetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
           <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
-        <Card title="Item" subtitle="Pilih PN dari Master bila tersedia. PN yang belum terdaftar boleh diketik manual; setelah customer approve, PN tersebut diajukan ke Engineering."
+        <Card title="Item" subtitle="Pilih PN dari Master bila tersedia. PN baru boleh diketik (PN, Description, UOM); saat disimpan PN tersebut otomatis diajukan ke Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru."
           actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>
@@ -140,11 +149,14 @@ export default function QuotationForm() {
                 <motion.div key={i} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                   <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                     <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="grid size-6 place-items-center rounded-md bg-ink-800 text-[11px] font-bold text-white">{i + 1}</span>
-                      <span className="text-xs text-ink-500">{l.part_number_id ? 'PN dari Master' : 'PN belum terdaftar (input manual)'}</span>
+                      {l.part_number_id ? <span className="text-xs text-ink-500">PN dari Master</span>
+                        : l.pn_status === 'Pending' ? <Badge tone="amber">PN baru · menunggu Engineering</Badge>
+                        : l.pn_status === 'Rejected' ? <span className="text-xs text-signal-600"><Badge tone="red">Ditolak Engineering</Badge> {l.eng_note} — pilih PN dari Master atau perbaiki PN</span>
+                        : <span className="text-xs text-amber-700">PN baru — diajukan ke Engineering saat disimpan</span>}
                       {lines.length > 1 && <button className="ml-auto rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus baris"><Trash2 size={15} /></button>}</div>
                     <Field label="Judul kelompok (opsional)" hint="Dicetak tebal di atas baris ini, tanpa nomor dan harga. Mis. Inspection & Maintenance PI 4Y+1Y" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.section} onChange={(e) => setL(i, { section: e.target.value })} />}</Field>
                     <Field label="PN dari Master" className="sm:col-span-6 lg:col-span-4">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null })} />}</Field>
-                    <Field label="PN" required className="sm:col-span-3 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" disabled={!!l.part_number_id} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value })} />}</Field>
+                    <Field label="PN" required className="sm:col-span-3 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" disabled={!!l.part_number_id} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, pn_status: undefined })} />}</Field>
                     <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(fid) => <input id={fid} className="input" disabled={!!l.part_number_id} value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
                     <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" disabled={!!l.part_number_id} value={l.uom} onChange={(e) => setL(i, { uom: e.target.value })} />}</Field>
                     <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>

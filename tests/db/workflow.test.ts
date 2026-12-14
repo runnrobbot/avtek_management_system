@@ -16,6 +16,13 @@ const roMtItem = async (pn: string, qty = 1, jo?: string) => {
   expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Approved')
   return (await t.one<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [m])).id
 }
+/** Engineering mendaftarkan semua PN baru yang masih diajukan dari quotation (syarat kirim ke customer). */
+const approvePn = async (q: string) => {
+  for (const r of await t.sql<{ id: string; pn: string; description: string; uom: string }>(`select distinct r.id, r.pn, r.description, r.uom from public.pn_requests r join public.quotation_items i on i.pn_request_id = r.id where i.quotation_id = $1 and r.status = 'Open'`, [q])) {
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ($1, $2, $3, 'CONSUMABLE') returning id`, [r.pn, r.description, r.uom])
+    await t.rpc(u.engineering, 'pn_request_resolve', [r.id, 'register', pn.id, ''])
+  }
+}
 const acceptRn = async (rn: string) => { for (const r of await t.as<{ id: string }>(u.store, `select id from public.rn_items where rn_id = $1 and inspection_status = 'Pending'`, [rn])) await t.rpc(u.store, 'rn_inspect', [r.id, 'Accepted', '', '', '']) }
 
 beforeAll(async () => {
@@ -101,25 +108,46 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
     await fails(t.rpc(u.ppic_hangar, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PPIC_HANGAR', unit_code: 'BRK' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Sumber permintaan wajib/)
     await fails(t.rpc(u.engineering, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'BRK' }, [{ part_number_id: id['2606672-4'], qty: 1 }]]), /Akses ditolak/)
   })
-  it('transisi status tercatat dan Approved membuat pengajuan PN ke Engineering', async () => {
+  it('PN baru langsung diajukan ke Engineering saat disimpan; kirim ke customer menunggu PN terdaftar', async () => {
+    expect(await t.as(u.engineering, 'select pn, status, source, quotation_id from public.pn_requests')).toEqual([{ pn: 'NEW-PN-1', status: 'Open', source: 'quotation', quotation_id: id.rq }])
+    expect(await t.as(u.sales, 'select pn, pn_status, part_number_id from public.quotation_items where quotation_id = $1 order by line_no', [id.rq]))
+      .toEqual([{ pn: '2606672-4', pn_status: 'OK', part_number_id: id['2606672-4'] }, { pn: 'NEW-PN-1', pn_status: 'Pending', part_number_id: null }])
+    await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Submitted', '', null, '']), /NEW-PN-1.*belum disetujui|belum disetujui.*NEW-PN-1/)
+    // simpan ulang Draft: pengajuan terbuka untuk PN yang sama dipakai lagi, tidak dobel
+    await t.rpc(u.sales, 'quotation_save', [id.rq, { ...QH, type: 'RQ', customer_id: id.cust, shop: 'Workshop', tax_rate: 11, conditions: ['Warranty 3 month'] },
+      [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 1500000 }, { pn: ' new-pn-1 ', description: 'SEAL KIT', qty: 2, unit_price: 50000 }]])
+    expect((await t.sql('select count(*)::int n from public.pn_requests'))[0].n).toBe(1)
+    // Sales tidak dapat membuat PN; Engineering mendaftarkan → baris quotation otomatis tertaut
+    await fails(t.as(u.sales, `insert into public.part_numbers (pn, description, category) values ('NEW-PN-1', 'SEAL KIT', 'CONSUMABLE')`), /row-level security/)
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('NEW-PN-1', 'SEAL KIT ASSY', 'KIT', 'CONSUMABLE') returning id`)
+    const req = await t.one<{ id: string }>(u.engineering, 'select id from public.pn_requests')
+    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
+    await fails(t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK']), /sudah diproses/)
+    expect(await t.one(u.sales, `select pn, description, uom, pn_status, part_number_id from public.quotation_items where quotation_id = $1 and line_no = 2`, [id.rq]))
+      .toEqual({ pn: 'NEW-PN-1', description: 'SEAL KIT ASSY', uom: 'KIT', pn_status: 'OK', part_number_id: pn.id })
+  })
+  it('transisi status tercatat', async () => {
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2026-01-01', '']), /tidak diizinkan/)
     await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Submitted', '', null, ''])
     await fails(t.rpc(u.sales, 'quotation_save', [id.rq, { ...QH, customer_id: id.cust, subject: 'x' }, [{ pn: 'A', description: 'B', qty: 1 }]]), /tidak dapat diubah/)
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2099-01-01', ' ']), /No\. WO Customer/)
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', null, 'PO-CUST-01']), /Tanggal WO/)
     await t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2099-01-01', 'PO-CUST-01'])
-    const hist = await t.as(u.sales, `select from_status, to_status from public.audit_log where doc_id = $1 order by id`, [id.rq])
+    const hist = await t.as(u.sales, `select from_status, to_status from public.audit_log where doc_id = $1 and action <> 'Update Draft' order by id`, [id.rq])
     expect(hist).toEqual([{ from_status: null, to_status: 'Draft' }, { from_status: 'Draft', to_status: 'Submitted' }, { from_status: 'Submitted', to_status: 'Approved' }])
-    const req = await t.as<{ pn: string; status: string }>(u.engineering, 'select pn, status from public.pn_requests')
-    expect(req).toEqual([{ pn: 'NEW-PN-1', status: 'Open' }])
   })
-  it('penerusan diblokir sampai Engineering mendaftarkan PN; Sales tidak dapat membuat PN', async () => {
-    await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /NEW-PN-1/)
-    await fails(t.as(u.sales, `insert into public.part_numbers (pn, description, category) values ('NEW-PN-1', 'SEAL KIT', 'CONSUMABLE')`), /row-level security/)
-    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, category) values ('NEW-PN-1', 'SEAL KIT', 'CONSUMABLE') returning id`)
-    const req = await t.one<{ id: string }>(u.engineering, 'select id from public.pn_requests')
-    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
-    await fails(t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK']), /sudah diproses/)
+  it('PN baru ditolak Engineering: quotation tertahan sampai baris diubah; PN yang ternyata ada di Master langsung tertaut', async () => {
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'RQ', customer_id: id.cust }, [{ pn: 'TYPO-Q-1', description: 'X', qty: 1 }, { pn: 'new-pn-1', description: 'diketik', qty: 1 }]])
+    expect(await t.as(u.sales, 'select pn, pn_status from public.quotation_items where quotation_id = $1 order by line_no', [q])).toEqual([{ pn: 'TYPO-Q-1', pn_status: 'Pending' }, { pn: 'NEW-PN-1', pn_status: 'OK' }])
+    const r = await t.one<{ id: string }>(u.engineering, `select id from public.pn_requests where pn = 'TYPO-Q-1'`)
+    await fails(t.rpc(u.sales, 'pn_request_resolve', [r.id, 'reject', null, 'x']), /tidak berwenang/)
+    await t.rpc(u.engineering, 'pn_request_resolve', [r.id, 'reject', null, 'Salah ketik, maksudnya NEW-PN-1'])
+    expect((await t.one<{ pn_status: string }>(u.sales, 'select pn_status from public.quotation_items where quotation_id = $1 and line_no = 1', [q])).pn_status).toBe('Rejected')
+    await fails(t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, '']), /ditolak Engineering/)
+    await t.rpc(u.sales, 'quotation_save', [q, { ...QH, type: 'RQ', customer_id: id.cust }, [{ pn: 'NEW-PN-1', description: 'X', qty: 1 }]])
+    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+  })
+  it('penerusan ke PPIC setelah approval', async () => {
     id.fwd = await t.rpc<string>(u.sales, 'quotation_forward', [id.rq, 'Mohon diproses'])
     await fails(t.rpc(u.sales, 'quotation_forward', [id.rq, '']), /sudah diteruskan/)
   })
@@ -145,7 +173,7 @@ describe('Sales RQ/SQ → approval customer → penerusan', () => {
       .toEqual({ no: 'SQ.151', prepared_by_name: 'Doti Tri Prasetio', prepared_by_title: 'Account Manager', prepared_signature: 'data:image/png;base64,AAAA', pt: 'PT. Avtek Transutama' })
     await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: nc, subject: 'dup', no: 'SQ.151' }, item]), /sudah dipakai/)
     await fails(t.rpc(u.sales, 'quotation_customer_sign', [q, 'Bapak Donny', 'data:image/png;base64,BBBB']), /Submitted\/Approved/)
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_customer_sign', [q, 'Bapak Donny', 'data:image/png;base64,BBBB'])
     expect(await t.one(u.sales, 'select customer_signer_name, customer_signature from public.quotations where id = $1', [q])).toEqual({ customer_signer_name: 'Bapak Donny', customer_signature: 'data:image/png;base64,BBBB' })
     expect((await t.one<{ s: { country: string } }>(u.sales, 'select customer_snapshot as s from public.quotations where id = $1', [q])).s.country).toBe('Indonesia')
@@ -684,7 +712,7 @@ describe('Skenario demo Pak Donny', () => {
   it('Store menerbitkan MT dari SQ yang disetujui (pengadaan customer)', async () => {
     const sq = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Pengadaan' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 1 }]])
     await fails(t.rpc(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'SQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /belum disetujui/)
-    await t.rpc(u.sales, 'quotation_transition', [sq, 'Submitted', '', null, ''])
+    await approvePn(sq); await t.rpc(u.sales, 'quotation_transition', [sq, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [sq, 'Approved', '', '2099-01-01', 'PO-CUST'])
     const mt = await t.rpc<string>(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'SQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
     expect((await t.one<{ source: string; quotation_id: string }>(u.store, 'select source, quotation_id from public.material_tickets where id = $1', [mt]))).toEqual({ source: 'SQ', quotation_id: sq })
@@ -761,7 +789,7 @@ describe('Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)', () => {
     await t.rpc(u.production, 'mt_set_extra', [id.mt, { sq_id: id.sq }]).catch((e: Error) => { if (!/berstatus/.test(e.message)) throw e })
     await fails(t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.rq }]), /SQ yang dirujuk/)
     await fails(t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.sq }]), /berstatus Draft\. Hanya RQ\/SQ yang sudah disetujui/)
-    await t.rpc(u.sales, 'quotation_transition', [id.sq, 'Submitted', '', null, ''])
+    await approvePn(id.sq); await t.rpc(u.sales, 'quotation_transition', [id.sq, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [id.sq, 'Approved', '', '2099-01-01', 'WO-SQ-1'])
     await t.rpc(u.purchasing, 'po_ro_set_extra', ['po', id.po, { sq_id: id.sq, project_name: 'Prop Sinar', project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000' }])
     expect(await t.one(u.purchasing, 'select sq_id, project_code, pib_cn, ph_storage_cost::text from public.purchase_orders where id = $1', [id.po])).toEqual({ sq_id: id.sq, project_code: 'PRJ-01', pib_cn: 'PIB-77', ph_storage_cost: '250000.00' })
@@ -797,7 +825,7 @@ describe('Mata uang cetak & kurs per dokumen', () => {
     expect(await t.one<{ print_currency: string; fx_rate: string }>(u.sales, 'select print_currency, fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: '16250.00' })
     await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'IDR' }])   // sama dengan mata uang harga = tanpa konversi
     expect((await t.one<{ p: string | null }>(u.sales, 'select print_currency p from public.quotations where id = $1', [q])).p).toBeNull()
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16000 }]), /hanya dapat diubah saat Draft/)
   })
   it('PO/RO: Purchasing; mata uang harga RO terkunci setelah ada penerimaan; tercatat di audit', async () => {
@@ -859,7 +887,7 @@ describe('RQ/SQ: narasi, WO Customer, dan biaya per proyek (Finance)', () => {
       [{ part_number_id: id['LPS 2'], qty: 3, unit_price: 500 }]])
     expect((await t.one<{ intro: string }>(u.sales, 'select intro from public.quotations where id = $1', [sq])).intro).toBe('  Dear Sir,\nWe are pleased to offer:')
     await fails(t.rpc(u.sales, 'quotation_set_customer_wo', [sq, 'WO-1', '2099-01-01']), /sudah disetujui customer/)
-    await t.rpc(u.sales, 'quotation_transition', [sq, 'Submitted', '', null, ''])
+    await approvePn(sq); await t.rpc(u.sales, 'quotation_transition', [sq, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [sq, 'Approved', '', '2099-01-01', ' WO-77 '])
     await fails(t.rpc(u.purchasing, 'quotation_set_customer_wo', [sq, 'WO-77A', '2099-02-01']), /tidak berwenang|Akses ditolak/)
     await fails(t.rpc(u.sales, 'quotation_set_customer_wo', [sq, '', '2099-02-01']), /wajib diisi/)
@@ -884,7 +912,7 @@ describe('RQ/SQ: narasi, WO Customer, dan biaya per proyek (Finance)', () => {
     await t.rpc(u.maintenance_manager, 'role_access_set', ['purchasing', 'project_cost', false])
     // SQ No. di header PO tidak menarik baris yang berasal dari MT proyek lain
     const sq2 = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Proyek Y' }, [{ part_number_id: id['LPS 2'], qty: 1, unit_price: 10 }]])
-    await t.rpc(u.sales, 'quotation_transition', [sq2, 'Submitted', '', null, ''])
+    await approvePn(sq2); await t.rpc(u.sales, 'quotation_transition', [sq2, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [sq2, 'Approved', '', '2099-01-01', 'WO-Y'])
     await t.rpc(u.purchasing, 'po_ro_set_extra', ['po', po, { sq_id: sq2 }])
     expect(await t.as(u.maintenance_manager, 'select doc_id from public.project_cost_lines($1)', [sq])).toEqual([{ doc_id: po }])
@@ -1031,14 +1059,14 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
   it('revisi memakai nomor yang sama dengan R1, R2; isi sebelum revisi tetap tersimpan', async () => {
     const q = await mk()
     expect(await get(q)).toMatchObject({ rev: 0, closing: 'Terima kasih.' })
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await fails(t.rpc(u.sales, 'quotation_transition', [q, 'Draft', '', null, '']), /wajib diisi/)
     await t.rpc(u.sales, 'quotation_transition', [q, 'Draft', 'Harga berubah', null, ''])
     expect(await get(q)).toMatchObject({ status: 'Draft', rev: 1 })
     const no = (await t.one<{ no: string }>(u.sales, 'select no from public.quotations where id = $1', [q])).no
     await t.rpc(u.sales, 'quotation_save', [q, { ...QH, customer_id: id.cust, subject: 'Revisi', no }, [{ pn: 'REV-1', description: 'Item awal', qty: 1, unit_price: 90 }]])
     // ditolak customer → revisi lagi (R2)
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [q, 'Rejected', 'Masih mahal', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [q, 'Draft', 'Nego', null, ''])
     expect(await get(q)).toMatchObject({ status: 'Draft', rev: 2 })
@@ -1051,7 +1079,7 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
   })
   it('Approved dapat dibatalkan (customer batal) atau ditandai Selesai; Selesai dapat dibuka lagi', async () => {
     const q = await mk()
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [q, 'Approved', '', '2099-01-01', 'WO-SEL'])
     await fails(t.rpc(u.sales, 'quotation_close', [q, '']), /Catatan wajib/)
     await t.rpc(u.sales, 'quotation_close', [q, 'Jasa selesai'])
@@ -1067,7 +1095,7 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
     const pn = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('DO-SQ-1', 'Barang proyek', 'EA', 'CONSUMABLE') returning id`)
     await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO SQ' }, [{ part_number_id: pn.id, qty: 2 }]])
     await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X', quotation_id: q }, [{ part_number_id: pn.id, qty: 1 }]]), /berstatus Draft/)
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [q, 'Approved', '', '2099-01-01', 'WO-DO'])
     const d = await t.rpc<string>(u.store, 'do_create', [{ deliver_to: 'PT. X', quotation_id: q }, [{ part_number_id: pn.id, qty: 1 }]])
     const no = (await t.one<{ no: string }>(u.store, 'select no from public.delivery_orders where id = $1', [d])).no
@@ -1082,7 +1110,7 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
 describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan project, koreksi dokumen (item 6, 9, 10, 16, 17)', () => {
   const sq = async (subject: string) => {
     const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject }, [{ pn: 'RES-1', description: 'Barang proyek', qty: 1, unit_price: 1 }]])
-    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await t.rpc(u.sales, 'quotation_transition', [q, 'Approved', '', '2099-01-01', `WO-${subject}`])
     return q
   }

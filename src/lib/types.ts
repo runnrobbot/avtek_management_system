@@ -39,7 +39,8 @@ export interface QuotationRevision { id: string; quotation_id: string; rev: numb
 /** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
 export interface Issuer { name: string; address: string; phone: string; email: string }
 export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string
-  /** Harga modal (IDR/unit) & markup % — internal Sales, tidak dicetak. */ cost_price?: number | null; markup_pct?: number | null }
+  /** Harga modal (IDR/unit) & markup % — internal Sales, tidak dicetak. */ cost_price?: number | null; markup_pct?: number | null
+  /** PN baru diajukan ke Engineering saat disimpan: Pending sampai didaftarkan, Rejected bila ditolak. */ pn_request_id?: string | null; pn_status?: 'OK' | 'Pending' | 'Rejected' }
 export interface PnRequest {
   id: string; quotation_id: string | null; quotation_item_id: string | null; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null

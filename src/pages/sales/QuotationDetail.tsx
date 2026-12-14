@@ -31,6 +31,9 @@ async function load(id: string) {
     must<JobOrder[]>(sb().from('job_orders').select('*').eq('quotation_id', id)),
     must<MaterialTicket[]>(sb().from('material_tickets').select('*').eq('quotation_id', id)),
   ])
+  // pengajuan PN yang dipakai bersama (dibuat dari MT / quotation lain untuk PN yang sama)
+  const shared = items.flatMap((i) => (i.pn_request_id && !reqs.some((r) => r.id === i.pn_request_id) ? [i.pn_request_id] : []))
+  if (shared.length) reqs.push(...await must<PnRequest[]>(sb().from('pn_requests').select('*').in('id', shared)))
   const linked = await rpc<{ doc: 'po' | 'ro' | 'mt' | 'do'; id: string; no: string; status: string; doc_date: string }[]>('quotation_linked_docs', { p_id: id }).catch(() => [])
   const revs = await must<QuotationRevision[]>(sb().from('quotation_revisions').select('*').eq('quotation_id', id).order('rev', { ascending: false })).catch(() => [] as QuotationRevision[])
   return { q, items, fwd, reqs, jos, mts, linked, revs }
@@ -65,7 +68,7 @@ export default function QuotationDetail() {
     { key: 'no', header: 'No', cell: (i) => i.line_no, mobile: 'hide' },
     { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn}</span> },
     { key: 'desc', header: 'Description', cell: (i) => <>{i.section && <span className="block text-[11.5px] font-semibold text-ink-800">{i.section}</span>}{i.description}</> },
-    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
+    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, q.currency) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, q.currency) },
@@ -80,7 +83,7 @@ export default function QuotationDetail() {
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav(`/sales/${q.type.toLowerCase()}`)}>Daftar</Button>
           <PrintButton kind={q.type === 'RQ' ? 'rq' : 'sq'} id={q.id} />
-          {sales && q.status === 'Draft' && <><Button v="secondary" icon={Pencil} onClick={() => nav(`/sales/q/${q.id}/edit`)}>Ubah</Button><Button icon={Send} busy={act.busy} onClick={() => void run(() => rpc('quotation_transition', { p_id: q.id, p_to: 'Submitted', p_note: '', p_approval_date: null, p_approval_ref: '' }), 'Quotation ditandai terkirim ke customer.')}>Kirim ke customer</Button></>}
+          {sales && q.status === 'Draft' && <><Button v="secondary" icon={Pencil} onClick={() => nav(`/sales/q/${q.id}/edit`)}>Ubah</Button><Button icon={Send} busy={act.busy} disabled={unlinked.length > 0} title={unlinked.length ? 'Menunggu Engineering mendaftarkan PN baru' : undefined} onClick={() => void run(() => rpc('quotation_transition', { p_id: q.id, p_to: 'Submitted', p_note: '', p_approval_date: null, p_approval_ref: '' }), 'Quotation ditandai terkirim ke customer.')}>Kirim ke customer</Button></>}
           {sales && (q.status === 'Submitted' || q.status === 'Rejected') && <Button v="secondary" icon={Undo2} onClick={() => setDlg({ to: 'Draft', title: `Revisi → ${quoteNo({ no: q.no, rev: q.rev + 1 })}`, needNote: true, tone: 'primary' })}>Revisi</Button>}
           {sales && q.status === 'Submitted' && <>
             <Button v="danger" icon={XCircle} onClick={() => setDlg({ to: 'Rejected', title: 'Catat penolakan customer', needNote: true, tone: 'danger' })}>Ditolak customer</Button>
@@ -93,6 +96,8 @@ export default function QuotationDetail() {
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
+        {q.status === 'Draft' && unlinked.length > 0 && <Alert kind={unlinked.some((i) => i.pn_status === 'Rejected') ? 'error' : 'warn'} title={`${unlinked.length} PN baru belum disetujui Engineering`}>
+          Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.</Alert>}
         {q.status === 'Submitted' && <Alert kind="info" title="Menunggu approval customer">Quotation belum menjadi pekerjaan produksi. Data tetap di proses Sales sampai approval dicatat.</Alert>}
         {q.status === 'Approved' && unlinked.length > 0 && <Alert kind="warn" title={`${unlinked.length} PN belum terdaftar di Master`}>Pengajuan sudah diteruskan ke Engineering. Penerusan ke produksi menunggu PN terdaftar, atau Sales menautkan baris ke PN yang sudah ada.</Alert>}
         <Card title="Informasi quotation">

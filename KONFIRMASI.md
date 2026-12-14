@@ -32,6 +32,7 @@ Setiap butir di bagian A dan B sudah punya perilaku sementara di sistem (kolom "
 | 23 | MOQ yang sudah disetujui MM berlaku sekali. Bila PO-nya dibatalkan, apakah persetujuan MOQ kembali tersedia? | Tidak kembali; Purchasing mengajukan ulang. |
 | 24 | Stok awal: kode TYPE "EXP" di rekap Store dibaca sebagai kategori baru EXPENDABLE (bukan CONSUMABLE). Sudah sesuai? | Kategori EXPENDABLE (kode EXP) ditambahkan ke Master PN. |
 | 25 | Rekap INCOMING US: status C/O dianggap selesai (seperti SVC dan U/S) sehingga tidak tampil di monitoring progress. Sudah sesuai? | SVC, C/O, U/S = selesai; status lain = masih dikerjakan. |
+| 26 | Quotation: baris jasa seperti "LABOR / Labor Cost" juga dianggap PN baru sehingga harus didaftarkan Engineering sebelum quotation dikirim ke customer. Perlu jenis baris "jasa / non-PN" yang tidak perlu didaftarkan? | Semua baris tanpa PN Master diajukan ke Engineering (sebelumnya juga wajib terdaftar sebelum penerusan ke PPIC). |
 
 ## B. Menunggu keputusan AVTEK
 
@@ -251,3 +252,4 @@ Tampilan cetak mengikuti form resmi AVTEK. Hasilnya belum dibandingkan langsung 
 | Pekerjaan lama (rekap INCOMING US) | Monitoring Produksi → tab "Pekerjaan lama": PPIC/MM mengimpor rekap; hanya untuk monitoring (nomor RN/MT/Job berupa teks, tidak membuat dokumen/stok). Import ulang memperbarui baris yang sama (RN + PN + SN) tanpa menimpa progress dan remarks PPIC. MM dapat menghapus baris salah import. |
 | Perubahan item MT oleh Purchasing | Purchasing tidak lagi mengedit MT atau interchange langsung. Tombol "Ajukan perubahan item" di MT: ganti PN wajib disetujui Engineering dan MM; qty PO melebihi kebutuhan MT (MOQ) wajib disetujui MM. Setelah disetujui, perubahan langsung diterapkan (MOQ berlaku sekali) dan PO baru dapat dibuat sesuai persetujuan. Edit MT tetap untuk pemilik MT dengan izin MM. |
 | Kerapian kode | Daftar kategori material, kategori Pick List, badge Aktif/Nonaktif, dan rumus total PO/RO kini satu sumber (tidak ada salinan ganda). |
+| PN baru di RQ/SQ (seperti MT) | PN yang belum ada di Master boleh diketik di baris quotation; saat Draft disimpan, PN otomatis diajukan ke Engineering (menu Pengajuan PN), baris berstatus "Menunggu Engineering". Tombol "Kirim ke customer" (dan approval) baru bisa setelah Engineering mendaftarkan semua PN baru; baris otomatis tertaut ke Master. Bila ditolak, Sales mengubah baris di Draft. PN yang ternyata sudah ada di Master langsung tertaut. Pengajuan untuk PN yang sama dipakai bersama (MT/quotation). Sebelumnya pengajuan baru dibuat setelah customer approve. |

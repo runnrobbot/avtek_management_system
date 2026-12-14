@@ -2302,5 +2302,16 @@
 "Tidak ada komponen yang sedang dikerjakan": "No components in progress",
 "Tolak perubahan item": "Reject item change",
 "Unduh daftar PN baru": "Download new PN list",
-"Wajib terdaftar di Master Part Number. Hanya untuk item yang belum dikeluarkan / dipesan. Perlu approval Engineering dan Maintenance Manager.": "Must be registered in Master Part Number. Only for items not yet issued / ordered. Requires Engineering and Maintenance Manager approval."
+"Wajib terdaftar di Master Part Number. Hanya untuk item yang belum dikeluarkan / dipesan. Perlu approval Engineering dan Maintenance Manager.": "Must be registered in Master Part Number. Only for items not yet issued / ordered. Requires Engineering and Maintenance Manager approval.",
+"— pilih PN dari Master atau perbaiki PN": "— choose a PN from Master or correct the PN",
+"{0} PN baru belum disetujui Engineering": "{0} new PNs not yet approved by Engineering",
+"Ditolak Engineering": "Rejected by Engineering",
+"Draft disimpan. {0} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.": "Draft saved. {0} new PNs submitted to Engineering; the quotation can be sent to the customer once the PNs are registered.",
+"Menunggu Engineering": "Awaiting Engineering",
+"Menunggu Engineering mendaftarkan PN baru": "Waiting for Engineering to register the new PNs",
+"Pilih PN dari Master bila tersedia. PN baru boleh diketik (PN, Description, UOM); saat disimpan PN tersebut otomatis diajukan ke Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.": "Choose a PN from Master when available. A new PN may be typed (PN, Description, UOM); on save it is automatically submitted to Engineering. The quotation can be sent to the customer once Engineering has registered all new PNs.",
+"PN baru — diajukan ke Engineering saat disimpan": "New PN — submitted to Engineering on save",
+"PN baru · menunggu Engineering": "New PN · awaiting Engineering",
+"PN baru berikut belum disetujui (didaftarkan) Engineering: {0}. Quotation dapat dikirim setelah Engineering mendaftarkannya; PN yang ditolak diubah dulu di Draft.": "The following new PNs are not yet approved (registered) by Engineering: {0}. The quotation can be sent once Engineering registers them; rejected PNs must first be changed in Draft.",
+"Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.": "The quotation can be sent to the customer once Engineering registers these PNs in Master Part Number (New PN Requests menu). Change rejected PNs via the Edit button: choose a PN from Master or correct the PN."
 }
