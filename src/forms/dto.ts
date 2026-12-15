@@ -9,10 +9,10 @@ import { roTotals } from '@/lib/rules'
 // ---------- RN · AT-008R1
 export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
 export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
-  overlays: { sigdate: { from: 'D38', to: 'H39', font: 14, pad: 14 } },
-  images: { recvSig: { from: 'A35', to: 'C37' } } }   // tanda tangan digital penerima (Received by)   // tanggal pengisian RN di blok tanda tangan (Received by)
+  images: { recvSig: { from: 'A35', to: 'C37' } } }   // tanda tangan digital penerima (Received by); tanggal di samping tanda tangan tidak dicetak (permintaan Firman 15 Des)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
+  // (7) label "Date" menjadi "Date Issue" (tanggal RN diterbitkan)
+  const c: Record<string, string> = { I12: '7.  Date Issue', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
   const yn = (a: string, b: string, v: boolean) => { c[a] = v ? '√' : ''; c[b] = v ? '' : '√' }
   yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag)   // iv. Others hanya di sistem, tidak dicetak (O30/P30 kosong)
   // Missing Item: dua kolom (kiri No/Description/Part Number/Qty, kanan sama) × 3 baris
@@ -20,8 +20,7 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   if (!p.missing.length) c.J23 = 'NIL'
   ms.slice(0, 6).forEach((m, i) => { const row = 23 + (i % 3); const left = i < 3; const col = left ? { n: 'A', d: 'B', p: 'D', q: 'F' } : { n: 'I', d: 'J', p: 'M', q: 'P' }; if (p.missing.length) c[col.n + row] = String(i + 1); c[col.d + row] = m.desc; c[col.p + row] = m.pn; c[col.q + row] = m.qty })
   const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, G: i.pn, K: i.sn, O: i.conform ? '√' : '', P: i.conform ? '' : '√' }))
-  // Tanggal pengisian RN pada blok tanda tangan "Received by" (tanggal revisi form di footer tetap)
-  return { bound: { cells: c, items: rows, overlays: { sigdate: ['', 'Date : ' + fdate(p.date, 'd-mmm-yy')] }, images: { recvSig: p.receivedSig } }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
+  return { bound: { cells: c, items: rows, images: { recvSig: p.receivedSig } }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
 }
 
 // ---------- DO · AT-031
