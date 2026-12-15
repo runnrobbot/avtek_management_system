@@ -5,7 +5,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc, uploadAttachment } from '@/services/db'
-import { bytes, fmtQty, today } from '@/lib/format'
+import { PendingFiles } from '@/components/FilePreview'
+import { fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
 import type { Customer, MissingItem, PurchaseOrder, RepairOrder, RoItem, ShopLine } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -208,8 +209,8 @@ export default function RnForm() {
           </div>
         </Card>
         <Card title="Dokumen pendukung" subtitle="Diunggah setelah RN tersimpan (PDF, gambar, Excel, atau Word, maks. 10 MB).">
-          <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-          {files.length > 0 && <ul className="mt-2 text-xs text-ink-600">{files.map((f) => <li key={f.name}>{f.name} · {bytes(f.size)}</li>)}</ul>}
+          <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => { const add = Array.from(e.target.files ?? []); e.target.value = ''; setFiles((x) => [...x, ...add]) }} />
+          {files.length > 0 && <div className="mt-2"><PendingFiles files={files} maxBytes={10 * 1024 * 1024} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} /></div>}
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Simpan RN</Button></div>

@@ -12,6 +12,7 @@ import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Quotation, Vend
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Skeleton } from './ui/primitives'
 import { AsyncCombobox, type Option } from './ui/Combobox'
 import { Modal, useToast } from './ui/overlay'
+import { PendingFiles } from './FilePreview'
 
 export function AttachmentsPanel({ docType, docId, canUpload }: { docType: DocType; docId: string; canUpload: boolean }) {
   const { session } = useAuth()
@@ -19,20 +20,28 @@ export function AttachmentsPanel({ docType, docId, canUpload }: { docType: DocTy
   const { data, error, loading, reload } = useAsync(() => listAttachments(docType, docId), [docType, docId])
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const upload = async (files: FileList | null) => {
-    if (!files?.length || !session) return
-    setBusy(true)
+  // file terpilih ditahan dulu: dapat di-preview / dikeluarkan, lalu diunggah dengan tombol "Unggah"
+  const [pending, setPending] = useState<File[]>([])
+  const pick = (files: FileList | null) => { if (files?.length) setPending((x) => [...x, ...Array.from(files)]); if (input.current) input.current.value = '' }
+  const upload = async () => {
+    if (!pending.length || !session) return
+    setBusy(true); let n = 0
     try {
-      for (const f of Array.from(files)) await uploadAttachment(docType, docId, f, session.user.id)
-      toast('success', `${files.length} lampiran diunggah.`); reload()
-    } catch (e) { toast('error', (e as Error).message) } finally { setBusy(false); if (input.current) input.current.value = '' }
+      for (const f of pending) { await uploadAttachment(docType, docId, f, session.user.id); n++ }
+      toast('success', `${n} lampiran diunggah.`); setPending([])
+    } catch (e) { toast('error', (e as Error).message); setPending((x) => x.slice(n)) } finally { setBusy(false); reload() }
   }
   const open = async (path: string) => { try { window.open(await attachmentUrl(path), '_blank', 'noopener') } catch (e) { toast('error', (e as Error).message) } }
   return (
     <Card title="Dokumen pendukung" subtitle="Hanya dapat dibuka pengguna yang berwenang. Maks. 10 MB per file." pad={false}
-      actions={canUpload && <><input ref={input} type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => void upload(e.target.files)} />
-        <Button size="sm" v="secondary" icon={FileUp} busy={busy} onClick={() => input.current?.click()}>Unggah</Button></>}>
-      {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : !data?.length ? <EmptyState icon={Paperclip} title="Belum ada lampiran" /> : (
+      actions={canUpload && <><input ref={input} type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => pick(e.target.files)} />
+        <Button size="sm" v="secondary" icon={FileUp} disabled={busy} onClick={() => input.current?.click()}>Pilih file</Button></>}>
+      {pending.length > 0 && <div className="space-y-2 border-b border-ink-100 p-4">
+        <p className="text-[12px] font-semibold text-ink-600">{`${pending.length} file siap diunggah — periksa dengan Preview sebelum mengunggah.`}</p>
+        <PendingFiles files={pending} maxBytes={10 * 1024 * 1024} onRemove={(i) => setPending((x) => x.filter((_, k) => k !== i))} />
+        <div className="flex justify-end gap-2"><Button size="sm" v="secondary" disabled={busy} onClick={() => setPending([])}>Batal</Button><Button size="sm" icon={FileUp} busy={busy} onClick={() => void upload()}>{`Unggah ${pending.length} file`}</Button></div>
+      </div>}
+      {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : !data?.length ? (pending.length ? null : <EmptyState icon={Paperclip} title="Belum ada lampiran" />) : (
         <ul className="divide-y divide-ink-100">
           {data.map((a) => (
             <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">

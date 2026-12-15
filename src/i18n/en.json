@@ -2374,5 +2374,16 @@
 "Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM dan beralasan.": "Change qty/price, delete items, or add items from an Approved MT. Qty above the MT need (MOQ) must be approved by the MM and have a reason.",
 "Vat maksimal 100%.": "Vat is at most 100%.",
 "Vendor & ketentuan (AT-069)": "Vendor & terms (AT-069)",
-"Vendor, currency, qty, harga, serta tambah/hapus item terkunci. Isian lain tetap dapat diubah.": "Vendor, currency, qty, price and adding/deleting items are locked. Other fields can still be changed."
+"Vendor, currency, qty, harga, serta tambah/hapus item terkunci. Isian lain tetap dapat diubah.": "Vendor, currency, qty, price and adding/deleting items are locked. Other fields can still be changed.",
+"· melebihi batas ukuran": "· exceeds the size limit",
+"{0} · belum diunggah": "{0} · not uploaded yet",
+"{0} file siap diunggah — periksa dengan Preview sebelum mengunggah.": "{0} file(s) ready to upload — check them with Preview before uploading.",
+"Buka di tab baru": "Open in new tab",
+"Gunakan \"Buka di tab baru\" untuk membuka/mengunduh file dan memeriksanya di aplikasi (mis. Word/Excel lama).": "Use \"Open in new tab\" to open/download the file and check it in its application (e.g. Word/old Excel).",
+"Isi CSV sudah dimasukkan ke baris di bawah; periksa sebelum Posting.": "The CSV content has been filled into the rows below; check it before Posting.",
+"Keluarkan": "Remove",
+"Menampilkan {0} dari {1} baris.": "Showing {0} of {1} rows.",
+"Preview tidak tersedia untuk format ini": "Preview is not available for this format",
+"Sheet kosong.": "Empty sheet.",
+"Unggah {0} file": "Upload {0} file(s)"
 }

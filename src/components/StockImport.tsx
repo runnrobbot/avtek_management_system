@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { FilePreviewButton } from '@/components/FilePreview'
 import { Download, FileSpreadsheet, Send, UserPlus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { sb } from '@/lib/supabase'
@@ -24,7 +25,7 @@ const STATUS: Record<StockRowStatus | 'nopn', { label: string; tone: 'green' | '
 export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { role } = useAuth(); const toast = useToast(); const picker = useRef<HTMLInputElement>(null)
   const canPn = canDo(role, 'pn.manage'); const canPost = canDo(role, 'so.create')
-  const [book, setBook] = useState<SheetTable[] | null>(null); const [sheet, setSheet] = useState(''); const [fileName, setFileName] = useState('')
+  const [book, setBook] = useState<SheetTable[] | null>(null); const [sheet, setSheet] = useState(''); const [fileName, setFileName] = useState(''); const [file, setFile] = useState<File | null>(null)
   const [master, setMaster] = useState<Map<string, MasterPn>>(new Map()); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const [h, setH] = useState({ reference: '', so_date: today() }); const [filter, setFilter] = useState<StockRowStatus | 'nopn' | ''>('')
   const [done, setDone] = useState<{ docs: string[]; lots: number; fail?: string } | null>(null)
@@ -47,7 +48,7 @@ export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: 
   const shown = rows.filter((r) => !filter || statusOf(r) === filter)
 
   const read = async (file: File) => {
-    setErr(''); setBook(null); setDone(null); setFilter(''); setFileName(file.name); setBusy(true)
+    setErr(''); setBook(null); setDone(null); setFilter(''); setFileName(file.name); setFile(file); setBusy(true)
     try {
       const b = await readBook(file); const f = findStockSheet(b)
       if (!f) throw new Error(`Kolom wajib tidak ditemukan di sheet mana pun: ${STOCK_COLS.filter((c) => c.required).map((c) => c.header).join(', ')}.`)
@@ -105,7 +106,7 @@ export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: 
         <div className="flex flex-wrap items-center gap-2">
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
           <Button icon={FileSpreadsheet} busy={busy && !book} onClick={() => picker.current?.click()}>Pilih file</Button>
-          {fileName && <span className="truncate text-ink-500">{fileName}</span>}
+          {fileName && <span className="truncate text-ink-500">{fileName}</span>}<FilePreviewButton file={file} />
           {book && book.length > 1 && <select aria-label="Sheet" className="input max-w-64" value={sheet} onChange={(e) => void changeSheet(e.target.value)}>{book.map((s) => <option key={s.name}>{s.name}</option>)}</select>}
         </div>
         {err && <Alert kind="error">{err}</Alert>}

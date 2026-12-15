@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { FilePreviewButton } from '@/components/FilePreview'
 import { useNavigate } from 'react-router'
 import { FileSpreadsheet, Gauge, History, Save, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -129,10 +130,10 @@ function LegacyModal({ id, onClose, onDone }: { id: string; onClose: () => void;
 const BATCH = 300
 function LegacyImport({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const picker = useRef<HTMLInputElement>(null)
-  const [rows, setRows] = useState<LegacyRow[] | null>(null); const [info, setInfo] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const [rows, setRows] = useState<LegacyRow[] | null>(null); const [info, setInfo] = useState(''); const [file, setFile] = useState<File | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<{ inserted: number; updated: number } | null>(null)
   const read = async (file: File) => {
-    setErr(''); setRows(null); setRes(null); setBusy(true)
+    setErr(''); setRows(null); setRes(null); setBusy(true); setFile(file)
     try {
       const f = findLegacySheet(await readBook(file))
       if (!f) throw new Error(`Kolom wajib tidak ditemukan: ${LEGACY_COLS.filter((c) => c.required).map((c) => c.header).join(', ')}.`)
@@ -154,7 +155,7 @@ function LegacyImport({ onClose, onDone }: { onClose: () => void; onDone: () => 
         <p className="text-ink-700">Sheet dan baris judul dicari otomatis; wajib kolom Number Receiving Notice, Part Number, dan Job Number. Baris dicocokkan dengan RN + Part Number + Serial Number: import ulang memperbarui isian rekap tanpa menimpa progress % dan remarks PPIC.</p>
         <div className="flex flex-wrap items-center gap-2">
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
-          <Button icon={FileSpreadsheet} busy={busy && !rows} onClick={() => picker.current?.click()}>Pilih file</Button>{info && <span className="text-ink-500">{info}</span>}
+          <Button icon={FileSpreadsheet} busy={busy && !rows} onClick={() => picker.current?.click()}>Pilih file</Button>{info && <span className="text-ink-500">{info}</span>}<FilePreviewButton file={file} />
         </div>
         {err && <Alert kind="error">{err}</Alert>}
         {res && <Alert kind="success" title={`${res.inserted} pekerjaan baru, ${res.updated} diperbarui.`} />}

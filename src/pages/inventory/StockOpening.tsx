@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FilePreviewButton } from '@/components/FilePreview'
 import { Archive, FileSpreadsheet, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
@@ -21,10 +22,10 @@ const COLS = ['pn', 'qty', 'sn', 'batch_lot', 'condition', 'expiry_date', 'store
 
 function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
-  const [h, setH] = useState({ reference: '', so_date: today(), note: '' }); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
+  const [h, setH] = useState({ reference: '', so_date: today(), note: '' }); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null); const [csv, setCsv] = useState<File | null>(null)
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   const importCsv = async (file: File) => {
-    setErr(null)
+    setErr(null); setCsv(file)
     const rows = parseCsv(await file.text()); const head = rows[0]?.map((x) => x.toLowerCase())
     if (!head || head.indexOf('pn') < 0 || head.indexOf('qty') < 0) return setErr('Header CSV wajib memuat kolom pn dan qty.')
     const ix = Object.fromEntries(COLS.map((c) => [c, head.indexOf(c)]))
@@ -59,7 +60,8 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Referensi" required hint="Contoh: REF S/O 06/03/2024">{(id) => <input id={id} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
           <Field label="Tanggal">{(id) => <input id={id} type="date" className="input" value={h.so_date} onChange={(e) => setH({ ...h, so_date: e.target.value })} />}</Field>
-          <Field label="Import CSV" hint={`Kolom: ${COLS.join(', ')}`}>{(id) => <label htmlFor={id} className="input flex cursor-pointer items-center gap-2"><FileSpreadsheet size={15} />Pilih file<input id={id} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f) }} /></label>}</Field>
+          <Field label="Import CSV" hint={`Kolom: ${COLS.join(', ')}`}>{(id) => <label htmlFor={id} className="input flex cursor-pointer items-center gap-2"><FileSpreadsheet size={15} />{csv ? <span className="truncate">{csv.name}</span> : 'Pilih file'}<input id={id} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importCsv(f) }} /></label>}</Field>
+          {csv && <div className="flex items-end sm:col-span-3"><FilePreviewButton file={csv} /><span className="text-[12px] text-ink-500">Isi CSV sudah dimasukkan ke baris di bawah; periksa sebelum Posting.</span></div>}
         </div>
         <div className="space-y-2">{lines.map((l, i) => (
           <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">

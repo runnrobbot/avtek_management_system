@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { FilePreviewButton } from '@/components/FilePreview'
 import { Download, FileSpreadsheet } from 'lucide-react'
 import { sb } from '@/lib/supabase'
 import { listAll, toDbError, type PageQuery } from '@/services/db'
@@ -37,12 +38,12 @@ export function MasterIoButtons({ spec, can, query, onDone }: { spec: MasterSpec
 export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onClose: () => void; onDone: () => void }) {
   const picker = useRef<HTMLInputElement>(null)
   const [table, setTable] = useState<string[][] | null>(null); const [existing, setExisting] = useState<Rec[]>([])
-  const [fileName, setFileName] = useState(''); const [readErr, setReadErr] = useState(''); const [reading, setReading] = useState(false)
+  const [fileName, setFileName] = useState(''); const [file, setFile] = useState<File | null>(null); const [readErr, setReadErr] = useState(''); const [reading, setReading] = useState(false)
   const [update, setUpdate] = useState(false); const [filter, setFilter] = useState<PlanStatus | ''>('')
   const [busy, setBusy] = useState(false); const [result, setResult] = useState<{ ok: number; fail: string[] } | null>(null)
 
   const read = async (file: File) => {
-    setReading(true); setReadErr(''); setTable(null); setResult(null); setFilter(''); setFileName(file.name)
+    setReading(true); setReadErr(''); setTable(null); setResult(null); setFilter(''); setFileName(file.name); setFile(file)
     try {
       const [t, ex] = await Promise.all([readTable(file), listAll<Rec>({ table: spec.table, order: { col: spec.key, asc: true } }, 100000)])
       if (!t.length) throw new Error('File kosong.')
@@ -90,7 +91,7 @@ export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onCl
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
           <Button icon={FileSpreadsheet} busy={reading} disabled={busy} onClick={() => picker.current?.click()}>Pilih file</Button>
-          {fileName && <span className="truncate text-ink-500">{fileName}</span>}
+          {fileName && <span className="truncate text-ink-500">{fileName}</span>}<FilePreviewButton file={file} />
         </div>
         <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-brand-500" checked={update} disabled={!!result} onChange={(e) => setUpdate(e.target.checked)} />
           {`Perbarui data yang sudah terdaftar (dicocokkan dengan ${keyHeader}); sel kosong tidak mengubah data lama`}</label>

@@ -921,5 +921,7 @@
 "Qty ({0})",
 "Total price",
 "Vat ({0}%)",
-"Edit Purchase Order {0}"
+"Edit Purchase Order {0}",
+"Preview",
+"Preview: {0}"
 ]
