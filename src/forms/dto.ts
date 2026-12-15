@@ -7,9 +7,13 @@ import { roTotals } from '@/lib/rules'
    DTO dibangun dari transaksi database di src/print/build.ts. */
 
 // ---------- RN · AT-008R1
-export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
+export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; qty: number; uom?: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
 export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
-  images: { recvSig: { from: 'A35', to: 'C37' } } }   // tanda tangan digital penerima (Received by); tanggal di samping tanda tangan tidak dicetak (permintaan Firman 15 Des)
+  images: { recvSig: { from: 'A35', to: 'C37' } },   // tanda tangan digital penerima (Received by); tanggal di samping tanda tangan tidak dicetak (permintaan Firman 15 Des)
+  // Kolom Qty disisipkan di dalam area Serial No. (K–N): Serial No. jadi K–L, Qty (qty + satuan) M–N; kolom lain tidak berubah. SN panjang dibungkus/dikecilkan.
+  merge: Object.fromEntries([14, 16, 17, 18, 19, 20].map((r) => [`K${r}`, `K${r}:L${r}`])),
+  add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
+  fit: [16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]) }
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   // (7) label "Date" menjadi "Date Issue" (tanggal RN diterbitkan)
   const c: Record<string, string> = { I12: '7.  Date Issue', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
@@ -19,7 +23,7 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   const ms = p.missing.length ? p.missing : [{ desc: 'NIL', pn: '', qty: '' }]
   if (!p.missing.length) c.J23 = 'NIL'
   ms.slice(0, 6).forEach((m, i) => { const row = 23 + (i % 3); const left = i < 3; const col = left ? { n: 'A', d: 'B', p: 'D', q: 'F' } : { n: 'I', d: 'J', p: 'M', q: 'P' }; if (p.missing.length) c[col.n + row] = String(i + 1); c[col.d + row] = m.desc; c[col.p + row] = m.pn; c[col.q + row] = m.qty })
-  const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, G: i.pn, K: i.sn, O: i.conform ? '√' : '', P: i.conform ? '' : '√' }))
+  const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, G: i.pn, K: i.sn, M: [i.qty ?? '', i.uom ?? ''].join(' ').trim(), O: i.conform ? '√' : '', P: i.conform ? '' : '√' }))
   return { bound: { cells: c, items: rows, images: { recvSig: p.receivedSig } }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
 }
 

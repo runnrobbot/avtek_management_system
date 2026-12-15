@@ -18,6 +18,7 @@ export interface Spec {
   fit?: string[]                       // sel teks panjang: dibungkus (maks. 3 baris) dan huruf dikecilkan agar muat di sel
   images?: Record<string, { from: string; to: string }>   // area gambar (mis. tanda tangan digital) pada koordinat sel; harus di blok bawah bila form memiliki item
   merge?: Record<string, string>       // gabung sel kiri ke kanan (sel → range sebaris, mis. B46 → 'B46:D46'); garis kanan diambil dari sel terakhir
+  add?: Record<string, { like: string; to: string; t?: string }>   // sel baru di area yang tertutup merge template (setelah merge dipersempit): gaya disalin dari sel `like`, rentang sampai `to`
   center?: string[]                    // sel yang dipaksa rata tengah (spasi di awal/akhir teks dibuang)
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
 }
@@ -151,6 +152,10 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
     const id = `m:${c.a}`; extraStyles[id] = { ...L.styles[c.s], br: lastCell ? L.styles[lastCell.s].br : L.styles[c.s].br }
     return { ...c, cs, s: id }
   })
+  Object.entries(spec.add ?? {}).forEach(([a, o]) => {
+    const like = L.cells.find((x: any) => x.a === o.like); const A = split(a), B = split(o.to)
+    cells.push({ a, r: A.r - r1, c: A.c - L.area.c1, rs: B.r - A.r + 1, cs: B.c - A.c + 1, t: o.t ?? null, s: like.s, nf: 0 })
+  })
   cells.forEach((c: any) => { byRC[c.r + ',' + c.c] = c; for (let i = 0; i < c.rs; i++) for (let j = 0; j < c.cs; j++) if (i || j) covered.add(c.r + i + ',' + (c.c + j)) })
   const ncols = L.cols.length
   const all = itemsChunk ?? bound.items
@@ -185,8 +190,9 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
           const w = L.cols.slice(ci, ci + (c.cs || 1)).reduce((x: number, y: number) => x + y, 0) - 8
           const h = RH.slice(tr, tr + (c.rs || 1)).reduce((x: number, y: number) => x + y, 0) - 2
           const base = parseFloat(String(st.fontSize)) || 14; let fs = base
-          const lines = (f: number) => Math.ceil((txt.length * f * (st.fontWeight === 700 ? 0.6 : 0.55)) / Math.max(20, w))
-          while (fs > base * 0.55 && lines(fs) * fs * 1.1 > h) fs -= 0.5
+          const k = itemIdx !== undefined ? 0.75 : st.fontWeight === 700 ? 0.6 : 0.55   // sel item (mis. SN di RN): perkiraan lebih longgar agar tinggi baris tetap
+          const lines = (f: number) => Math.ceil((txt.length * f * k) / Math.max(20, w))
+          while (fs > base * 0.55 && (lines(fs) * fs * 1.1 > h || (itemIdx !== undefined && lines(fs) > 2))) fs -= 0.5
           Object.assign(st, { fontSize: `${fs}px`, lineHeight: 1.1, whiteSpace: 'pre-wrap', wordBreak: 'normal', overflow: 'hidden', overflowWrap: 'anywhere' })
         }
         if (txt.includes('\u0001')) {

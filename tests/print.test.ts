@@ -3,9 +3,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
-import { bindDO, bindRN, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
+import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
 import { PODoc, poPageItems } from '@/print/PoDoc'
-import { paginateGrow, pageZoom } from '@/forms/GridForm'
+import { GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 
@@ -88,11 +88,13 @@ describe('cetak RQ, RN, DO', () => {
     if (n >= 30) expect(parts.length).toBeGreaterThan(1)
   })
   it('RN mencetak NIL bila tidak ada missing item dan tidak mencetak data internal', () => {
-    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
+    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', qty: i + 1, uom: 'EA', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
     expect(bound.cells.J23).toBe('NIL'); expect(pages).toBe(2)
     expect(bound.overlays?.sigdate).toBeUndefined(); expect(bound.cells.I12).toBe('7.  Date Issue')   // tanpa tanggal di samping tanda tangan; (7) Date Issue
     expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal dokumen Your Ref, (7) tanggal RN terbit
-    expect(bound.items[2]).toMatchObject({ O: '', P: '√' })
+    expect(bound.items[2]).toMatchObject({ O: '', P: '√', M: '3 EA' })   // kolom Qty (M–N) di samping Serial No.
+    const g = renderToStaticMarkup(createElement(GridForm, { spec: RN_SPEC, bound, itemsChunk: bound.items.slice(0, 5) }))
+    expect(g).toMatch(/>Serial No\.</); expect(g).toMatch(/>Qty</)
     expect(JSON.stringify(bound)).not.toMatch(/expiry|shelf|Hold|Accepted/i)
   })
   it('DO menandai dokumen terkirim Yes/No', () => {

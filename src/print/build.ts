@@ -38,7 +38,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'rn': {
       const r = await one<ReceivingNotice>('receiving_notices', id); const it = await many<RnItem>('rn_items', 'rn_id', id)
       const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, yourRefDate: r.your_ref_date ?? '', ourRef: r.our_ref, date: r.rn_date,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name, receivedSig: r.received_by_signature })
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name, receivedSig: r.received_by_signature })
       return { title: `Receiving Notice ${r.no}`, code: FORM_CODE.rn, fileName: file('AT-008R1', r.no), pages: gridPages(RN_SPEC, bound, pages), note: 'Data internal (shelf life, expiry, kondisi, status inspeksi) tidak dicetak karena tidak ada pada form AT-008R1.' }
     }
     case 'do': {
