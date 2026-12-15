@@ -20,7 +20,7 @@ type Row = LedgerRow & { part_numbers: { pn: string; description: string; uom: s
 
 export default function Ledger() {
   const [mv, setMv] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
-  const t = useServerTable<Row>({ table: 'stock_ledger', select: '*, part_numbers(pn, description, uom), job_orders(jo_no)', searchCols: ['doc_no', 'note'], eq: { movement: mv }, gte: { at: from || undefined }, lte: { at: to ? `${to}T23:59:59` : undefined }, defaultSort: { col: 'id', asc: false }, pageSize: 30 })
+  const t = useServerTable<Row>({ table: 'stock_ledger', select: '*, part_numbers(pn, description, uom), job_orders(jo_no)', searchCols: ['doc_no', 'note'], searchRefs: [{ col: 'part_number_id', table: 'part_numbers', cols: ['pn', 'alt_pn', 'description'] }], eq: { movement: mv }, gte: { at: from || undefined }, lte: { at: to ? `${to}T23:59:59` : undefined }, defaultSort: { col: 'id', asc: false }, pageSize: 30 })
   const rec = useAsync(() => must<{ lot_id: string }[]>(sb().from('v_stock_reconciliation').select('lot_id').eq('balanced', false).limit(5)), [])
   const cols: Column<Row>[] = [
     { key: 'at', header: 'Waktu', sortKey: 'id', mobile: 'title', cell: (l) => fmtDateTime(l.at) },
@@ -39,7 +39,7 @@ export default function Ledger() {
         {rec.data && (rec.data.length === 0 ? <Alert kind="success" title="Rekonsiliasi seimbang">Saldo setiap lot sama dengan jumlah pergerakan di ledger.</Alert> : <Alert kind="error" title="Ada lot tidak seimbang">Periksa v_stock_reconciliation; segera laporkan ke administrator.</Alert>)}
         <Card pad={false}>
           <Toolbar>
-            <SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari nomor dokumen / catatan" />
+            <SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari part number / deskripsi / nomor dokumen / catatan" />
             <FilterSelect label="Pergerakan" value={mv} onChange={setMv} options={MOVES} />
             <input type="date" className="input w-auto" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Dari tanggal" />
             <input type="date" className="input w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Sampai tanggal" />

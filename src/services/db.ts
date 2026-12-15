@@ -38,6 +38,8 @@ export interface PageQuery {
   table: string; select?: string; page: number; pageSize: number; search?: string; searchCols?: string[]
   eq?: Record<string, string | boolean | number | null | undefined>; inValues?: Record<string, string[]>
   order?: { col: string; asc: boolean }; gte?: Record<string, string | undefined>; lte?: Record<string, string | undefined>; gt?: Record<string, number>
+  /** Pencarian lewat tabel relasi: baris `table` yang kolom `cols`-nya cocok → filter `col` (FK) termasuk id tersebut, digabung (OR) dengan searchCols. */
+  searchRefs?: { col: string; table: string; cols: string[] }[]
 }
 export async function listPage<T>(q: PageQuery): Promise<{ rows: T[]; count: number }> {
   let r = sb().from(q.table).select(q.select ?? '*', { count: 'exact' })
@@ -47,7 +49,17 @@ export async function listPage<T>(q: PageQuery): Promise<{ rows: T[]; count: num
   Object.entries(q.lte ?? {}).forEach(([k, v]) => { if (v) r = r.lte(k, v) })
   Object.entries(q.gt ?? {}).forEach(([k, v]) => { r = r.gt(k, v) })
   const s = searchTerm(q.search ?? '')
-  if (s && q.searchCols?.length) r = r.or(q.searchCols.map((c) => `${c}.ilike.*${s}*`).join(','))
+  if (s && (q.searchCols?.length || q.searchRefs?.length)) {
+    const ors = (q.searchCols ?? []).map((c) => `${c}.ilike.*${s}*`)
+    for (const ref of q.searchRefs ?? []) {
+      const { data, error } = await sb().from(ref.table).select('id').or(ref.cols.map((c) => `${c}.ilike.*${s}*`).join(',')).limit(500)
+      if (error) throw toDbError(error)
+      const ids = ((data ?? []) as { id: string }[]).map((x) => x.id)
+      if (ids.length) ors.push(`${ref.col}.in.(${ids.join(',')})`)
+    }
+    // tidak ada yang cocok sama sekali → hasil kosong
+    r = ors.length ? r.or(ors.join(',')) : r.in('id', [])
+  }
   if (q.order) r = r.order(q.order.col, { ascending: q.order.asc })
   const from = (q.page - 1) * q.pageSize
   const { data, error, count } = await r.range(from, from + q.pageSize - 1)
