@@ -21,6 +21,7 @@ import { SignaturePad } from '@/components/ui/SignaturePad'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
+import { SqStockPanel } from '@/components/SqStockPanel'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -100,6 +101,7 @@ export default function QuotationDetail() {
           Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.</Alert>}
         {q.status === 'Submitted' && <Alert kind="info" title="Menunggu approval customer">Quotation belum menjadi pekerjaan produksi. Data tetap di proses Sales sampai approval dicatat.</Alert>}
         {q.status === 'Approved' && unlinked.length > 0 && <Alert kind="warn" title={`${unlinked.length} PN belum terdaftar di Master`}>Pengajuan sudah diteruskan ke Engineering. Penerusan ke produksi menunggu PN terdaftar, atau Sales menautkan baris ke PN yang sudah ada.</Alert>}
+        {q.type === 'SQ' && !closed && (q.status === 'Draft' || q.status === 'Submitted' || q.status === 'Approved') && <SqStockPanel qid={q.id} status={q.status} stamp={q.updated_at} />}
         <Card title="Informasi quotation">
           <KVGrid>
             <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />
