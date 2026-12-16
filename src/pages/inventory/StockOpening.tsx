@@ -15,10 +15,11 @@ import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Colum
 import { Modal, useToast } from '@/components/ui/overlay'
 import { DocNo, PnPicker } from '@/components/shared'
 import { StockImport } from '@/components/StockImport'
+import { UomInput } from '@/components/Uom'
 
-interface Line { pn: PartNumber | null; qty: number; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; status: 'Available' | 'Hold' }
-const blank = (): Line => ({ pn: null, qty: 1, sn: '', batch_lot: '', condition: 'NEW', expiry_date: '', store_location: '', rack: '', status: 'Available' })
-const COLS = ['pn', 'qty', 'sn', 'batch_lot', 'condition', 'expiry_date', 'store_location', 'rack', 'status'] as const
+interface Line { pn: PartNumber | null; qty: number; /** UOM lot (otomatis dari PN, dapat diganti; stok per PN + UOM). */ uom: string; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; status: 'Available' | 'Hold' }
+const blank = (): Line => ({ pn: null, qty: 1, uom: '', sn: '', batch_lot: '', condition: 'NEW', expiry_date: '', store_location: '', rack: '', status: 'Available' })
+const COLS = ['pn', 'qty', 'uom', 'sn', 'batch_lot', 'condition', 'expiry_date', 'store_location', 'rack', 'status'] as const
 
 function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
@@ -37,7 +38,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     const ls = rows.slice(1).map((r) => {
       const g = (k: (typeof COLS)[number]) => (ix[k] >= 0 ? r[ix[k]] ?? '' : '')
       const p = map.get(g('pn').toUpperCase()); if (!p) missing.push(g('pn'))
-      return { ...blank(), pn: p ?? null, qty: Number(g('qty')) || 0, sn: g('sn'), batch_lot: g('batch_lot'), condition: g('condition') || 'NEW', expiry_date: /^\d{4}-\d\d-\d\d$/.test(g('expiry_date')) ? g('expiry_date') : '', store_location: g('store_location'), rack: g('rack'), status: g('status').toLowerCase() === 'hold' ? 'Hold' as const : 'Available' as const }
+      return { ...blank(), pn: p ?? null, qty: Number(g('qty')) || 0, uom: g('uom').trim() || p?.uom || '', sn: g('sn'), batch_lot: g('batch_lot'), condition: g('condition') || 'NEW', expiry_date: /^\d{4}-\d\d-\d\d$/.test(g('expiry_date')) ? g('expiry_date') : '', store_location: g('store_location'), rack: g('rack'), status: g('status').toLowerCase() === 'hold' ? 'Hold' as const : 'Available' as const }
     })
     setLines(ls.filter((l) => l.pn))
     if (missing.length) setErr(`${missing.length} PN tidak terdaftar di Master dan dilewati: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? '…' : ''}. Daftarkan melalui Engineering terlebih dahulu.`)
@@ -48,7 +49,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     const bad = lines.findIndex((l) => !l.pn || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN dan Qty > 0 wajib.`)
     try {
-      await rpc('stock_opening_create', { p: h, p_lines: lines.map((l) => ({ part_number_id: l.pn!.id, qty: l.qty, sn: l.sn, batch_lot: l.batch_lot, condition: l.condition, expiry_date: l.expiry_date || null, store_location: l.store_location, rack: l.rack, status: l.status })) })
+      await rpc('stock_opening_create', { p: h, p_lines: lines.map((l) => ({ part_number_id: l.pn!.id, qty: l.qty, uom: l.uom || l.pn!.uom, sn: l.sn, batch_lot: l.batch_lot, condition: l.condition, expiry_date: l.expiry_date || null, store_location: l.store_location, rack: l.rack, status: l.status })) })
       toast('success', `Saldo awal ${lines.length} baris diposting ke Stock Ledger.`); onDone()
     } catch (e) { setErr((e as Error).message) }
   })
@@ -65,7 +66,8 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         </div>
         <div className="space-y-2">{lines.map((l, i) => (
           <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-            <Field label={`${i + 1}. PN`} className="sm:col-span-6 lg:col-span-3">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => setL(i, { pn: p })} />}</Field>
+            <Field label={`${i + 1}. PN`} className="sm:col-span-5 lg:col-span-2">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => setL(i, { pn: p, uom: p?.uom ?? '' })} />}</Field>
+            <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => setL(i, { uom: v })} />}</Field>
             <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
             <Field label="Status" className="sm:col-span-2 lg:col-span-1">{(id) => <select id={id} className="input" value={l.status} onChange={(e) => setL(i, { status: e.target.value as 'Hold' })}><option>Available</option><option>Hold</option></select>}</Field>
             <Field label="S/N" className="sm:col-span-3 lg:col-span-1">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>

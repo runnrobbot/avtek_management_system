@@ -124,7 +124,7 @@ describe('Sales RQ/SQ â†’ approval customer â†’ penerusan', () => {
     await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
     await fails(t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK']), /sudah diproses/)
     expect(await t.one(u.sales, `select pn, description, uom, pn_status, part_number_id from public.quotation_items where quotation_id = $1 and line_no = 2`, [id.rq]))
-      .toEqual({ pn: 'NEW-PN-1', description: 'SEAL KIT ASSY', uom: 'KIT', pn_status: 'OK', part_number_id: pn.id })
+      .toEqual({ pn: 'NEW-PN-1', description: 'SEAL KIT ASSY', uom: 'Kit', pn_status: 'OK', part_number_id: pn.id })
   })
   it('transisi status tercatat', async () => {
     await fails(t.rpc(u.sales, 'quotation_transition', [id.rq, 'Approved', '', '2026-01-01', '']), /tidak diizinkan/)
@@ -528,7 +528,7 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
   })
   it('Edit PO sekaligus: header, biaya, item (qty/hapus/tambah dari MT), isian cetak, tambahan, Exim; setelah RN qty/harga/vendor terkunci', async () => {
     // stock check MT memakai stok bebas (0073): stok Available − cadangan/janji MT lain
-    const freeOf = async (pn: string) => Number((await t.sql<{ f: string }>(`select public._stock_free($1, (select quotation_id from public.job_orders where id = $2), null)::text f`, [id[pn], id.jo]))[0].f)
+    const freeOf = async (pn: string) => Number((await t.sql<{ f: string }>(`select public._stock_free($1, 'Each', (select quotation_id from public.job_orders where id = $2), null)::text f`, [id[pn], id.jo]))[0].f)
     const s1 = await freeOf('M83248/1-012'); const s2 = await freeOf('AN737TW74')
     const mt = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK', jo_id: id.jo },
       [{ part_number_id: id['M83248/1-012'], qty: s1 + 10 }, { part_number_id: id['AN737TW74'], qty: s2 + 4 }]])   // kebutuhan pembelian 10 dan 4
@@ -1034,7 +1034,7 @@ describe('Delivery Order mengurangi stok', () => {
     const mtId = (await t.one<{ mt_id: string }>(u.store, 'select mt_id from public.mt_items where id = $1', [mi])).mt_id
     const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Lab Kalibrasi' }, [{ mt_item_id: mi, sn: 'TW-7', qty: 1, unit_price: 500 }]])
     // barang belum tercatat di stok â†’ DO ke vendor ditolak, arahkan ke Saldo Awal
-    await fails(t.rpc(u.store, 'do_create', [{ ro_id: ro }, []]), /Stok TOOL-CAL-1 tidak cukup untuk DO ke vendor.*Saldo Awal/)
+    await fails(t.rpc(u.store, 'do_create', [{ ro_id: ro }, []]), /Stok TOOL-CAL-1 \(Each\) tidak cukup untuk DO ke vendor.*Saldo Awal/)
     await t.rpc(u.store, 'stock_opening_create', [{ reference: 'MT TOOL-CAL-1' }, [{ part_number_id: pn.id, qty: 1, sn: 'TW-7' }]])
     expect(await avail()).toBe(1)
     const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])
@@ -1367,7 +1367,7 @@ describe('Komitmen stok SQ & stok bebas: beberapa SQ / MT memperebutkan stok yan
     await approve(id.sqB)
     expect(await reserved(id.sqB)).toBe(1)
     expect(await qs(id.sqB)).toMatchObject({ reserved: '1.000', shortage: '2.000' })   // kekurangan 2 â†’ perlu PO
-    expect(await t.as(u.sales, `select related from public.audit_log where doc_id = $1 and action = 'Cadangan Stok'`, [id.sqB])).toEqual([{ related:'SQC-1 kurang 2.000' }])
+    expect(await t.as(u.sales, `select related from public.audit_log where doc_id = $1 and action = 'Cadangan Stok'`, [id.sqB])).toEqual([{ related: 'SQC-1 kurang 2.000 Each' }])
   })
 
   it('stock check MT memakai stok bebas: MT lain tidak bisa mengklaim stok yang sudah dicadangkan / dijanjikan', async () => {
@@ -1399,5 +1399,59 @@ describe('Komitmen stok SQ & stok bebas: beberapa SQ / MT memperebutkan stok yan
     expect(await reserved(id.sqA)).toBe(0)
     expect(await free(g.m)).toBe(1)
     expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+  })
+})
+
+describe('Master UOM & stok per PN + UOM (0074)', () => {
+  const PN = 'UOM-1'
+  const av = async (uom: string | null) => Number(await t.rpc(u.store, 'stock_available', [id[PN], uom]))
+
+  it('daftar UOM baku; Master PN wajib dari daftar (singkatan lama dinormalkan); MM dapat menambah UOM', async () => {
+    expect((await t.as<{ name: string }>(u.sales, 'select name from public.uoms order by sort')).map((r) => r.name)).toEqual(
+      ['Each', 'Kit', 'Tube', 'Set', 'Can', 'Liter', 'Pail', 'Galon', 'QT', 'Meter', 'Feet', 'Rol', 'Gram', 'Kg', 'Lb', 'Sheet', 'OZ', 'Assy', 'Unit'])
+    id[PN] = (await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ($1, 'Sealant', 'ea', 'CONSUMABLE') returning id`, [PN])).id
+    expect(await t.one(u.engineering, 'select uom from public.part_numbers where id = $1', [id[PN]])).toEqual({ uom: 'Each' })
+    await fails(t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-X', 'X', 'BOX', 'CONSUMABLE')`), /UOM "BOX" tidak ada di daftar/)
+    await fails(t.rpc(u.engineering, 'uom_save', ['Box', true, null]), /tidak berwenang/)
+    await t.rpc(u.maintenance_manager, 'uom_save', ['Box', true, null])
+    await t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-X', 'X', 'box', 'CONSUMABLE')`)
+    await t.rpc(u.maintenance_manager, 'uom_save', ['BOX', false, null])   // nonaktif: tidak dapat dipilih lagi untuk PN baru
+    await fails(t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-Y', 'Y', 'Box', 'CONSUMABLE')`), /tidak ada di daftar/)
+  })
+
+  it('stok terpisah per UOM tanpa konversi: saldo awal, ringkasan, stock check MT, Pick List, dan DO', async () => {
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO UOM' }, [{ part_number_id: id[PN], qty: 5 }, { part_number_id: id[PN], qty: 2, uom: 'gal' }]])
+    expect([await av('Each'), await av('Galon'), await av(null)]).toEqual([5, 2, 7])
+    expect(await t.as(u.store, 'select uom, qty_available::text, is_default_uom from public.v_stock_summary where part_number_id = $1 order by uom', [id[PN]]))
+      .toEqual([{ uom: 'Each', qty_available: '5.000', is_default_uom: true }, { uom: 'Galon', qty_available: '2.000', is_default_uom: false }])
+    // MT: UOM terisi dari Master, dapat diketik lain (Galon) dan stok dihitung pada UOM itu
+    const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id[PN], qty: 3, uom: 'Galon' }, { part_number_id: id[PN], qty: 1 }]])
+    const its = await t.as<{ id: string; uom: string }>(u.store, 'select id, uom from public.mt_items where mt_id = $1 order by line_no', [m])
+    expect(its.map((i) => i.uom)).toEqual(['Galon', 'Each'])
+    expect(await t.as(u.store, 'select uom, available::text, free::text from public.mt_stock_free($1) order by uom', [m]))
+      .toEqual([{ uom: 'Each', available: '5.000', free: '5.000' }, { uom: 'Galon', available: '2.000', free: '2.000' }])
+    await fails(t.rpc(u.store, 'mt_stock_check', [m, [{ item_id: its[0].id, qty_available: 3 }]]), /UOM-1 \(Galon\).*melebihi stok bebas sistem \(2\)/)
+    await t.rpc(u.store, 'mt_stock_check', [m, [{ item_id: its[0].id, qty_available: 2 }, { item_id: its[1].id, qty_available: 1 }]])
+    await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+    await t.rpc(u.store, 'pl_issue', [m, { name: 'Andi' }, [{ mt_item_id: its[0].id, qty: 2 }]])
+    expect([await av('Each'), await av('Galon')]).toEqual([5, 0])
+    await fails(t.rpc(u.store, 'pl_issue', [m, { name: 'Andi' }, [{ mt_item_id: its[0].id, qty: 1 }]]), /UOM-1 \(Galon\).*tersedia 0/)
+    // DO: total stok 5 Each tidak dapat dipakai untuk Galon / melebihi Each
+    await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X' }, [{ part_number_id: id[PN], qty: 6, uom: 'Each' }]]), /UOM-1 \(Each\).*tidak cukup/)
+    const d = await t.rpc<string>(u.store, 'do_create', [{ deliver_to: 'PT. X' }, [{ part_number_id: id[PN], qty: 1 }]])
+    expect(await t.one(u.store, 'select uom from public.do_items where do_id = $1', [d])).toEqual({ uom: 'Each' })
+    expect(await av('Each')).toBe(4)
+    expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+  })
+
+  it('UOM dokumen dapat diketik manual (Master PN tidak berubah); cadangan SQ per UOM', async () => {
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'UOM' }, [{ part_number_id: id[PN], qty: 1, uom: 'liter', unit_price: 1 }, { part_number_id: id[PN], qty: 2, unit_price: 1 }]])
+    expect((await t.as<{ uom: string }>(u.sales, 'select uom from public.quotation_items where quotation_id = $1 order by line_no', [q])).map((r) => r.uom)).toEqual(['Liter', 'Each'])
+    expect(await t.one(u.sales, 'select uom from public.part_numbers where id = $1', [id[PN]])).toEqual({ uom: 'Each' })
+    await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
+    await t.rpc(u.sales, 'quotation_transition', [q, 'Approved', '', '2099-01-01', 'WO-UOM'])
+    expect(await t.as(u.sales, 'select uom, reserved::text, shortage::text from public.quotation_stock($1) order by uom', [q]))
+      .toEqual([{ uom: 'Each', reserved: '2.000', shortage: '0' }, { uom: 'Liter', reserved: '0', shortage: '1.000' }])
+    expect(await t.as(u.store, 'select uom, qty::text from public.stock_reservation_list($1) where quotation_id = $2', [id[PN], q])).toEqual([{ uom: 'Each', qty: '2.000' }])
   })
 })

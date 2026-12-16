@@ -6,6 +6,7 @@
 import { MAT_CATEGORIES, type MatCategory } from '@/lib/types'
 import { today } from '@/lib/format'
 import { downloadXlsx } from '@/lib/xlsx'
+import { knownUoms, matchUom, UOM_DEFAULTS } from '@/lib/uom'
 
 export type Rec = Record<string, unknown> & { id: string }
 export interface MasterCol {
@@ -61,7 +62,7 @@ export const PN_SPEC: MasterSpec = {
     { field: 'alt_pn', header: 'ALT. PART NUMBER', aliases: ['alt_pn'], width: 20, help: 'Part number alternatif (opsional).', value: f('alt_pn') },
     { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${MAT_CATEGORIES.join(', ')}; kode TYPE EXP / ROT / CON / TOOLS juga diterima.`, value: f('category') },
     { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (EXP/ROT/CON/TOOLS); tidak perlu diisi.', value: f('type_code') },
-    { field: 'uom', header: 'UOM', aliases: ['unit', 'satuan'], width: 8, help: 'Satuan, mis. EA, SET, CAN. Kosong = EA (data baru) atau tidak diubah (perbarui).', value: f('uom') },
+    { field: 'uom', header: 'UOM', aliases: ['unit', 'satuan'], width: 8, help: `Salah satu daftar UOM: ${UOM_DEFAULTS.join(', ')} (atau UOM tambahan dari Maintenance Manager); singkatan EA, LTR, GAL, KG, FT, M juga diterima. Kosong = Each (data baru) atau tidak diubah (perbarui).`, value: f('uom') },
     { field: 'manufacturer', header: 'MANUFACTURE', aliases: ['manufacturer'], width: 20, help: OPTIONAL, value: f('manufacturer') },
     { field: 'effectivity', header: 'EFFECTIVITY', width: 18, help: OPTIONAL, value: f('effectivity') },
     { field: 'cap_civil', header: 'CAP CIVIL', aliases: ['cap_civil'], width: 11, help: CAP_HELP, value: flag('cap_civil') },
@@ -76,10 +77,12 @@ export const PN_SPEC: MasterSpec = {
     if (!g('description')) return 'Description kosong.'
     const category = categoryOf(g('category'))
     if (!category) return g('category') ? `Material Category "${g('category')}" tidak valid.` : 'Material Category kosong.'
+    const uom = g('uom') ? matchUom(knownUoms(), g('uom')) : undefined
+    if (uom === null) return `UOM "${g('uom')}" tidak ada di daftar UOM (${knownUoms().join(', ')}).`
     const civil = capOf(g('cap_civil')); const military = capOf(g('cap_military'))
     if (civil === null) return `${'CAP CIVIL'} "${g('cap_civil')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
     if (military === null) return `${'CAP MILITARY'} "${g('cap_military')}" tidak dikenal; isi Y (dicentang) atau N (tidak dicentang).`
-    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks'), ...(g('uom') ? { uom: g('uom').toUpperCase() } : {}), ...(min !== undefined ? { min_stock: min } : {}) }
+    return { pn: g('pn'), description: g('description'), category, alt_pn: g('alt_pn'), manufacturer: g('manufacturer'), effectivity: g('effectivity'), cap_civil: civil, cap_military: military, remarks: g('remarks'), ...(uom ? { uom } : {}), ...(min !== undefined ? { min_stock: min } : {}) }
   },
 }
 

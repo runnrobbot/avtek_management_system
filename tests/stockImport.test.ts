@@ -41,7 +41,7 @@ describe('import stok awal (rekap INVENTORY STOCK)', () => {
     expect(stockLots(r).map((l) => [l.pn, l.qty, l.alt])).toEqual([['678', 1, false], ['MS29513-012', 3, false], ['M83248/1-012', 5, true]])
     // master: 678 & PN OEM terdaftar (tanpa Alt. PN) → PN alternate baru memakai data baris OEM; OEM dilengkapi Alt. PN
     const known = new Set(['678', 'MS29513-012'])
-    expect(newMasterPns(r, known)).toEqual([{ pn: 'M83248/1-012', description: 'PACKING', category: 'EXPENDABLE', uom: 'EA', alt_pn: 'MS29513-012', effectivity: 'NBO', lines: [5] }])
+    expect(newMasterPns(r, known)).toEqual([{ pn: 'M83248/1-012', description: 'PACKING', category: 'EXPENDABLE', uom: 'Each', alt_pn: 'MS29513-012', effectivity: 'NBO', lines: [5] }])
     expect(missingAltLinks(r, new Map([['MS29513-012', { id: 'p1', pn: 'MS29513-012', alt_pn: 'X-9' }]]))).toEqual([{ id: 'p1', pn: 'MS29513-012', alt_pn: 'X-9\nM83248/1-012', add: ['M83248/1-012'] }])
   })
 

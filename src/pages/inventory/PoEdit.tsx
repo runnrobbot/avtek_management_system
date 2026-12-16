@@ -16,6 +16,7 @@ import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { UomInput } from '@/components/Uom'
 
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Impor, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
@@ -94,7 +95,7 @@ export default function PoEdit() {
     const header: Record<string, unknown> = { ...h, vendor_lines: split(String(h.vendor_lines)), vendor_id: vendor.id }
     if (!refTouched) delete header.internal_ref   // Internal REF otomatis dari nomor MT bila tidak diubah
     try {
-      await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
+      await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
         p: { header, currency: currencyPayload(cv, cur), print: { ...pr, bill_lines: split(pr.bill_lines), ship_lines: split(pr.ship_lines) },
           extra: { sq_id: ex.sq_id ?? '', project_name: ex.project_name, project_code: ex.project_code, ph_storage_cost: ex.ph_storage_cost },
           exim: ei, costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
@@ -122,13 +123,14 @@ export default function PoEdit() {
           </div>
         </Card>
 
-        <Card title="Item" subtitle={hasRn ? 'Qty dan harga terkunci karena barang sudah diterima.' : 'Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM dan beralasan.'}>
+        <Card title="Item" subtitle={hasRn ? 'Qty, UOM, dan harga terkunci karena barang sudah diterima.' : 'Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM dan beralasan.'}>
           <div className="space-y-3">
             {lines.map((l, i) => (
               <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                 <div className="sm:col-span-6 lg:col-span-4"><span className="text-xs text-ink-500">{i + 1}.</span> <span className="font-mono text-[13px]">{l.pn}</span>
                   <span className="block text-xs text-ink-500">{l.description}{l.mt_no ? ` · MT ${l.mt_no}` : ''}{l.need !== undefined ? ` · kebutuhan ${fmtQty(l.need)} ${l.uom}` : ''}{!l.id ? ' · item baru' : ''}</span></div>
-                <Field label={`Qty (${l.uom})`} className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" className="input" disabled={hasRn} value={l.qty} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(fid) => <input id={fid} type="number" min={0} step="any" className="input" disabled={hasRn} value={l.qty} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(fid) => <UomInput id={fid} value={l.uom} disabled={hasRn} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
                 <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(fid) => <MoneyInput id={fid} decimals={4} disabled={hasRn} value={l.unit_price} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
                 <Field label="Cond" className="sm:col-span-1 lg:col-span-1">{(fid) => <input id={fid} className="input" value={l.condition} onChange={(e) => setL(l.key, { condition: e.target.value })} />}</Field>
                 <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(fid) => <input id={fid} className="input" value={l.lead_time} onChange={(e) => setL(l.key, { lead_time: e.target.value })} />}</Field>

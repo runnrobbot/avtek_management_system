@@ -23,6 +23,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
+import { UomInput } from '@/components/Uom'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -83,7 +84,7 @@ function RoList() {
 }
 
 /** Baris RO dari item MT jenis RO. Qty dibatasi sisa MT yang belum dibuatkan RO. */
-interface Line { key: string; mt: Pick<MaterialTicket, 'id' | 'no'>; item: MtItem; sn: string; qty: number; remarks: string; unit_price: number; use: boolean }
+interface Line { key: string; mt: Pick<MaterialTicket, 'id' | 'no'>; item: MtItem; sn: string; qty: number; remarks: string; unit_price: number; use: boolean; /** UOM RO (otomatis dari MT, dapat diganti). */ uom: string }
 type PendingRoMt = Pick<MaterialTicket, 'id' | 'no' | 'mt_date' | 'requested_by_name' | 'header_customer' | 'header_pn' | 'header_sn' | 'header_description'> & { mt_items: MtItem[] }
 const roRest = (i: Pick<MtItem, 'qty_request' | 'qty_ordered'>) => Math.max(0, i.qty_request - i.qty_ordered)
 function RoForm() {
@@ -104,7 +105,7 @@ function RoForm() {
     // isian yang sama dengan MT terisi otomatis: PN, Description, UoM, Qty, Remarks, dan S/N (S/N item MT; bila kosong, S/N header MT untuk PN yang sama)
     const same = (a: string, b: string) => !!a && a.trim().toUpperCase() === b.trim().toUpperCase()
     const snOf = (i: MtItem) => i.sn || (same(m.header_pn, i.pn) || (!m.header_pn && open.length === 1) ? m.header_sn : '')
-    setLines((x) => [...x, ...open.map((i) => ({ key: i.id, mt: m, item: i, sn: snOf(i), qty: roRest(i), remarks: i.remarks, unit_price: 0, use: true }))])
+    setLines((x) => [...x, ...open.map((i) => ({ key: i.id, mt: m, item: i, sn: snOf(i), qty: roRest(i), remarks: i.remarks, unit_price: 0, use: true, uom: i.uom }))])
   }
   const dropMt = (id: string) => setLines((x) => x.filter((l) => l.mt.id !== id))
   useEffect(() => { const id = sp.get('mt'); const m = id && pending.data?.find((x) => x.id === id); if (m && !picked.includes(m.id)) addMt(m) // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,7 +123,7 @@ function RoForm() {
     if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
     try {
       const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
-        p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, remarks: l.remarks, unit_price: l.unit_price })) })
+        p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks, unit_price: l.unit_price })) })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -165,7 +166,7 @@ function RoForm() {
                 <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
               <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} disabled={!l.use} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>
               <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={roRest(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
-              <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input uppercase" value={l.item.uom} disabled readOnly />}</Field>
+              <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
               <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
               <div className="flex justify-end lg:col-span-2"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</Button></div>
               <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>

@@ -10,7 +10,7 @@ interface Row { id: string; part_number_id: string; pn: string; uom: string; qty
 /** Ketersediaan stok per PN pada SQ. Draft/Submitted: stok bebas saat ini (peringatan bila kurang, belum mengikat).
  *  Approved: stok dicadangkan otomatis sebatas stok bebas; kekurangannya perlu dibeli (PO). */
 export function SqStockPanel({ qid, status, stamp }: { qid: string; status: QuotationStatus; stamp: string }) {
-  const { data, error, loading, reload } = useAsync(async () => (await rpc<Omit<Row, 'id'>[]>('quotation_stock', { p_id: qid })).map((r) => ({ ...r, id: r.part_number_id })), [qid, status, stamp])
+  const { data, error, loading, reload } = useAsync(async () => (await rpc<Omit<Row, 'id'>[]>('quotation_stock', { p_id: qid })).map((r) => ({ ...r, id: `${r.part_number_id}|${r.uom}` })), [qid, status, stamp])
   const approved = status === 'Approved'
   const short = (data ?? []).filter((r) => Number(r.shortage) > 0)
   const cols: Column<Row>[] = [

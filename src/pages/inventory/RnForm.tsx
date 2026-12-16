@@ -14,9 +14,10 @@ import { Alert, Button, Card, Field, Tabs } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { CustomerPicker, PnPicker } from '@/components/shared'
+import { UomInput } from '@/components/Uom'
 
 type Source = 'PO' | 'RO' | 'US'
-interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number }
+interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
 interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; project_name: string }
 const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '', project_name: '' })
@@ -53,15 +54,15 @@ export default function RnForm() {
 
   const loadPo = useCallback(async (id: string) => {
     const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('id, no, po_date, vendor_name, status').eq('id', id).single())   // tanpa harga (Store)
-    const out = await must<Outstanding[]>(sb().from('v_po_outstanding').select('po_item_id, pn, description, qty, qty_outstanding').eq('po_id', id))
+    const out = await must<Outstanding[]>(sb().from('v_po_outstanding').select('po_item_id, pn, description, qty, qty_outstanding, uom').eq('po_id', id))
     setPo(o); setH((x) => ({ ...x, our_ref: o.no, our_ref_date: o.po_date }))
-    setLines(out.filter((i) => i.qty_outstanding > 0).map((i) => ({ ...blankUs(), ref: i.po_item_id, pn: i.pn, description: i.description, max: i.qty_outstanding, qty: i.qty_outstanding })))
+    setLines(out.filter((i) => i.qty_outstanding > 0).map((i) => ({ ...blankUs(), ref: i.po_item_id, pn: i.pn, description: i.description, uom: i.uom, max: i.qty_outstanding, qty: i.qty_outstanding })))
   }, [])
   const loadRo = useCallback(async (id: string) => {
     const r = await must<RepairOrder>(sb().from('repair_orders').select('id, no, ro_date, vendor_name, status').eq('id', id).single())
-    const items = await must<RoItem[]>(sb().from('ro_items').select('id, line_no, pn, description, sn, qty, qty_received').eq('ro_id', id).order('line_no'))
+    const items = await must<RoItem[]>(sb().from('ro_items').select('id, line_no, pn, description, sn, qty, uom, qty_received').eq('ro_id', id).order('line_no'))
     setRo(r); setH((x) => ({ ...x, our_ref: r.no, our_ref_date: r.ro_date }))
-    setLines(items.filter((i) => i.qty_received < i.qty).map((i) => ({ ...blankUs(), ref: i.id, pn: i.pn, description: i.description, sn: i.sn, max: i.qty - i.qty_received, qty: i.qty - i.qty_received })))
+    setLines(items.filter((i) => i.qty_received < i.qty).map((i) => ({ ...blankUs(), ref: i.id, pn: i.pn, description: i.description, uom: i.uom, sn: i.sn, max: i.qty - i.qty_received, qty: i.qty - i.qty_received })))
   }, [])
   useEffect(() => {
     const p = sp.get('po'), r = sp.get('ro')
@@ -103,9 +104,9 @@ export default function RnForm() {
       const insp = (l: Line) => ({ decision: l.decision, inspection_note: l.inspection_note.trim(), location: l.location, location_rack: l.location_rack })
       const id = await rpc<string>('rn_create_inspected', {
         p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
-        p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
-          : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, sn: l.sn, conform: l.conform, condition: l.condition }
-            : { part_number_id: l.part_number_id, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
+        p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
+          : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, condition: l.condition }
+            : { part_number_id: l.part_number_id, uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
       })
       // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date, Project Name
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
@@ -160,7 +161,8 @@ export default function RnForm() {
               </> : <>
                 <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
                 <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
-                <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
+                <Field label="UOM" className="sm:col-span-1 lg:col-span-1" hint="Stok masuk per PN + UOM.">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
+                <Field label="Serial No" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-2 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 {src === 'PO' && <>
                   <Field label="Batch / lot" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.batch_lot} onChange={(e) => setL(i, { batch_lot: e.target.value })} />}</Field>

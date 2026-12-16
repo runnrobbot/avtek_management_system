@@ -11,6 +11,7 @@ import { exportMaster, PN_SPEC } from '@/lib/masterSheet'
 import { findStockSheet, missingAltLinks, newMasterPns, planStock, pnKey, splitPns, STOCK_COLS, stockLots, type StockRow, type StockRowStatus } from '@/lib/stockImport'
 import { Alert, Badge, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
+import { useUoms } from '@/lib/uom'
 
 type MasterPn = { id: string; pn: string; alt_pn: string; active: boolean }
 /** PN OEM + PN alternate dari baris valid (dicek ke Master). */
@@ -23,6 +24,7 @@ const STATUS: Record<StockRowStatus | 'nopn', { label: string; tone: 'green' | '
 
 /** Import stok awal (Saldo Awal / OPENING) dari rekap Store; satu baris dapat memuat qty PN OEM dan qty PN alternate. */
 export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  useUoms()   // memuat daftar UOM untuk validasi kolom UOM file
   const { role } = useAuth(); const toast = useToast(); const picker = useRef<HTMLInputElement>(null)
   const canPn = canDo(role, 'pn.manage'); const canPost = canDo(role, 'so.create')
   const [book, setBook] = useState<SheetTable[] | null>(null); const [sheet, setSheet] = useState(''); const [fileName, setFileName] = useState(''); const [file, setFile] = useState<File | null>(null)
@@ -82,7 +84,7 @@ export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: 
       for (let k = 0; k < n; k++) {
         const part = ready.slice(k * BATCH, (k + 1) * BATCH)
         const id = await rpc<string>('stock_opening_create', { p: { reference: n > 1 ? `${h.reference.trim()} (${k + 1}/${n})` : h.reference.trim(), so_date: h.so_date, note: `Import ${fileName} · sheet ${sheet}` },
-          p_lines: part.map((l) => ({ part_number_id: master.get(pnKey(l.pn))!.id, qty: l.qty, sn: l.sn, batch_lot: l.batch_lot, condition: l.condition, expiry_date: l.expiry_date || null, store_location: l.store_location, rack: l.rack, status: 'Available' })) })
+          p_lines: part.map((l) => ({ part_number_id: master.get(pnKey(l.pn))!.id, qty: l.qty, uom: l.uom, sn: l.sn, batch_lot: l.batch_lot, condition: l.condition, expiry_date: l.expiry_date || null, store_location: l.store_location, rack: l.rack, status: 'Available' })) })
         const { data } = await sb().from('stock_openings').select('no').eq('id', id).maybeSingle(); docs.push((data as { no: string } | null)?.no ?? id)
       }
       setDone({ docs, lots: ready.length }); onDone()

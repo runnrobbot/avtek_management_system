@@ -21,6 +21,7 @@ import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
+import { UomInput } from '@/components/Uom'
 
 function DoList() {
   const nav = useNavigate(); const { role } = useAuth()
@@ -50,7 +51,7 @@ function DoList() {
 
 /** Baris DO sesuai isian form AT-031: (8) Description, (9) Part Number, (10) Serial Number, (11) Qty / UoM, (12) Remarks. */
 interface Line { part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
-const blank = (): Line => ({ part_number_id: null, pn: '', description: '', sn: '', qty: 1, uom: 'EA', remarks: '' })
+const blank = (): Line => ({ part_number_id: null, pn: '', description: '', sn: '', qty: 1, uom: '', remarks: '' })
 type RoRef = Pick<RepairOrder, 'id' | 'no' | 'ro_date' | 'reference' | 'vendor_name' | 'vendor_lines' | 'status'>
 function DoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
@@ -80,7 +81,7 @@ function DoForm() {
     const jo = c.jo_id ? await must<JobOrder>(sb().from('job_orders').select('*').eq('id', c.jo_id).single()).catch(() => null) : null
     const mp = c.pn ? (await must<PartNumber[]>(sb().from('part_numbers').select('*').eq('pn', c.pn).limit(1)).catch(() => []))[0] : undefined
     setH((x) => ({ ...x, deliver_to: [c.customer_name, cust?.address, cust && placeLine({ city: cust.city, province: cust.province }, [cust.address])].filter(Boolean).join('\n'), your_ref: c.customer_wo || x.your_ref, our_ref: jo?.jo_no ?? x.our_ref, our_ref_date: jo?.jo_date ?? x.our_ref_date }))
-    setLines([{ part_number_id: mp?.id ?? null, pn: c.pn, description: c.description, sn: c.sn, qty: 1, uom: mp?.uom ?? 'EA', remarks: '' }])
+    setLines([{ part_number_id: mp?.id ?? null, pn: c.pn, description: c.description, sn: c.sn, qty: 1, uom: mp?.uom ?? 'Each', remarks: '' }])
   }
   useEffect(() => { const id = sp.get('us'); if (id) void must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single()).then(pick, (e: Error) => setErr(e.message)) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -91,6 +92,13 @@ function DoForm() {
     return rows.map((c) => ({ value: c.id, label: `${c.description} · SN ${c.sn || '-'}`, sub: `${c.pn} · ${c.customer_name}` }))
   }, [cache])
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  // PN yang terdaftar di Master: Description dan UOM terisi otomatis (UOM tetap dapat diketik lain)
+  const fillPn = async (i: number) => {
+    const l = lines[i]; const pn = l?.pn.trim(); if (!pn || l.part_number_id) return
+    const { data } = await sb().from('part_numbers').select('id, pn, description, uom').ilike('pn', pn.replace(/[%_\\]/g, (c) => '\\' + c)).limit(1)
+    const mp = (data as { id: string; pn: string; description: string; uom: string }[] | null)?.[0]
+    if (mp) setLines((x) => x.map((y, k) => (k === i && y.pn.trim().toUpperCase() === mp.pn.toUpperCase() ? { ...y, part_number_id: mp.id, pn: mp.pn, description: y.description.trim() || mp.description, uom: y.uom.trim() || mp.uom } : y)))
+  }
   const submit = () => act.run(async () => {
     setErr(null)
     if (!h.deliver_to.trim()) return setErr('Address Destination wajib diisi.')
@@ -132,9 +140,9 @@ function DoForm() {
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
               <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-4">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
-              <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} />}</Field>
+              <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-3" hint="Terdaftar di Master: Description & UOM terisi otomatis (dapat diubah).">{(id) => <input id={id} className="input font-mono" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} onBlur={() => void fillPn(i)} />}</Field>
               <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-2">{(id) => <div className="flex gap-1"><input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} /><input aria-label="UoM" className="input w-20 uppercase" value={l.uom} onChange={(e) => setL(i, { uom: e.target.value.toUpperCase() })} /></div>}</Field>
+              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-2">{(id) => <div className="flex gap-1"><input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} /><UomInput className="input w-24" value={l.uom} onChange={(v) => setL(i, { uom: v })} /></div>}</Field>
               <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
               <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
             </div>))}</div>

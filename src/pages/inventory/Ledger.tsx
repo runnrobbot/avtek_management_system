@@ -16,17 +16,17 @@ export function docLink(l: Pick<LedgerRow, 'doc_type' | 'doc_id' | 'doc_no'>) {
   return base ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`${base}${l.doc_id}`} onClick={(e) => e.stopPropagation()}>{l.doc_no}</Link> : <span className="font-mono text-[12px]">{l.doc_no}</span>
 }
 const MOVES: Movement[] = ['OPENING', 'RECEIPT', 'RECEIPT_HOLD', 'HOLD_RELEASE', 'REJECT', 'ISSUE', 'DELIVERY', 'RETURN', 'RETURN_HOLD', 'ADJUST']
-type Row = LedgerRow & { part_numbers: { pn: string; description: string; uom: string } | null; job_orders: { jo_no: string } | null }
+type Row = LedgerRow & { part_numbers: { pn: string; description: string; uom: string } | null; stock_lots: { uom: string } | null; job_orders: { jo_no: string } | null }
 
 export default function Ledger() {
   const [mv, setMv] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
-  const t = useServerTable<Row>({ table: 'stock_ledger', select: '*, part_numbers(pn, description, uom), job_orders(jo_no)', searchCols: ['doc_no', 'note'], searchRefs: [{ col: 'part_number_id', table: 'part_numbers', cols: ['pn', 'alt_pn', 'description'] }], eq: { movement: mv }, gte: { at: from || undefined }, lte: { at: to ? `${to}T23:59:59` : undefined }, defaultSort: { col: 'id', asc: false }, pageSize: 30 })
+  const t = useServerTable<Row>({ table: 'stock_ledger', select: '*, part_numbers(pn, description, uom), stock_lots(uom), job_orders(jo_no)', searchCols: ['doc_no', 'note'], searchRefs: [{ col: 'part_number_id', table: 'part_numbers', cols: ['pn', 'alt_pn', 'description'] }], eq: { movement: mv }, gte: { at: from || undefined }, lte: { at: to ? `${to}T23:59:59` : undefined }, defaultSort: { col: 'id', asc: false }, pageSize: 30 })
   const rec = useAsync(() => must<{ lot_id: string }[]>(sb().from('v_stock_reconciliation').select('lot_id').eq('balanced', false).limit(5)), [])
   const cols: Column<Row>[] = [
     { key: 'at', header: 'Waktu', sortKey: 'id', mobile: 'title', cell: (l) => fmtDateTime(l.at) },
     { key: 'pn', header: 'Part Number', cell: (l) => <Link className="font-mono hover:text-brand-600" to={`/stock/${l.part_number_id}`} onClick={(e) => e.stopPropagation()}>{l.part_numbers?.pn}</Link> },
     { key: 'mv', header: 'Pergerakan', cell: (l) => <Badge tone={l.qty < 0 ? 'brand' : l.qty > 0 ? 'green' : 'neutral'}>{l.movement}</Badge> },
-    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)} {l.part_numbers?.uom}</b> },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)} {l.stock_lots?.uom ?? l.part_numbers?.uom}</b> },
     { key: 'after', header: 'Saldo lot', align: 'right', cell: (l) => `${fmtQty(l.lot_qty_after)} · ${l.lot_status_after}` },
     { key: 'doc', header: 'Dokumen', cell: docLink },
     { key: 'jo', header: 'JO', cell: (l) => l.job_orders?.jo_no ?? '-' },

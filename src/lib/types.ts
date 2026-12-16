@@ -203,9 +203,11 @@ export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' |
 export interface StockLot {
   id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
   status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
+  /** UOM lot: stok dihitung per PN + UOM tanpa konversi. */ uom: string
   /** Harga modal manual (IDR/unit); null = dari PO asal. Tidak ditampilkan ke Store. */ unit_cost_idr?: number | null
 }
 export interface StockSummary {
+  /** Satu baris per PN + UOM. */ row_key: string; is_default_uom: boolean
   part_number_id: string; pn: string; description: string; alt_pn: string; uom: string; category: MatCategory; type_code: string | null
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
   /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
@@ -223,8 +225,8 @@ export interface StockAdjustment {
 }
 export interface StockAdjustmentItem { id: string; adjustment_id: string; line_no: number; lot_id: string; part_number_id: string; pn: string; description: string; lot_label: string; qty: number; qty_lot_before: number }
 /** Cadangan stok per PN per RQ/SQ (stock_reservation_list). */
-export interface StockReservation { part_number_id: string; pn: string; quotation_id: string; quotation_no: string; customer: string; active: boolean; qty: number; note: string; updated_at: string }
-export interface StockBorrow { id: string; at: string; part_number_id: string; qty: number; qty_open: number; borrower_quotation_id: string | null; lenders: string; doc_type: string; doc_id: string; doc_no: string; reason: string; created_by_name: string; repaid_at: string | null }
+export interface StockReservation { part_number_id: string; pn: string; uom: string; quotation_id: string; quotation_no: string; customer: string; active: boolean; qty: number; note: string; updated_at: string }
+export interface StockBorrow { id: string; at: string; part_number_id: string; uom: string; qty: number; qty_open: number; borrower_quotation_id: string | null; lenders: string; doc_type: string; doc_id: string; doc_no: string; reason: string; created_by_name: string; repaid_at: string | null }
 
 export interface PickList {
   id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string

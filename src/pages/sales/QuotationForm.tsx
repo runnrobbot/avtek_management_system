@@ -19,10 +19,11 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { UomInput } from '@/components/Uom'
 
 /** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string; isNew: boolean; category: MatCategory | ''; manufacturer: string; pn_note: string }
-const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'EA', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0, isNew: false, category: '', manufacturer: '', pn_note: '' })
+const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'Each', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0, isNew: false, category: '', manufacturer: '', pn_note: '' })
 /** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
@@ -161,17 +162,18 @@ export default function QuotationForm() {
                     {l.isNew ? <>
                       <Field label="PN baru" required hint="Belum ada di Master; diajukan ke Engineering" className="sm:col-span-3 lg:col-span-3">{(fid) => <input id={fid} className="input font-mono" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, pn_status: undefined })} />}</Field>
                       <Field label="Description" required className="sm:col-span-3 lg:col-span-5">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
-                      <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.uom} onChange={(e) => setL(i, { uom: e.target.value.toUpperCase() })} />}</Field>
-                      <div className="flex items-end sm:col-span-4 lg:col-span-2"><Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { isNew: false, part_number_id: null, pn: '', description: '', uom: 'EA', pn_status: undefined })}>Pilih dari Master</Button></div>
+                      <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
+                      <div className="flex items-end sm:col-span-4 lg:col-span-2"><Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { isNew: false, part_number_id: null, pn: '', description: '', uom: 'Each', pn_status: undefined })}>Pilih dari Master</Button></div>
                       <Field label="Usulan kategori" hint="Opsional; ditetapkan Engineering." className="sm:col-span-2 lg:col-span-3">{(fid) => <select id={fid} className="input" value={l.category} onChange={(e) => setL(i, { category: e.target.value as MatCategory | '' })}><option value="">—</option>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
                       <Field label="Manufacturer" hint="Opsional" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
                       <Field label="Catatan untuk Engineering" hint="Opsional, mis. referensi IPC / effectivity." className="sm:col-span-2 lg:col-span-6">{(fid) => <input id={fid} className="input" value={l.pn_note} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
                     </> : <>
                       <Field label="Part Number" required hint="Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering»." className="sm:col-span-6 lg:col-span-5">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn}
                         onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '' })}
-                        onRequestNew={(q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: '', uom: 'EA', pn_status: undefined })} />}</Field>
-                      <div className="text-[12px] text-ink-600 sm:col-span-4 lg:col-span-5 lg:pt-6">{l.part_number_id ? <><b>{l.description}</b> · {l.uom}</> : <span className="text-ink-400">Pilih PN</span>}</div>
-                      <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { isNew: true, part_number_id: null, pn: '', description: '', uom: 'EA', pn_status: undefined })}>PN baru</Button></div>
+                        onRequestNew={(q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: '', uom: 'Each', pn_status: undefined })} />}</Field>
+                      <div className="text-[12px] text-ink-600 sm:col-span-2 lg:col-span-3 lg:pt-6">{l.part_number_id ? <b>{l.description}</b> : <span className="text-ink-400">Pilih PN</span>}</div>
+                      <Field label="UOM" hint="Otomatis dari PN; dapat diganti." className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
+                      <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { isNew: true, part_number_id: null, pn: '', description: '', uom: 'Each', pn_status: undefined })}>PN baru</Button></div>
                     </>}
                     <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                     <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>

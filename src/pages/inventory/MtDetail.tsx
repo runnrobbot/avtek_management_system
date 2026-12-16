@@ -21,6 +21,7 @@ import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
 import { PL_CATEGORIES } from '@/forms/dto'
 import { MtItemChanges } from '@/components/MtItemChanges'
+import { UomInput } from '@/components/Uom'
 
 interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
   ros: { ro_id: string; repair_orders: { no: string; status: string } | null }[] }
@@ -37,7 +38,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean
   return { m, items, jo, q, pls, pos, ros, sqNo: await quotationNo('SQ', m.sq_id) }
 }
 
-interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
+interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
 interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; ecd: string }; items: EditItem[] }
 
 export default function MtDetail() {
@@ -56,14 +57,15 @@ export default function MtDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
   const { m, items, jo, q, pls, pos, ros, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id }) : 0] as const)))
+  const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id, p_uom: i.uom }) : 0] as const)))
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
     try {
       // stok bebas = Available − cadangan RQ/SQ lain − qty yang sudah dijanjikan ke MT lain (cadangan project MT ini tetap dapat dipakai)
-      const fr = Object.fromEntries((await rpc<{ part_number_id: string; available: number; free: number }[]>('mt_stock_free', { p_mt: m.id })).map((r) => [r.part_number_id, r]))
+      // per PN + UOM (stok tidak dikonversi antar UOM)
+      const fr = Object.fromEntries((await rpc<{ part_number_id: string; uom: string; available: number; free: number }[]>('mt_stock_free', { p_mt: m.id })).map((r) => [`${r.part_number_id}|${r.uom}`, r]))
       const used: Record<string, number> = {}
-      setCheck(Object.fromEntries(items.map((i) => { const k = i.part_number_id ?? i.id; const f = i.part_number_id ? fr[i.part_number_id] : undefined; const left = Math.max(0, Number(f?.free ?? 0) - (used[k] ?? 0)); const v = Math.min(i.qty_request, left); used[k] = (used[k] ?? 0) + v; return [i.id, { sys: left, all: Number(f?.available ?? 0), v }] })))
+      setCheck(Object.fromEntries(items.map((i) => { const k = i.part_number_id ? `${i.part_number_id}|${i.uom}` : i.id; const f = i.part_number_id ? fr[k] : undefined; const left = Math.max(0, Number(f?.free ?? 0) - (used[k] ?? 0)); const v = Math.min(i.qty_request, left); used[k] = (used[k] ?? 0) + v; return [i.id, { sys: left, all: Number(f?.available ?? 0), v }] })))
     } catch (e) { toast('error', (e as Error).message) }
   })
   const openIssue = () => act.run(async () => {
@@ -84,12 +86,12 @@ export default function MtDetail() {
   const isRo = m.mt_kind === 'RO'
   const startEdit = () => setEd({
     hd: { requirement: m.requirement ?? 'Repair', requirement_other: m.requirement_other ?? '', customer: m.header_customer, description: m.header_description, header_pn: m.header_pn, header_sn: m.header_sn, ecd: m.ecd ?? '' },
-    items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered) })),
+    items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, uom: i.uom, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered) })),
   })
   const saveEdit = () => ed && void run(async () => {
     const bad = ed.items.find((x) => !x.part_number_id && !x.id)
     if (bad) throw new Error('Item baru wajib memilih PN dari Master Part Number.')
-    await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), qty: x.qty, sn: x.sn, remarks: x.remarks })) })
+    await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), uom: x.uom, qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
   const setEi = (k: string, p: Partial<EditItem>) => ed && setEd({ ...ed, items: ed.items.map((x) => (x.key === k ? { ...x, ...p } : x)) })
   // MT RO: tanpa stock check & approval MM; otomatis Closed setelah seluruh item dibuatkan RO
@@ -183,7 +185,7 @@ export default function MtDetail() {
         <div className="space-y-2">{items.map((i) => check?.[i.id] && (
           <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-4">
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom}</p></div>
-            <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dicadangkan RQ/SQ lain / dijanjikan ke MT lain</span>}</p>
+            <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)} {i.uom}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dicadangkan RQ/SQ lain / dijanjikan ke MT lain</span>}</p>
             <Field label="Qty tersedia">{(fid) => <input id={fid} type="number" min={0} max={Math.min(i.qty_request, check[i.id].sys)} step="any" className="input" value={check[i.id].v} onChange={(e) => setCheck({ ...check, [i.id]: { ...check[i.id], v: Number(e.target.value) } })} />}</Field>
           </div>))}</div>
       </Modal>
@@ -246,13 +248,14 @@ export default function MtDetail() {
             <div key={x.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <Field label={`${k + 1}. Part Number`} className="sm:col-span-6 lg:col-span-5">{(fid) => x.locked
                 ? <input id={fid} className="input font-mono" value={x.pn} disabled readOnly title="Sudah dikeluarkan / dipesan" />
-                : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '' })} />}</Field>
+                : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '', uom: pn?.uom ?? '' })} />}</Field>
+              <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
               <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={x.min} step="any" className="input" value={x.qty} onChange={(e) => setEi(x.key, { qty: Number(e.target.value) })} />}</Field>
               <Field label="13. S/N" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" value={x.sn} onChange={(e) => setEi(x.key, { sn: e.target.value })} />}</Field>
-              <div className="flex justify-end sm:col-span-2 lg:col-span-3">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
+              <div className="flex justify-end sm:col-span-2 lg:col-span-2">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
               <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
-          <Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
+          <Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
         </div>}
       </Modal>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan.')} />

@@ -5,6 +5,7 @@
  * PN alternate (QTY ALT.PN); masing-masing menjadi lot pada PN-nya sendiri.
  */
 import { categoryOf } from '@/lib/masterSheet'
+import { knownUoms, matchUom } from '@/lib/uom'
 import type { MatCategory } from '@/lib/types'
 import type { SheetTable } from '@/lib/xlsx'
 
@@ -16,7 +17,7 @@ export const STOCK_COLS: { field: StockField; header: string; aliases: string[];
   { field: 'alt_qty', header: 'QTY. (ALT.PN)', aliases: ['QTY ALT', 'QTY ALT PN', 'QTY ALTERNATE'], help: 'Qty PN alternate (stok tercatat pada PN alternate).' },
   { field: 'description', header: 'DESCRIPTION', aliases: ['DESC', 'NAMA', 'NAMA BARANG'], help: 'Dipakai bila PN didaftarkan baru ke Master.' },
   { field: 'sn', header: 'SERIAL NUMBER', aliases: ['SN', 'S/N', 'SERIAL NO', 'SERIAL'], help: 'S/N lot.' },
-  { field: 'uom', header: 'UOM', aliases: ['UNIT', 'SATUAN'], help: 'Satuan (untuk PN baru).' },
+  { field: 'uom', header: 'UOM', aliases: ['UNIT', 'SATUAN'], help: 'Satuan dari daftar UOM (Each, Kit, Liter, Galon, ...; singkatan EA/LTR/GAL diterima). Stok dicatat per PN + UOM; kosong = UOM Master PN.' },
   { field: 'condition', header: 'STATUS', aliases: ['CONDITION', 'KONDISI', 'COND'], help: 'Kondisi lot: NEW, SVC, U/S, OH, NS, FN, …' },
   { field: 'type', header: 'TYPE', aliases: ['MATERIAL CATEGORY', 'CATEGORY', 'KATEGORI'], help: 'EXP / ROT / CON / TOOLS atau nama kategori (untuk PN baru).' },
   { field: 'expiry', header: 'EXP. DATE', aliases: ['EXP DATE', 'EXPIRY', 'EXPIRY DATE', 'EXPIRED DATE', 'KEDALUWARSA'], help: 'Tanggal kedaluwarsa (tanggal Excel, 2026-12-31, 31/12/2026, atau 31-Dec-26).' },
@@ -84,7 +85,7 @@ export interface StockRow {
   category: MatCategory | null; type: string; expiry: string; eff: string; customer: string; store: string; rack: string; batch: string
 }
 /** Satu lot saldo awal (PN OEM atau PN alternate). */
-export interface StockLotLine { line: number; pn: string; qty: number; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; alt: boolean }
+export interface StockLotLine { line: number; pn: string; qty: number; uom: string; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; alt: boolean }
 
 /** Baris file → status per baris (belum mengecek Master). */
 export function planStock(rows: string[][], headRow: number, idx: Record<StockField, number>): StockRow[] {
@@ -95,7 +96,7 @@ export function planStock(rows: string[][], headRow: number, idx: Record<StockFi
     const qty = qtyOf(g('qty')); const altQty = qtyOf(g('alt_qty')); const exp = dateOf(g('expiry'))
     const row: StockRow = {
       line: i + 1, status: 'ok', pn: g('pn'), qty: qty ?? 0, alt: clean(g('alt_pn')), altQty: altQty ?? 0, description: clean(g('description')), sn: clean(g('sn')),
-      uom: clean(g('uom')).toUpperCase(), condition: clean(g('condition')).toUpperCase(), category: categoryOf(clean(g('type'))), type: clean(g('type')),
+      uom: matchUom(knownUoms(), clean(g('uom'))) ?? clean(g('uom')), condition: clean(g('condition')).toUpperCase(), category: categoryOf(clean(g('type'))), type: clean(g('type')),
       expiry: exp ?? '', eff: clean(g('eff')), customer: clean(g('customer')), store: clean(g('store')), rack: clean(g('rack')), batch: clean(g('batch')),
     }
     const set = (status: StockRowStatus, note: string) => out.push({ ...row, status, note })
@@ -104,9 +105,10 @@ export function planStock(rows: string[][], headRow: number, idx: Record<StockFi
     if (qty === null) return set('error', `QTY "${g('qty')}" bukan angka.`)
     if (altQty === null) return set('error', `QTY ALT "${g('alt_qty')}" bukan angka.`)
     if (exp === null) return set('error', `EXP. DATE "${g('expiry')}" tidak dikenal.`)
+    if (row.uom && !matchUom(knownUoms(), row.uom)) return set('error', `UOM "${row.uom}" tidak ada di daftar UOM (${knownUoms().join(', ')}).`)
     if (!row.qty && !row.altQty) return set('skip', 'Qty 0.')
     if (row.altQty > 0 && splitPns(row.alt).length !== 1) return set('error', row.alt ? 'QTY ALT diisi tetapi ALT. PART NUMBER berisi lebih dari satu PN; pisahkan per baris.' : 'QTY ALT diisi tetapi ALT. PART NUMBER kosong.')
-    const key = [row.pn.toUpperCase(), row.alt.toUpperCase(), row.sn.toUpperCase(), row.qty, row.altQty, row.expiry, row.condition, row.store.toUpperCase(), row.rack.toUpperCase(), row.batch.toUpperCase()].join('|')
+    const key = [row.pn.toUpperCase(), row.alt.toUpperCase(), row.sn.toUpperCase(), row.uom, row.qty, row.altQty, row.expiry, row.condition, row.store.toUpperCase(), row.rack.toUpperCase(), row.batch.toUpperCase()].join('|')
     if (seen.has(key)) return set('skip', `Sama persis dengan baris ${seen.get(key)}.`)
     seen.set(key, row.line); out.push(row)
   })
@@ -115,7 +117,7 @@ export function planStock(rows: string[][], headRow: number, idx: Record<StockFi
 
 /** Lot saldo awal dari baris yang valid: qty PN → lot PN OEM, qty ALT → lot PN alternate. */
 export const stockLots = (rows: StockRow[]): StockLotLine[] => rows.filter((r) => r.status === 'ok').flatMap((r) => {
-  const base = { line: r.line, sn: r.sn, batch_lot: r.batch, condition: r.condition, expiry_date: r.expiry, store_location: r.store, rack: r.rack }
+  const base = { line: r.line, uom: r.uom, sn: r.sn, batch_lot: r.batch, condition: r.condition, expiry_date: r.expiry, store_location: r.store, rack: r.rack }
   return [...(r.qty > 0 ? [{ ...base, pn: r.pn, qty: r.qty, alt: false }] : []), ...(r.altQty > 0 ? [{ ...base, pn: splitPns(r.alt)[0], qty: r.altQty, alt: true }] : [])]
 })
 
@@ -129,7 +131,7 @@ export function newMasterPns(rows: StockRow[], known: Set<string>) {
     const k = pnKey(pn); if (known.has(k)) return
     const cur = out.get(k)
     if (cur) { cur.lines.push(r.line); if (!cur.category) cur.category = r.category; if (!cur.description) cur.description = r.description; return }
-    out.set(k, { pn: pn.trim(), description: r.description, category: r.category, uom: r.uom || 'EA', alt_pn: alt, effectivity: r.eff, lines: [r.line] })
+    out.set(k, { pn: pn.trim(), description: r.description, category: r.category, uom: r.uom || 'Each', alt_pn: alt, effectivity: r.eff, lines: [r.line] })
   }
   for (const r of rows.filter((x) => x.status === 'ok')) {
     if (r.qty > 0) add(r.pn, r, splitPns(r.alt).join('\n'))

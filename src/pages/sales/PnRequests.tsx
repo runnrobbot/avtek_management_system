@@ -13,13 +13,15 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Tabs } from '@/component
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { DocNo, PnPicker } from '@/components/shared'
+import { UomSelect } from '@/components/Uom'
+import { knownUoms, matchUom } from '@/lib/uom'
 
 type Row = PnRequest & { quotations: { no: string; type: string } | null }
 
 function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
   const [mode, setMode] = useState<'new' | 'existing' | 'reject'>('new')
-  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '' })
+  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: matchUom(knownUoms(), r.uom) ?? r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '' })
   const [pick, setPick] = useState<PartNumber | null>(null); const [note, setNote] = useState(''); const [err, setErr] = useState<string | null>(null)
   const go = () => act.run(async () => {
     setErr(null)
@@ -45,7 +47,7 @@ function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: 
         <Tabs value={mode} onChange={setMode} tabs={[{ value: 'new', label: 'Daftarkan PN baru' }, { value: 'existing', label: 'PN yang sudah ada' }, { value: 'reject', label: 'Tolak' }]} />
         {mode === 'new' && <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => setF({ ...f, pn: e.target.value })} />}</Field>
-          <Field label="UOM" required>{(id) => <input id={id} className="input uppercase" value={f.uom} onChange={(e) => setF({ ...f, uom: e.target.value })} />}</Field>
+          <Field label="UOM" required>{(id) => <UomSelect id={id} value={f.uom} onChange={(v) => setF({ ...f, uom: v })} />}</Field>
           <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>
           <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as MatCategory })}>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
           <p className="self-end text-xs text-ink-500">Atribut lain dapat dilengkapi di Master Part Number.</p>

@@ -8,6 +8,7 @@ import { readTable } from '@/lib/xlsx'
 import { downloadTemplate, exportMaster, importCols, planImport, type MasterSpec, type PlanRow, type PlanStatus, type Rec } from '@/lib/masterSheet'
 import { Alert, Badge, Button } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
+import { useUoms } from '@/lib/uom'
 
 const STATUS: Record<PlanStatus, { label: string; tone: 'green' | 'blue' | 'neutral' | 'amber' | 'red' }> = {
   new: { label: 'Baru', tone: 'green' }, update: { label: 'Diperbarui', tone: 'blue' }, same: { label: 'Tidak berubah', tone: 'neutral' },
@@ -36,6 +37,7 @@ export function MasterIoButtons({ spec, can, query, onDone }: { spec: MasterSpec
 
 /** Import master dari Excel/CSV: unduh template → pilih file → preview per baris → impor. */
 export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onClose: () => void; onDone: () => void }) {
+  useUoms()   // memuat daftar UOM untuk validasi kolom UOM file
   const picker = useRef<HTMLInputElement>(null)
   const [table, setTable] = useState<string[][] | null>(null); const [existing, setExisting] = useState<Rec[]>([])
   const [fileName, setFileName] = useState(''); const [file, setFile] = useState<File | null>(null); const [readErr, setReadErr] = useState(''); const [reading, setReading] = useState(false)

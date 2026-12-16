@@ -16,6 +16,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { QuotationRefPicker } from '@/components/ExtraFieldsPanel'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { docLink } from './Ledger'
+import { UomInput } from '@/components/Uom'
 
 /** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
 function StockLevel({ r }: { r: StockSummary }) {
@@ -28,11 +29,13 @@ function Summary() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth()
   const [f, setF] = useState<'all' | 'available' | 'hold' | 'expired' | 'low' | 'out'>((sp.get('f') as 'hold') ?? 'available'); const [cat, setCat] = useState('')
   const gt = f === 'available' ? 'qty_available' : f === 'hold' ? 'qty_hold' : f === 'expired' ? 'qty_expired' : null
-  const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:part_number_id', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat, stock_level: f === 'low' ? 'LOW' : f === 'out' ? 'OUT' : '' }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
+  const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:row_key', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat, stock_level: f === 'low' ? 'LOW' : f === 'out' ? 'OUT' : '' }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
   const rows = t.rows
   const cols: Column<StockSummary & { id: string }>[] = [
     { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (r) => <span className="font-mono font-medium">{r.pn}</span> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
+    // stok per PN + UOM: satu baris per UOM (UOM Master PN selalu tampil; UOM lain muncul bila ada lot)
+    { key: 'uom', header: 'UOM', sortKey: 'uom', cell: (r) => <span>{r.uom}{!r.is_default_uom && <span className="block text-[11px] text-ink-500">UOM lain</span>}</span> },
     // PN OEM dan alternate dalam satu baris: qty tersedia seluruh PN alternate (Alt. PN yang terdaftar di Master)
     { key: 'alt', header: 'Alt PN · qty', cell: (r) => r.alt_pn ? <span className="text-[12.5px]"><span className="whitespace-pre-line font-mono">{r.alt_pn}</span>
       <b className={`block tabular ${Number(r.qty_alt_available) > 0 ? 'text-emerald-700' : 'text-ink-400'}`}>{fmtQty(Number(r.qty_alt_available))} {r.uom}</b></span> : <span className="text-ink-400">-</span> },
@@ -41,7 +44,6 @@ function Summary() {
     { key: 'min', header: 'Min', align: 'right', cell: (r) => Number(r.min_stock) > 0 ? fmtQty(Number(r.min_stock)) : <span className="text-ink-400">-</span> },
     { key: 'hold', header: 'Hold', align: 'right', sortKey: 'qty_hold', cell: (r) => <span className={r.qty_hold > 0 ? 'text-gold-600' : 'text-ink-400'}>{fmtQty(r.qty_hold)}</span> },
     { key: 'exp', header: 'Expired', align: 'right', cell: (r) => <span className={r.qty_expired > 0 ? 'text-signal-500' : 'text-ink-400'}>{fmtQty(r.qty_expired)}</span> },
-    { key: 'uom', header: 'UOM', cell: (r) => r.uom },
   ]
   return (
     <>
@@ -74,7 +76,7 @@ function Detail({ pnId }: { pnId: string }) {
     borrows: await must<StockBorrow[]>(sb().from('stock_borrows').select('*').eq('part_number_id', pnId).order('at', { ascending: false }).limit(20)),
   }), [pnId, role])
   const [costLot, setCostLot] = useState<{ lot: StockLot; v: number } | null>(null)
-  const [resv, setResv] = useState<{ type: 'SQ' | 'RQ'; q: { id: string; no: string } | null; qty: number; note: string } | null>(null)
+  const [resv, setResv] = useState<{ type: 'SQ' | 'RQ'; q: { id: string; no: string } | null; qty: number; note: string; uom: string } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PN tidak ditemukan.')} retry={reload} /></PageBody>
   const { pn, lots, ledger, costs, res, borrows } = data
@@ -82,11 +84,16 @@ function Detail({ pnId }: { pnId: string }) {
   const activeRes = res.filter((r) => r.active)
   const t = today()
   const isExp = (l: StockLot) => !!l.expiry_date && l.expiry_date < t
-  const avail = lots.filter((l) => l.status === 'Available' && !isExp(l)).reduce((n, l) => n + l.qty, 0)
+  // stok per UOM (tanpa konversi); UOM Master PN didahulukan
+  const uoms = [...new Set([pn.uom, ...lots.map((l) => l.uom), ...res.map((r) => r.uom)])]
+  const availOf = (u: string) => lots.filter((l) => l.uom === u && l.status === 'Available' && !isExp(l)).reduce((n, l) => n + Number(l.qty), 0)
+  const resOf = (u: string) => activeRes.filter((r) => r.uom === u).reduce((n, r) => n + Number(r.qty), 0)
+  const lotUom = new Map(lots.map((l) => [l.id, l.uom]))
   const lotCols: Column<StockLot>[] = [
     { key: 'src', header: 'Sumber', mobile: 'title', cell: (l) => <span className="font-mono text-[12px]">{l.source_doc_no}</span> },
     { key: 'st', header: 'Status', cell: (l) => <Badge>{isExp(l) && l.status === 'Available' ? 'Expired' : l.status}</Badge> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b>{fmtQty(l.qty)}</b> },
+    { key: 'uom', header: 'UOM', cell: (l) => l.uom },
     { key: 'sn', header: 'S/N · Lot', cell: (l) => [l.sn, l.batch_lot].filter(Boolean).join(' · ') || '-' },
     { key: 'cond', header: 'Kondisi', cell: (l) => l.condition },
     { key: 'exp', header: 'Expiry', cell: (l) => <span className={cx(isExp(l) && 'font-semibold text-signal-500')}>{fmtDate(l.expiry_date)}</span> },
@@ -102,7 +109,7 @@ function Detail({ pnId }: { pnId: string }) {
   const ledCols: Column<LedgerRow>[] = [
     { key: 'at', header: 'Waktu', mobile: 'title', cell: (l) => fmtDateTime(l.at) },
     { key: 'mv', header: 'Pergerakan', cell: (l) => <Badge tone={l.qty < 0 ? 'brand' : l.qty > 0 ? 'green' : 'neutral'}>{l.movement}</Badge> },
-    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)}</b> },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)} <span className="font-normal text-ink-500">{lotUom.get(l.lot_id) ?? ''}</span></b> },
     { key: 'after', header: 'Saldo lot', align: 'right', cell: (l) => `${fmtQty(l.lot_qty_after)} (${l.lot_status_after})` },
     { key: 'doc', header: 'Dokumen', cell: (l) => docLink(l) },
     { key: 'note', header: 'Catatan', cell: (l) => l.note || '-' },
@@ -112,20 +119,20 @@ function Detail({ pnId }: { pnId: string }) {
       <PageHeader title={<span className="font-mono">{pn.pn}</span>} crumbs={[{ label: 'Inventory' }, { label: 'Stock', to: '/stock' }, { label: pn.pn }]} subtitle={pn.description}
         actions={<button onClick={() => nav('/stock')} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[13px] text-ink-600 hover:bg-ink-100"><ArrowLeft size={16} />Daftar stok</button>} />
       <PageBody>
-        <Card><KVGrid><KV k="Available (eligible)" v={<span className="font-display text-xl font-bold text-emerald-700">{fmtQty(avail)} {pn.uom}</span>} /><KV k="Category / Type" v={`${pn.category} / ${pn.type_code ?? 'Belum ditetapkan'}`} /><KV k="Alt PN" v={pn.alt_pn} mono /><KV k="Manufacturer" v={pn.manufacturer} /></KVGrid></Card>
+        <Card><KVGrid><KV k="Available (eligible) per UOM" v={<span className="flex flex-wrap gap-x-4 font-display text-xl font-bold text-emerald-700">{uoms.map((u) => <span key={u}>{fmtQty(availOf(u))} {u}</span>)}</span>} /><KV k="UOM Master" v={pn.uom} /><KV k="Category / Type" v={`${pn.category} / ${pn.type_code ?? 'Belum ditetapkan'}`} /><KV k="Alt PN" v={pn.alt_pn} mono /><KV k="Manufacturer" v={pn.manufacturer} /></KVGrid></Card>
         <Card title="Lot stok" pad={false}><DataTable columns={lotCols} rows={lots} empty={<EmptyState title="Belum ada lot untuk PN ini" />} /></Card>
         <Card title="Cadangan project (RQ/SQ)" subtitle="Barang yang dibeli untuk RQ/SQ dicadangkan otomatis saat RN Accepted. Project lain hanya dapat meminjamnya dalam keadaan darurat dengan alasan; pinjaman terganti saat pembelian project peminjam datang."
-          actions={(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button size="sm" v="secondary" icon={Bookmark} onClick={() => setResv({ type: 'SQ', q: null, qty: 0, note: '' })}>Atur cadangan</Button>}>
+          actions={(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button size="sm" v="secondary" icon={Bookmark} onClick={() => setResv({ type: 'SQ', q: null, qty: 0, note: '', uom: pn.uom })}>Atur cadangan</Button>}>
           {activeRes.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada cadangan aktif — seluruh stok tersedia bebas dipakai.</p> : (
-            <ul className="divide-y divide-ink-100 text-[13px]">{activeRes.map((r) => <li key={r.quotation_id} className="flex flex-wrap items-center gap-3 py-2">
+            <ul className="divide-y divide-ink-100 text-[13px]">{activeRes.map((r) => <li key={r.quotation_id + r.uom} className="flex flex-wrap items-center gap-3 py-2">
               <span className="font-mono font-semibold">{r.quotation_no}</span><span className="text-ink-500">{r.customer}</span>{r.note && <span className="text-xs text-ink-500">· {r.note}</span>}
-              <b className="ml-auto tabular">{fmtQty(r.qty)} {pn.uom}</b>
-              {(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button v="ghost" size="sm" icon={Pencil} aria-label="Ubah cadangan" onClick={() => setResv({ type: r.quotation_no.startsWith('RQ') ? 'RQ' : 'SQ', q: { id: r.quotation_id, no: r.quotation_no }, qty: Number(r.qty), note: r.note })} />}
+              <b className="ml-auto tabular">{fmtQty(r.qty)} {r.uom}</b>
+              {(canDo(role, 'so.create') || canDo(role, 'po.create')) && <Button v="ghost" size="sm" icon={Pencil} aria-label="Ubah cadangan" onClick={() => setResv({ type: r.quotation_no.startsWith('RQ') ? 'RQ' : 'SQ', q: { id: r.quotation_id, no: r.quotation_no }, qty: Number(r.qty), note: r.note, uom: r.uom })} />}
             </li>)}</ul>)}
-          {activeRes.length > 0 && <p className="mt-2 text-xs text-ink-500">Stok bebas = Available {fmtQty(avail)} − cadangan {fmtQty(activeRes.reduce((n, r) => n + Number(r.qty), 0))} = <b>{fmtQty(Math.max(0, avail - activeRes.reduce((n, r) => n + Number(r.qty), 0)))}</b> {pn.uom}</p>}
+          {activeRes.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-ink-500">{uoms.filter((u) => resOf(u) > 0).map((u) => <li key={u}>Stok bebas {u} = Available {fmtQty(availOf(u))} − cadangan {fmtQty(resOf(u))} = <b>{fmtQty(Math.max(0, availOf(u) - resOf(u)))}</b> {u}</li>)}</ul>}
           {borrows.length > 0 && <div className="mt-3 rounded-lg bg-ink-50 p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">Pinjaman stok cadangan</p>
             <ul className="space-y-1 text-[12.5px]">{borrows.map((b) => <li key={b.id} className="flex flex-wrap gap-2">
-              {docLink({ doc_type: b.doc_type, doc_id: b.doc_id, doc_no: b.doc_no })}<span>{fmtQty(b.qty)} dari {b.lenders}</span><span className="text-ink-500">“{b.reason}” · {b.created_by_name} · {fmtDateTime(b.at)}</span>
+              {docLink({ doc_type: b.doc_type, doc_id: b.doc_id, doc_no: b.doc_no })}<span>{fmtQty(b.qty)} {b.uom} dari {b.lenders}</span><span className="text-ink-500">“{b.reason}” · {b.created_by_name} · {fmtDateTime(b.at)}</span>
               <span className="ml-auto">{Number(b.qty_open) > 0 ? <Badge tone="amber">Belum diganti {fmtQty(b.qty_open)}</Badge> : <Badge tone="green">Sudah diganti</Badge>}</span></li>)}</ul></div>}
         </Card>
         {canRead(role, 'ledger') ? <Card title="Stock Ledger (200 terakhir)" pad={false}><DataTable columns={ledCols} rows={ledger} empty={<EmptyState title="Belum ada pergerakan" />} /></Card>
@@ -143,11 +150,12 @@ function Detail({ pnId }: { pnId: string }) {
       </Modal>
       <Modal open={!!resv} onClose={() => setResv(null)} title={`Cadangan ${pn.pn} untuk RQ/SQ`}
         footer={<><Button v="secondary" onClick={() => setResv(null)}>Batal</Button>
-          <Button busy={act.busy} disabled={!resv?.q || !resv.note.trim()} onClick={() => resv?.q && void run(() => rpc('stock_reserve_set', { p_pn: pn.id, p_quotation: resv.q!.id, p_qty: resv.qty, p_note: resv.note }), resv.qty > 0 ? 'Cadangan disimpan.' : 'Cadangan dilepas.')}>Simpan</Button></>}>
+          <Button busy={act.busy} disabled={!resv?.q || !resv.note.trim()} onClick={() => resv?.q && void run(() => rpc('stock_reserve_set', { p_pn: pn.id, p_quotation: resv.q!.id, p_qty: resv.qty, p_note: resv.note, p_uom: resv.uom || pn.uom }), resv.qty > 0 ? 'Cadangan disimpan.' : 'Cadangan dilepas.')}>Simpan</Button></>}>
         {resv && <div className="space-y-3">
           <Field label="RQ / SQ" required>{(id) => <div className="flex gap-2"><select className="input w-24" aria-label="Jenis" value={resv.type} onChange={(e) => setResv({ ...resv, type: e.target.value as 'SQ', q: null })}><option>SQ</option><option>RQ</option></select>
             <div className="flex-1"><QuotationRefPicker id={id} type={resv.type} value={resv.q?.id ?? null} label={resv.q?.no} onChange={(q) => setResv({ ...resv, q: q ? { id: q.id, no: q.no } : null })} /></div></div>}</Field>
-          <Field label={`Qty dicadangkan (${pn.uom})`} hint="0 = lepas cadangan (mis. project batal).">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={resv.qty} onChange={(e) => setResv({ ...resv, qty: Number(e.target.value) })} />}</Field>
+          <Field label="UOM" hint="Cadangan dihitung per PN + UOM.">{(id) => <UomInput id={id} value={resv.uom} onChange={(v) => setResv({ ...resv, uom: v })} />}</Field>
+          <Field label={`Qty dicadangkan (${resv.uom || pn.uom})`} hint="0 = lepas cadangan (mis. project batal).">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={resv.qty} onChange={(e) => setResv({ ...resv, qty: Number(e.target.value) })} />}</Field>
           <Field label="Keterangan" required>{(id) => <input id={id} className="input" value={resv.note} onChange={(e) => setResv({ ...resv, note: e.target.value })} />}</Field>
         </div>}
       </Modal>

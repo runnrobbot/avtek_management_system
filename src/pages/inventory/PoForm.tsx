@@ -17,10 +17,11 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
+import { UomInput } from '@/components/Uom'
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
-interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null; moq_note: string; remarks: string }
+interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null; moq_note: string; remarks: string; /** UOM PO (otomatis dari MT, dapat diganti). */ uom: string }
 /** Biaya per PO (AT-069): Disc mengurangi Sub Total; Shipping Cost, Bank fee, Misc/Hazmat menambah Grand Total. */
 interface GSet { other?: number; vat_rate?: number; currency?: string; shipping_cost?: number; bank_fee?: number; misc_charges?: number }
 const CHARGES = [['shipping_cost', 'Shipping Cost'], ['bank_fee', 'Bank fee'], ['misc_charges', 'Misc Charges / Hazmat Fee']] as const
@@ -68,7 +69,7 @@ export default function PoForm() {
     // MOQ yang disetujui MM (pengajuan perubahan item): qty dan alasannya langsung terisi
     const moq = Object.fromEntries((await must<Pick<MtItemChange, 'mt_item_id' | 'reason'>[]>(sb().from('mt_item_changes').select('mt_item_id, reason')
       .eq('mt_id', mtId).eq('status', 'Approved').not('po_qty', 'is', null).order('created_at'))).map((c) => [c.mt_item_id, c.reason]))
-    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, qty: purchaseNeed(i) + Number(i.moq_extra ?? 0), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null, moq_note: Number(i.moq_extra ?? 0) > 0 ? moq[i.id] ?? '' : '', remarks: '' }))])
+    setMts((x) => [...x, m]); setMtLines((x) => [...x, ...open.map((i) => ({ key: ++seq, mt: m, item: i, uom: i.uom, qty: purchaseNeed(i) + Number(i.moq_extra ?? 0), unit_price: 0, condition: 'NEW', lead_time: '', use: true, vendor: null, moq_note: Number(i.moq_extra ?? 0) > 0 ? moq[i.id] ?? '' : '', remarks: '' }))])
   }, [mts])
   const dropMt = (id: string) => { setMts((x) => x.filter((m) => m.id !== id)); setMtLines((x) => x.filter((l) => l.mt.id !== id)) }
   // daftar MT pending (Approved, masih ada kebutuhan pembelian) yang dapat dipilih sekaligus untuk digabung ke PO
@@ -126,7 +127,7 @@ export default function PoForm() {
           p: { ...h, vendor_name: v!.name, vendor_id: v!.id, vendor_lines: vendorLines(v!), other_amount: otherOf(k), vat_rate: vatOf(k), currency: curOf(k),
             shipping_cost: chgOf(k, 'shipping_cost'), bank_fee: chgOf(k, 'bank_fee'), misc_charges: chgOf(k, 'misc_charges'),
             comments: commentsTouched && h.comments.trim() ? h.comments : commentsFor(gl, ex) },
-          items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks.trim(), moq_note: (ex.get(l.key) ?? 0) > 0 ? l.moq_note.trim() : '' })),
+          items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks.trim(), moq_note: (ex.get(l.key) ?? 0) > 0 ? l.moq_note.trim() : '' })),
         }
       })
       const ids = await rpc<string[]>('po_create_many', { p_groups })
@@ -179,7 +180,8 @@ export default function PoForm() {
                         <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · kebutuhan {fmtQty(purchaseNeed(l.item))} {l.item.uom}</span></span></label>
                       <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
                       <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} decimals={4} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
-                      <Field label="Cond" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
+                      <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setML(i, { uom: v })} />}</Field>
+                      <Field label="Cond" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
                       <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input" value={l.lead_time} disabled={!l.use} onChange={(e) => setML(i, { lead_time: e.target.value })} />}</Field>
                       <Field label="Vendor" required={l.use} className="sm:col-span-4 lg:col-span-8">{(id) => <VendorPicker id={id} allowCreate invalid={!!err && l.use && !l.vendor} value={l.vendor?.id ?? null} label={l.vendor?.name} onChange={(v) => setML(i, { vendor: v })} />}</Field>
                       <Field label="Keterangan item (dicetak di bawah description)" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} placeholder="Mis. Packed in 500 FT/ Roll" onChange={(e) => setML(i, { remarks: e.target.value })} />}</Field>
