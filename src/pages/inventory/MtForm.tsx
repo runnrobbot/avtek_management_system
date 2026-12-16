@@ -57,13 +57,21 @@ export default function MtForm() {
   useEffect(() => {
     const qid = sp.get('quotation'); if (!qid) return
     void (async () => {
-      const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', qid).single()); pickQuote(q); await fillFromQuote(q)
+      // lewat RPC (0083): Store / Production tidak punya akses baca tabel quotation
+      const one = async (t: 'RQ' | 'SQ') => (await rpc<Quotation[]>('mt_quote_options', { p_type: t, p_search: '', p_id: qid }))[0]
+      const q = (await one('SQ')) ?? (await one('RQ'))
+      if (!q) throw new Error('Quotation tidak ditemukan atau belum disetujui customer.')
+      pickQuote(q); await fillFromQuote(q)
     })().catch((e: Error) => setErr(e.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const fillFromQuote = async (q: Quotation | null) => {
     if (!q) return
-    const items = await must<(QuotationItem & { part_numbers: PartNumber | null })[]>(sb().from('quotation_items').select('*, part_numbers(*)').eq('quotation_id', q.id).order('line_no'))
+    // baris quotation tanpa harga lewat RPC (0083); data Master PN dibaca terpisah (semua role boleh membaca Master PN)
+    const raw = await rpc<Pick<QuotationItem, 'part_number_id' | 'pn' | 'description' | 'qty' | 'uom'>[]>('mt_quote_lines', { p_id: q.id })
+    const ids = [...new Set(raw.map((i) => i.part_number_id).filter((x): x is string => !!x))]
+    const pns = new Map((ids.length ? await must<PartNumber[]>(sb().from('part_numbers').select('*').in('id', ids)) : []).map((p) => [p.id, p]))
+    const items = raw.map((i) => ({ ...i, qty: Number(i.qty), part_numbers: i.part_number_id ? pns.get(i.part_number_id) ?? null : null }))
     const ls = items.filter((i) => i.part_numbers || i.pn.trim()).map((i) => i.part_numbers
       ? { ...blank(), pn: i.part_numbers, uom: i.uom || i.part_numbers.uom, qty: i.qty }
       : { ...blank(), newPn: { ...blankPn(), pn: i.pn.trim(), description: i.description, uom: i.uom || 'Each' }, qty: i.qty })
@@ -126,7 +134,7 @@ export default function MtForm() {
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
             <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
             {requirement === 'Others' && <Field label="Keterangan Others" required hint="Diketik manual, ikut tercetak.">{(id) => <input id={id} className="input" maxLength={100} value={reqOther} onChange={(e) => setReqOther(e.target.value)} placeholder="mis. KALIBRASI" />}</Field>}
-            {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint={source === 'SQ' ? 'Hanya SQ yang disetujui customer dan belum dipakai MT aktif lain (satu SQ untuk satu MT).' : 'Hanya quotation yang disetujui customer.'} className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} freeForMt value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
+            {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint={source === 'SQ' ? 'Hanya SQ yang disetujui customer dan belum dipakai MT aktif lain (satu SQ untuk satu MT).' : 'Hanya quotation yang disetujui customer.'} className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} forMt value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
             <Field label="5. Customer" hint="Terisi otomatis dari JO / quotation." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
             <Field label="6. Description" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.description} onChange={(e) => setHd({ ...hd, description: e.target.value })} />}</Field>

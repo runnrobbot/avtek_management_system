@@ -86,7 +86,9 @@ function DoForm() {
     setErr(null)
     if (!qid) { setQRef(null); setLines([blank()]); return }
     try {
-      const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', qid).single())
+      // kepala RQ/SQ lewat RPC (0083): Store tidak punya akses baca tabel quotation
+      const q = (await rpc<Pick<Quotation, 'id' | 'no' | 'type' | 'customer_snapshot' | 'customer_approval_ref' | 'customer_approval_date'>[]>('do_quotation_head', { p_quotation: qid }))[0]
+      if (!q) throw new Error('RQ/SQ tidak ditemukan atau belum disetujui customer.')
       setQRef({ id: q.id, no: q.no })
       const c = q.customer_snapshot
       setH((x) => ({ ...x, deliver_to: [c.name, c.address, placeLine({ city: c.city, province: c.province }, [c.address])].filter(Boolean).join('\n'),
