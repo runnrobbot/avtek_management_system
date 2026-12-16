@@ -7,6 +7,8 @@ import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint
 import { PODoc, poPageItems } from '@/print/PoDoc'
 import { GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO } from '@/forms/dto'
+import { LAYOUTS } from '@/forms/layoutPatch'
+import { LAYOUTS as RAW } from '@/forms/layouts'
 import { convert, printCurrency, rateLine, ratesNeeded } from '@/lib/currency'
 
 describe('Konversi mata uang cetak', () => {
@@ -78,8 +80,15 @@ describe('cetak RQ, RN, DO', () => {
     const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
     expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(40)
   })
-  it('SQ: header Lead Time / Remarks dimuatkan di selnya (fit J23)', () => {
-    expect(SQ_SPEC.fit).toEqual(['J23'])
+  it('SQ: Lead Time dan Remarks kolom terpisah bersebelahan (J dan K), lebar halaman tetap', () => {
+    const { bound } = bindSQ({ ...sq(1), items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1, lead: '7 Days', note: 'Exchange' }] })
+    expect(bound.cells).toMatchObject({ J23: 'Lead Time', K23: 'Remarks' }); expect(bound.items[0]).toMatchObject({ J: '7 Days', K: 'Exchange' })
+    const L = LAYOUTS.SQ, R = RAW.SQ
+    expect(L.cols.length).toBe(R.cols.length + 1); expect(L.cols.slice(0, 8)).toEqual(R.cols.slice(0, 8)); expect(L.cols[8] + L.cols[9]).toBeCloseTo(R.cols[8], 1)
+    expect(L.cells.find((c: any) => c.a === 'K23')?.t).toBe('Remarks')
+    expect(L.cells.find((c: any) => c.a === 'J15')?.cs).toBe(2)   // sel di luar tabel item tetap selebar J lama (J:K)
+    const html = renderToStaticMarkup(createElement(GridForm, { spec: SQ_SPEC, bound, itemsChunk: bound.items }))
+    expect(html).toContain('>Remarks<'); expect(html).toContain('>Exchange<')
   })
   it('RQ: Date di atas Authorized Signature satu teks (tidak menimpa tanggal)', () => {
     const { bound } = bindRQ({ no: 'RQ.1/2026', date: '2026-12-16', issuer: ISS, preparedTitle: '', customerLines: ['NAM AIR'], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: 'Sales', cur: 'IDR', conditions: [], taxRate: 11, items: [{ desc: 'D', pn: 'P', qty: 1, uom: 'EA', unitPrice: 1, tat: '' }] })

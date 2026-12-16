@@ -195,13 +195,15 @@ export function JoPicker({ value, label, onChange, id, openOnly = true }: { valu
 export function QuotationPicker({ type, value, label, onChange, id, approvedOnly = true, freeForMt = false }: { type: 'RQ' | 'SQ'; value: string | null; label?: string; onChange: (q: Quotation | null) => void; id?: string; approvedOnly?: boolean; freeForMt?: boolean }) {
   const cache = useRef(new Map<string, Quotation>())
   const search = useCallback(async (q: string): Promise<Option[]> => {
-    let r = sb().from('quotations').select('*').eq('type', type).order('created_at', { ascending: false }).limit(30)
-    if (approvedOnly) r = r.eq('status', 'Approved')
-    const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,subject.ilike.*${s}*`)
-    let rows = await must<Quotation[]>(r)
-    if (freeForMt && type === 'SQ' && rows.length) {
-      const used = new Set((await rpc<{ quotation_id: string }[]>('mt_sq_used', { p_ids: rows.map((x) => x.id) })).map((x) => x.quotation_id))
-      rows = rows.filter((x) => !used.has(x.id))
+    let rows: Quotation[]
+    if (freeForMt && type === 'SQ') {
+      // disaring di database (0082): hanya SQ yang sama yang sudah dipakai MT aktif yang disembunyikan; cari nomor / subject / customer
+      rows = await rpc<Quotation[]>('mt_sq_options', { p_search: q.trim() })
+    } else {
+      let r = sb().from('quotations').select('*').eq('type', type).order('created_at', { ascending: false }).limit(30)
+      if (approvedOnly) r = r.eq('status', 'Approved')
+      const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,subject.ilike.*${s}*`)
+      rows = await must<Quotation[]>(r)
     }
     rows.forEach((x) => cache.current.set(x.id, x))
     return rows.map((x) => ({ value: x.id, label: x.no, sub: [x.customer_snapshot.name, x.type === 'SQ' ? x.subject : '', x.status].filter(Boolean).join(' · ') }))

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { LAYOUTS } from './layouts'
+import { LAYOUTS } from './layoutPatch'
 import logoUrl from '../assets/avtek-logo.png'
 
 /* Renderer dokumen cetak berbasis grid workbook AT asli: lebar kolom, tinggi baris, merge cell, border, font, posisi logo/teks

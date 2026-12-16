@@ -1203,6 +1203,15 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
     const other = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: pn.id, qty: 1 }]])
     await fails(t.rpc(u.production, 'mt_set_extra', [other, { sq_id: q }]), /sudah dipakai di MT\./)
     expect(await t.as(u.store, 'select quotation_id from public.mt_sq_used($1)', [[q]])).toEqual([{ quotation_id: q }])
+    // 0082: SQ lain customer yang sama (nomor berbeda, Approved) tetap dapat ditarik; yang sama tidak muncul di pilihan
+    const q2 = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'DO SQ kedua' }, [{ part_number_id: pn.id, qty: 1, unit_price: 1 }]])
+    await t.rpc(u.sales, 'quotation_transition', [q2, 'Submitted', '', null, '']); await t.rpc(u.sales, 'quotation_transition', [q2, 'Approved', '', '2099-01-01', 'WO-DO2'])
+    const cust = (await t.one<{ name: string }>(u.sales, `select customer_snapshot ->> 'name' as name from public.quotations where id = $1`, [q2])).name
+    const opts = (await t.as<{ id: string }>(u.maintenance_manager, 'select id from public.mt_sq_options($1)', [cust])).map((x) => x.id)
+    expect(opts).toContain(q2); expect(opts).not.toContain(q)
+    const m2 = await t.rpc<string>(u.store, 'mt_create', [{ ...mtArgs[0], quotation_id: q2 }, mtArgs[1]])
+    expect((await t.as<{ id: string }>(u.maintenance_manager, 'select id from public.mt_sq_options($1)', ['DO SQ'])).map((x) => x.id)).not.toContain(q2)
+    await t.rpc(u.store, 'mt_cancel', [m2, 'uji'])
     const mi = await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [m])
     await t.rpc(u.store, 'mt_stock_check', [m, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
     await t.rpc(u.store, 'pl_issue', [m, { name: 'Andi' }, [{ mt_item_id: mi.id, qty: 2 }]])

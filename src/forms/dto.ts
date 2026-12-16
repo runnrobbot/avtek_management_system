@@ -150,15 +150,19 @@ const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B
 /* Rumus mengikuti sel workbook: Total Price = Qty × Unit Price (I25); Sub Total = Σ (I28); VAT = Sub Total × rate (I29 = I28×11%);
    Total = Sub Total + VAT (I30). Lead Time memakai kolom tat; Cond memakai quotation_items.cond. */
 export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string; note?: string; section?: string }[] }
-// fit J23: header "Lead Time / Remarks" lebih lebar dari kolom → dibungkus / dikecilkan agar tidak menembus batas tabel
-export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23'], data: ['C14:C20', 'J15:J20', 'B24:J27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'J22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'J45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'J41' } } }
+// Tabel item SQ: Lead Time (J) dan Remarks (K) kolom terpisah bersebelahan (layout dipecah di layoutPatch.ts); fit = header dikecilkan bila tidak muat
+export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23', 'K23'], data: ['C14:C20', 'J15:J20', 'B24:K27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'K22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'K45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'K41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
-  c.J23 = lastHeader('Lead Time', p.items, p.items.some((i) => i.lead?.trim()))
+  c.J23 = 'Lead Time'; c.K23 = 'Remarks'
   const intro = introLines(p.intro); if (intro.length) c.B22 = ''
-  const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.lead)
+  const rows: Record<string, string>[] = []; let no = 0
+  p.items.forEach((i) => {
+    if (i.section?.trim()) rows.push({ C: BOLD + i.section.trim() })
+    no++; rows.push({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.lead ?? '', K: i.note?.trim() ?? '' })
+  })
   return { bound: { cells: c, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 
