@@ -115,15 +115,15 @@ export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onCl
             <table className="w-full min-w-max text-left text-[12px]">
               <thead className="sticky top-0 bg-ink-50 text-ink-600"><tr>
                 <th className="px-2 py-1.5 font-semibold">Baris</th><th className="px-2 py-1.5 font-semibold">Status</th>
-                {cols.map((c) => <th key={c.field} className="px-2 py-1.5 font-semibold">{c.header}</th>)}
                 <th className="px-2 py-1.5 font-semibold">Keterangan</th>
+                {cols.map((c) => <th key={c.field} className="px-2 py-1.5 font-semibold">{c.header}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-ink-100">
                 {shown.slice(0, PREVIEW_MAX).map((r) => <tr key={r.line} className={r.status === 'error' ? 'bg-signal-50/60' : undefined}>
                   <td className="px-2 py-1 tabular text-ink-500">{r.line}</td>
                   <td className="px-2 py-1"><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge></td>
+                  <td className={cx('max-w-80 whitespace-normal px-2 py-1', r.status === 'error' ? 'font-medium text-signal-700' : 'text-ink-500')}>{r.note ?? ''}</td>
                   {cols.map((c) => <td key={c.field} className={cx('max-w-56 truncate px-2 py-1', c.field === spec.key && 'font-mono font-medium')} title={r.raw[c.field]}>{r.raw[c.field] || <span className="text-ink-300">-</span>}</td>)}
-                  <td className={cx('px-2 py-1', r.status === 'error' ? 'text-signal-700' : 'text-ink-500')}>{r.note ?? ''}</td>
                 </tr>)}
               </tbody>
             </table>

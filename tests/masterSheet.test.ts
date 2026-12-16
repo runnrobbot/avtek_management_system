@@ -83,6 +83,11 @@ describe('impor master: preview per baris', () => {
     expect(p.rows[1]).toMatchObject({ status: 'error', note: 'Material Category "SPAREPART" tidak valid.' })
     expect(planImport(PN_SPEC, [['pn', 'description', 'category'], ['A', 'B', 'TOOLS']], [], false).rows[0].status).toBe('new')
   })
+  it('Master PN: MIN STOCK "-" / N/A = kosong; UOM ASSY / KIT / EA dikenali', () => {
+    const p = planImport(PN_SPEC, [['PART NUMBER', 'DESCRIPTION', 'MATERIAL CATEGORY', 'UOM', 'MIN STOCK'], ['HC-1', 'PROP', 'ROTABLE', 'ASSY', '-'], ['HC-2', 'KIT', 'CONSUMABLE', 'KIT', 'N/A'], ['A-1', 'BOLT', 'CONSUMABLE', 'EA', '5']], [], false)
+    expect(p.rows.map((r) => r.status)).toEqual(['new', 'new', 'new'])
+    expect(p.rows.map((r) => [r.data?.uom, r.data?.min_stock])).toEqual([['Assy', undefined], ['Kit', undefined], ['Each', 5]])
+  })
   it('isian centang Cap: berbagai tanda centang dikenali, checkbox Excel (TRUE/FALSE = 1/0), selain itu Error', () => {
     for (const v of ['Y', 'ya', 'v', 'X', '✓', '√', '1', 'TRUE', 'Benar']) expect(capOf(v)).toBe(true)
     for (const v of ['', 'N', 'tidak', '0', 'false', '-']) expect(capOf(v)).toBe(false)

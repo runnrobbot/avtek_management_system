@@ -72,7 +72,8 @@ export const PN_SPEC: MasterSpec = {
   ],
   parse: (g) => {
     if (!g('pn')) return 'Part Number kosong.'
-    const minRaw = g('min_stock').replace(/,/g, '.'); const min = minRaw === '' ? undefined : Number(minRaw)
+    // "-" / "N/A" pada file Excel = kosong
+    const minRaw = g('min_stock').replace(/,/g, '.').trim(); const min = /^(|-+|n\/?a)$/i.test(minRaw) ? undefined : Number(minRaw)
     if (min !== undefined && !(min >= 0)) return `MIN STOCK "${g('min_stock')}" harus angka ≥ 0.`
     if (!g('description')) return 'Description kosong.'
     const category = categoryOf(g('category'))

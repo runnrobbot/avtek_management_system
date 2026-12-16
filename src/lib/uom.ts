@@ -27,7 +27,7 @@ export const normUom = (names: readonly string[], s: string) => matchUom(names, 
 let cache: Promise<Uom[]> | null = null
 let known: string[] = [...UOM_DEFAULTS]
 /** Nama UOM aktif terakhir yang dimuat (untuk validasi sinkron, mis. parse Excel). */
-export const knownUoms = () => known
+export const knownUoms = () => (known.length ? known : [...UOM_DEFAULTS])   // daftar belum termuat / kosong → daftar baku
 const subs = new Set<() => void>()
 export async function loadUoms(force = false): Promise<Uom[]> {
   if (!cache || force) {
