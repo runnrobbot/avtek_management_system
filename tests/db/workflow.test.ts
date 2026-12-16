@@ -540,6 +540,14 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     const [i1, i2] = await items()
     // qty melebihi kebutuhan MT tanpa MOQ disetujui MM ditolak
     await fails(t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 12, unit_price: 5, moq_note: 'MOQ 12' }, { id: i2.id, qty: 4, unit_price: 2 }]]), /disetujui Maintenance Manager/)
+    // 0084: kebutuhan sudah dipesan penuh (10/10) → MOQ tetap dapat diajukan; qty pembelian = total untuk item (12 → kelebihan 2)
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 10, reason: 'x' }]), /tidak perlu pengajuan/)
+    const moq = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 12, reason: 'MOQ vendor 12 EA' }])
+    await t.rpc(u.maintenance_manager, 'mt_item_change_decide', [moq, 'Approved', ''])
+    expect((await t.one<{ m: string }>(u.purchasing, 'select moq_extra::text m from public.mt_items where id = $1', [a1.id])).m).toBe('2.000')
+    await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 12, unit_price: 5, moq_note: 'MOQ 12' }, { id: i2.id, qty: 4, unit_price: 2 }]])
+    expect(await ordered(a1.id)).toBe(10)
+    await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 12, reason: 'x' }]), /tidak perlu pengajuan/)   // kelebihan 2 sudah terpakai di PO
     // semua sekaligus: qty 10 â†’ 6, item 2 dihapus, harga 4 desimal, header, biaya, isian cetak, tambahan, Exim
     await t.rpc(u.purchasing, 'po_update', [po, {
       header: { buyer: 'GLH', ship_via: 'DHL\nACCT 1', other_amount: 1, shipping_cost: 2, bank_fee: 3, misc_charges: 4, vat_rate: 0 },

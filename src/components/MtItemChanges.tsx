@@ -28,7 +28,8 @@ export function MtItemChanges({ m, items, onChanged }: { m: MaterialTicket; item
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setReq(null); setDecide(null); reload(); onChanged() } catch (e) { toast('error', (e as Error).message) } })
   const mine = (c: MtItemChange) => c.status === 'Pending' && ((isEng && !!c.new_part_number_id && !c.eng_at) || (isMM && !c.mm_at))
   const it = items.find((i) => i.id === req?.item)
-  const needNow = it ? (req?.pn ? it.qty_request : purchaseNeed(it)) : 0
+  // 0084: total kebutuhan pembelian item (termasuk yang sudah dipesan); qty pembelian diisi total untuk item ini
+  const needNow = it ? (req?.pn ? it.qty_request : purchaseNeed({ ...it, qty_ordered: 0 })) : 0
   if (!canReq && !(data ?? []).length) return null
   const step = (who: string, at: string | null, by: string, need: boolean) => !need ? null : <span className={at ? 'text-emerald-700' : 'text-amber-700'}>{who}: {at ? `${by} · ${fmtDateTime(at)}` : 'menunggu'}</span>
   return (
@@ -55,7 +56,9 @@ export function MtItemChanges({ m, items, onChanged }: { m: MaterialTicket; item
           <Field label="Item MT" required>{(fid) => <select id={fid} className="input" value={req.item} onChange={(e) => setReq({ ...req, item: e.target.value })}>
             {items.map((i) => <option key={i.id} value={i.id} disabled={pending.has(i.id)}>{`${i.line_no}. ${i.pn} — ${i.description}${pending.has(i.id) ? ' (sedang diajukan)' : ''}`}</option>)}</select>}</Field>
           <Field label="PN pengganti (opsional)" hint="Wajib terdaftar di Master Part Number. Hanya untuk item yang belum dikeluarkan / dipesan. Perlu approval Engineering dan Maintenance Manager.">{(fid) => <PnPicker id={fid} value={req.pn?.id ?? null} label={req.pn?.pn} onChange={(p) => setReq({ ...req, pn: p })} />}</Field>
-          <Field label="Qty pembelian (opsional)" hint={it ? `Isi bila qty PO melebihi kebutuhan MT (${fmtQty(needNow)} ${it.uom}), mis. MOQ vendor. Perlu approval Maintenance Manager.` : undefined}>{(fid) => <input id={fid} type="number" min={0} step="any" className="input" value={req.qty} onChange={(e) => setReq({ ...req, qty: e.target.value })} />}</Field>
+          <Field label="Qty pembelian (opsional)" hint={!it ? undefined : it.qty_ordered > 0
+            ? `Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT (${fmtQty(needNow)} ${it.uom}; sudah dipesan ${fmtQty(it.qty_ordered)}), mis. MOQ vendor. Perlu approval Maintenance Manager.`
+            : `Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT (${fmtQty(needNow)} ${it.uom}), mis. MOQ vendor. Perlu approval Maintenance Manager.`}>{(fid) => <input id={fid} type="number" min={0} step="any" className="input" value={req.qty} onChange={(e) => setReq({ ...req, qty: e.target.value })} />}</Field>
           <Field label="Alasan" required hint="Mis. PN interchangeable per IPC, MOQ vendor 10 EA. Alasan MOQ tercetak di Comments PO.">{(fid) => <textarea id={fid} className="input min-h-16" value={req.reason} onChange={(e) => setReq({ ...req, reason: e.target.value })} />}</Field>
           {it && (it.qty_issued > 0 || it.qty_ordered > 0) && req.pn && <Alert kind="warn">Item ini sudah dikeluarkan / dipesan; PN tidak dapat diganti (batalkan PO terlebih dahulu).</Alert>}
         </div>}

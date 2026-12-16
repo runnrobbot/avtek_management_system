@@ -2556,5 +2556,9 @@
 "Tidak ada di daftar UOM; \"{0}\" tetap dipakai sesuai ketikan.": "Not in the UOM list; \"{0}\" is kept as typed.",
 "Jenis quotation wajib RQ atau SQ.": "Quotation type must be RQ or SQ.",
 "Quotation tidak ditemukan atau belum disetujui customer.": "Quotation not found or not yet approved by the customer.",
-"RQ/SQ tidak ditemukan atau belum disetujui customer.": "RQ/SQ not found or not yet approved by the customer."
+"RQ/SQ tidak ditemukan atau belum disetujui customer.": "RQ/SQ not found or not yet approved by the customer.",
+"Item {0} tidak memerlukan pembelian (stok mencukupi kebutuhan MT).": "Item {0} needs no purchase (stock covers the MT need).",
+"Qty pembelian {0} tidak melebihi kebutuhan MT ({1}) ditambah MOQ yang sudah disetujui ({2}); tidak perlu pengajuan.": "Purchase qty {0} does not exceed the MT need ({1}) plus already approved MOQ ({2}); no request needed.",
+"Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT ({0} {1}; sudah dipesan {2}), mis. MOQ vendor. Perlu approval Maintenance Manager.": "Total qty purchased for this item (all POs), when it exceeds the MT purchase need ({0} {1}; already ordered {2}), e.g. vendor MOQ. Requires Maintenance Manager approval.",
+"Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT ({0} {1}), mis. MOQ vendor. Perlu approval Maintenance Manager.": "Total qty purchased for this item (all POs), when it exceeds the MT purchase need ({0} {1}), e.g. vendor MOQ. Requires Maintenance Manager approval."
 }
