@@ -1204,9 +1204,9 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai, DO ke RQ/SQ (Pak
     await fails(t.rpc(u.store, 'doc_correct', ['do', d, { header: { docs_shipped: { Foo: true } } }, 'x']), /tidak dikenal/)
     await fails(t.rpc(u.store, 'doc_correct', ['do', d, { header: { deliver_to: ' ' } }, 'x']), /Address Destination wajib/)
     const shipped = (await t.one<{ shipped_by_name: string }>(u.store, 'select shipped_by_name from public.delivery_orders where id = $1', [d])).shipped_by_name
-    await t.rpc(u.store, 'doc_correct', ['do', d, { header: { your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', shipped_by_name: '', docs_shipped: { 'C of C': true } } }, 'Lengkapi DO'])
-    expect(await t.one(u.store, 'select your_ref_date::text, our_ref_date::text, shipped_by_name, docs_shipped from public.delivery_orders where id = $1', [d]))
-      .toEqual({ your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', shipped_by_name: shipped, docs_shipped: { 'C of C': true } })
+    await t.rpc(u.store, 'doc_correct', ['do', d, { header: { your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: '', docs_shipped: { 'C of C': true } } }, 'Lengkapi DO'])
+    expect(await t.one(u.store, 'select your_ref_date::text, our_ref_date::text, received_date::text, shipped_by_name, docs_shipped from public.delivery_orders where id = $1', [d]))
+      .toEqual({ your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: shipped, docs_shipped: { 'C of C': true } })
     // DO berikutnya ke quotation yang sama tetap boleh (pengiriman bertahap), sebatas sisa Pick List
     await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X', quotation_id: q }, [{ part_number_id: pn.id, qty: 2 }]]), /\(1\)/)
     await t.rpc(u.store, 'do_create', [{ deliver_to: 'PT. X', quotation_id: q }, []])   // tanpa item = sisa Pick List

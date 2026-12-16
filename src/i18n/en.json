@@ -2548,5 +2548,7 @@
 "Tidak ada RQ dengan komponen siap kirim.": "No RQ has components ready to ship.",
 "Tidak ada SQ Approved yang cocok dan belum dipakai MT lain.": "No matching Approved SQ that is not used by another MT.",
 "Tidak ada SQ dengan barang Pick List yang belum di-DO.": "No SQ has Pick List items left to deliver.",
-"Isian dokumen pengiriman tidak valid.": "The shipping document field is invalid."
+"Isian dokumen pengiriman tidak valid.": "The shipping document field is invalid.",
+"Date (diterima customer)": "Date (received by customer)",
+"Tercetak di Date : di atas Received by. Boleh diisi nanti lewat Koreksi.": "Printed at Date : above Received by. Can be filled later through Correction."
 }

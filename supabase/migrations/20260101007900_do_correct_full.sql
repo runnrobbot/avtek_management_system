@@ -1,6 +1,27 @@
 -- 0079 (Firman, 16 Des): Koreksi DO memuat seluruh isian AT-031 dalam satu dialog:
--- tambah 4. Date Ref Customer, 6. Date Issued, 15. Sign of Shipper, 13. Put Tick On Appropriate Box ke daftar isian koreksi DO.
+-- tambah 4. Date Ref Customer, 6. Date Issued, 15. Sign of Shipper, Date terima (Received by), 13. Put Tick On Appropriate Box ke daftar isian koreksi DO.
 -- Panel "Isian cetak" terpisah di detail DO dihapus (frontend). doc_correct disalin dari 20260101006500.
+-- Tambah: tanggal terima customer (received_date), tercetak di "Date :" di atas Received by. do_set_print_fields disalin dari 20260101005400.
+
+alter table public.delivery_orders add column if not exists received_date date;
+
+create or replace function public.do_set_print_fields(p_id uuid, p jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare me public.profiles := public._require('store'); d public.delivery_orders;
+begin
+  select * into d from public.delivery_orders where id = p_id for update;
+  if d.id is null then perform public._fail('DO tidak ditemukan.'); end if;
+  update public.delivery_orders set
+    your_ref_date = case when p ? 'your_ref_date' then nullif(btrim(coalesce(p ->> 'your_ref_date', '')), '')::date else your_ref_date end,
+    our_ref_date = case when p ? 'our_ref_date' then nullif(btrim(coalesce(p ->> 'our_ref_date', '')), '')::date else our_ref_date end,
+    received_date = case when p ? 'received_date' then nullif(btrim(coalesce(p ->> 'received_date', '')), '')::date else received_date end,
+    received_by_name = public._jtxt(p, 'received_by_name', received_by_name),
+    -- Shipped by kosong = tetap nama user pembuat DO
+    shipped_by_name = coalesce(nullif(public._jtxt(p, 'shipped_by_name', shipped_by_name), ''), shipped_by_name),
+    note = public._jtxt(p, 'note', note)
+  where id = d.id;
+  perform public._audit('Update Print Fields', 'do', d.id, d.no, null, null, null, p || jsonb_build_object('by', me.id));
+end $$;
 
 create or replace function public.doc_correct(p_doc text, p_id uuid, p jsonb, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
@@ -18,7 +39,7 @@ begin
       v_cols := array['supplier', 'your_ref', 'your_ref_date', 'our_ref', 'our_ref_date', 'nonconformity', 'suggestion', 'others_note'];
       v_icols := array['description', 'sn', 'batch_lot', 'condition', 'shelf_life', 'expiry_date'];
     when 'do' then v_tbl := 'delivery_orders'; v_itbl := 'do_items'; v_fk := 'do_id'; v_owner_col := 'shipped_by'; v_no_col := 'no';
-      v_cols := array['deliver_to', 'your_ref', 'your_ref_date', 'our_ref', 'our_ref_date', 'comment', 'note', 'received_by_name', 'shipped_by_name', 'docs_shipped'];
+      v_cols := array['deliver_to', 'your_ref', 'your_ref_date', 'our_ref', 'our_ref_date', 'comment', 'note', 'received_by_name', 'received_date', 'shipped_by_name', 'docs_shipped'];
       v_icols := array['description', 'sn', 'remarks'];
     when 'pl' then v_tbl := 'pick_lists'; v_itbl := 'pick_list_items'; v_fk := 'pick_list_id'; v_owner_col := 'created_by'; v_no_col := 'no';
       v_cols := array['name', 'wo', 'take_at', 'return_at', 'received_by_name', 'on_duty_name', 'note'];

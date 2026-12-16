@@ -29,14 +29,15 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
 
 // ---------- DO · AT-031
 export const DO_DOCS = ['Certificate of Maintenance', 'DGCA FORM 21-18', 'FAA 8130-3', 'C of C', 'ATA 106', 'Strip report', '01(C) MAA01-01-2019', 'Other'] as const
-export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; note?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
+export interface DOPrint { no: string; toLines: string[]; yourRef: string; yourRefDate: string; ourRef: string; ourRefDate: string; date: string; shippedBy: string; receivedBy: string; /** tanggal terima customer, di "Date :" atas Received by */ receivedDate?: string; note?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string }[]; docs: Record<string, boolean> }
 export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B10', 'F7:F10', 'B13:H24', 'D31:D34', 'G31:G33', 'B39'], items: { first: 13, last: 24, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2', 'TextBox 5'], tbAlign: { 'TextBox 2': 'left', 'TextBox 5': 'left' }, tbBorder: { 'TextBox 2': 'left', 'TextBox 5': 'box' }, hr: [6], fit: ['B7'], overlays: { note: { from: 'C25', to: 'H28', font: 14, pad: 0 } },
   // blok tanda tangan: Shipped by (kotak kiri B–D) dan Received by (kotak kanan E–H) rata tengah di kotaknya
-  merge: Object.fromEntries([40, 46, 47, 48].flatMap((r) => [[`B${r}`, `B${r}:D${r}`], [`E${r}`, `E${r}:H${r}`]])),
+  // E39:G39 digabung: "Date : <tanggal diterima customer>" di atas Received by
+  merge: { ...Object.fromEntries([40, 46, 47, 48].flatMap((r) => [[`B${r}`, `B${r}:D${r}`], [`E${r}`, `E${r}:H${r}`]])), E39: 'E39:G39' },
   center: [40, 46, 47, 48].flatMap((r) => [`B${r}`, `E${r}`]), codeUp: 20 }
 const yesNo = (v: boolean) => `${v ? '☑' : '☐'} Yes      ${v ? '☐' : '☑'} No`
 export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
-  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', B9: p.toLines[2] || '', B10: p.toLines[3] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
+  const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', B9: p.toLines[2] || '', B10: p.toLines[3] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, E39: 'Date : ' + (p.receivedDate ? fdate(p.receivedDate, 'dd mmmm yyyy') : ''), B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
   c.D31 = yesNo(!!p.docs['Certificate of Maintenance']); c.D32 = yesNo(!!p.docs['DGCA FORM 21-18']); c.D33 = yesNo(!!p.docs['FAA 8130-3']); c.D34 = yesNo(!!p.docs['C of C'])
   c.G31 = yesNo(!!p.docs['ATA 106']); c.G32 = yesNo(!!p.docs['Strip report']); c.G33 = yesNo(!!p.docs['01(C) MAA01-01-2019'])
   const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: i.sn, F: String(i.qty), G: i.uom, H: i.remarks }))

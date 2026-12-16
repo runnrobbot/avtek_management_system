@@ -107,8 +107,8 @@ describe('cetak RQ, RN, DO', () => {
     expect(JSON.stringify(bound)).not.toMatch(/expiry|shelf|Hold|Accepted/i)
   })
   it('DO menandai dokumen terkirim Yes/No', () => {
-    const { bound } = bindDO({ no: '001/01/26/DO', toLines: ['NAM AIR'], yourRef: 'WO', yourRefDate: '2026-01-02', ourRef: '1001-05A26', ourRefDate: '2026-01-03', date: '2026-01-08', shippedBy: 'Idris', receivedBy: 'Budi', items: [{ desc: 'BRAKE', pn: 'P', sn: 'S', qty: 1, uom: 'EA', remarks: 'SVC' }], docs: { 'FAA 8130-3': true } })
-    expect(bound.cells.F8).toBe(': 02 January 2026'); expect(bound.cells.F10).toBe(': 03 January 2026'); expect(bound.cells.B46.trim()).toBe('Idris'); expect(bound.cells.E46).toBe('Budi')
+    const { bound } = bindDO({ no: '001/01/26/DO', toLines: ['NAM AIR'], yourRef: 'WO', yourRefDate: '2026-01-02', ourRef: '1001-05A26', ourRefDate: '2026-01-03', date: '2026-01-08', shippedBy: 'Idris', receivedBy: 'Budi', receivedDate: '2026-01-10', items: [{ desc: 'BRAKE', pn: 'P', sn: 'S', qty: 1, uom: 'EA', remarks: 'SVC' }], docs: { 'FAA 8130-3': true } })
+    expect(bound.cells.F8).toBe(': 02 January 2026'); expect(bound.cells.F10).toBe(': 03 January 2026'); expect(bound.cells.B46.trim()).toBe('Idris'); expect(bound.cells.E46).toBe('Budi'); expect(bound.cells.E39).toBe('Date : 10 January 2026')
     expect(bound.cells.D33.startsWith('☑ Yes')).toBe(true); expect(bound.cells.D31.startsWith('☐ Yes')).toBe(true)
   })
 })
