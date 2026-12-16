@@ -2547,5 +2547,6 @@
 "Tidak ada barang Pick List {0} yang belum di-DO.": "No Pick List items of {0} left to deliver.",
 "Tidak ada RQ dengan komponen siap kirim.": "No RQ has components ready to ship.",
 "Tidak ada SQ Approved yang cocok dan belum dipakai MT lain.": "No matching Approved SQ that is not used by another MT.",
-"Tidak ada SQ dengan barang Pick List yang belum di-DO.": "No SQ has Pick List items left to deliver."
+"Tidak ada SQ dengan barang Pick List yang belum di-DO.": "No SQ has Pick List items left to deliver.",
+"Isian dokumen pengiriman tidak valid.": "The shipping document field is invalid."
 }

@@ -9,7 +9,6 @@ import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { placeLine, searchTerm } from '@/lib/rules'
 import type { DeliveryOrder, DoItem, JobOrder, LedgerRow, Quotation, RepairOrder, RoItem, UsComponent } from '@/lib/types'
-import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { DO_DOCS } from '@/forms/dto'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -237,22 +236,21 @@ function DoDetail() {
       <PageHeader title={`Delivery Order ${d.no}`} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={d.deliver_to.split('\n')[0]}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} />
           <CorrectionButton doc="do" id={d.id} ownerId={d.shipped_by} title={`DO ${d.no}`} onSaved={reload} values={d as unknown as Record<string, unknown>}
-            fields={[{ key: 'deliver_to', label: 'Address Destination', type: 'textarea', required: true }, { key: 'your_ref', label: 'Your Ref' }, { key: 'our_ref', label: 'Our Ref' }, { key: 'received_by_name', label: 'Received by' },
-              { key: 'comment', label: 'Comment', type: 'textarea' }, { key: 'note', label: 'Catatan', type: 'textarea' }]}
-            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'Serial Number' }, { key: 'remarks', label: 'Remarks' }]}
+            fields={[{ key: 'deliver_to', label: '2. Address Destination', type: 'textarea', required: true }, { key: 'your_ref', label: '3. Ref Customer' }, { key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' },
+              { key: 'our_ref', label: '5. Reff. Internal RO/PO' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note', type: 'textarea' },
+              { key: 'docs_shipped', label: '13. Put Tick On Appropriate Box', type: 'checks', options: DO_DOCS }, { key: 'comment', label: '14. Customer Comment', type: 'textarea' },
+              { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }]}
+            itemFields={[{ key: 'description', label: '8. Description Item' }, { key: 'sn', label: '10. Serial Number' }, { key: 'remarks', label: '12. Remarks' }]}
             items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} /></>} />
       <PageBody>
         <Card title="Header (AT-031)">
-          <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} />
+          <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="4. Date Ref Customer" v={fmtDate(d.your_ref_date)} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} /><KV k="6. Date Issued" v={fmtDate(d.our_ref_date)} />
             <KV k="15. Sign of Shipper" v={d.shipped_by_name} /><KV k="16. Sign of Receiver" v={d.received_by_name} /><KV k="13. Put Tick On Appropriate Box" v={Object.keys(d.docs_shipped).filter((k) => d.docs_shipped[k]).join(', ') || '-'} />
             {d.quotation_id && <KV k="RQ / SQ" v={canRead(role, 'quotation') ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${d.quotation_id}`}>{qno ?? 'Lihat'}</Link> : <span className="font-mono">{qno ?? '-'}</span>} />}
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
             {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.note && <KV k="Note" v={<span className="whitespace-pre-line">{d.note}</span>} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
         </Card>
         <Card title="Item" pad={false} actions={<Badge tone={stockOut && moves.length ? 'brand' : 'neutral'}>{stockOut ? (moves.length || !canRead(role, 'ledger') ? 'Mengurangi stok' : 'Tidak mengurangi stok (DO lama)') : 'Tidak mengubah stok'}</Badge>}><DataTable columns={cols} rows={items} /></Card>
-        <PrintFieldsPanel subtitle="Tercetak pada AT-031." canEdit={canDo(role, 'do.create')} onSaved={reload}
-          fields={[{ key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note' }, { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }]}
-          values={d} save={(v) => ({ fn: 'do_set_print_fields', args: { p_id: d.id, p: v } })} />
         <AttachmentsPanel docType="do" docId={d.id} canUpload={canDo(role, 'do.create')} />
         <AuditTrail docType="do" docId={d.id} />
       </PageBody>
