@@ -19,7 +19,8 @@ export function toDbError(e: PostgrestError | Error | { message?: string; code?:
   // pesan asli database ikut ditampilkan agar penyebab (mis. grant/tabel yang ditolak) dapat dilacak
   if (code === '42501') return new DbError(msg.includes('Akses ditolak') || msg.includes('belum aktif') ? msg : `Akses ditolak: Anda tidak berwenang untuk aksi ini. (${msg})`, code)
   if (code === '23505') return new DbError('Data sudah ada (duplikat). Periksa kode/nama yang dimasukkan.', code)
-  if (code === '23514') return new DbError('Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.', code)
+  // nama constraint ikut ditampilkan agar aturan yang dilanggar dapat dilacak
+  if (code === '23514') { const c = /constraint "([^"]+)"/.exec(msg)?.[1]; return new DbError(`Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.${c ? ` (${c})` : ''}`, code) }
   if (code === 'PGRST301' || /JWT/i.test(msg)) return new DbError('Sesi berakhir. Silakan login kembali.', code)
   if (/Failed to fetch|NetworkError/i.test(msg)) return new DbError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', code)
   return new DbError(msg, code)

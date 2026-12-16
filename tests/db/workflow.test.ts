@@ -897,6 +897,21 @@ describe('Mata uang cetak & kurs per dokumen', () => {
     await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
     await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16000 }]), /hanya dapat diubah saat Draft/)
   })
+  it('RQ/SQ dicetak dalam mata uang lain: mengganti mata uang harga saat Edit tidak ditolak constraint (0080)', async () => {
+    const H = { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Ganti kurs' }
+    const items = [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 100 }]
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, H, items])
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', print_fx_rate: 16250 }])   // harga IDR, cetak USD
+    await t.rpc(u.sales, 'quotation_save', [q, { ...H, currency: 'EUR' }, items])   // sebelumnya: "Isian belum sesuai aturan" (quotations_print_rate_chk)
+    expect(await t.one(u.sales, 'select currency, print_currency, fx_rate from public.quotations where id = $1', [q])).toEqual({ currency: 'EUR', print_currency: null, fx_rate: null })
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 17600, print_fx_rate: 16250 }])   // form langsung menyimpan ulang cetak + kurs
+    expect(await t.one(u.sales, 'select print_currency, fx_rate::text, print_fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: '17600.00', print_fx_rate: '16250.00' })
+    // harga USD dicetak IDR → ganti ke GBP: sama
+    await t.rpc(u.sales, 'quotation_save', [q, { ...H, currency: 'USD' }, items])
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'IDR', fx_rate: 16000 }])
+    await t.rpc(u.sales, 'quotation_save', [q, { ...H, currency: 'GBP' }, items])
+    expect(await t.one(u.sales, 'select currency, print_currency, fx_rate from public.quotations where id = $1', [q])).toEqual({ currency: 'GBP', print_currency: null, fx_rate: null })
+  })
   it('PO/RO: Purchasing; mata uang harga RO terkunci setelah ada penerimaan; tercatat di audit', async () => {
     await t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'IDR', fx_rate: 16000 }])   // PO dalam USD dicetak IDR
     expect((await t.one<{ p: string }>(u.purchasing, 'select print_currency p from public.purchase_orders where id = $1', [id.po])).p).toBe('IDR')
