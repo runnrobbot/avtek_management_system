@@ -191,17 +191,23 @@ export function JoPicker({ value, label, onChange, id, openOnly = true }: { valu
   }, [openOnly])
   return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder="Cari nomor JO…" />
 }
-export function QuotationPicker({ type, value, label, onChange, id, approvedOnly = true }: { type: 'RQ' | 'SQ'; value: string | null; label?: string; onChange: (q: Quotation | null) => void; id?: string; approvedOnly?: boolean }) {
+/** `freeForMt`: sembunyikan SQ yang sudah dipakai MT aktif (satu SQ hanya untuk satu MT aktif). */
+export function QuotationPicker({ type, value, label, onChange, id, approvedOnly = true, freeForMt = false }: { type: 'RQ' | 'SQ'; value: string | null; label?: string; onChange: (q: Quotation | null) => void; id?: string; approvedOnly?: boolean; freeForMt?: boolean }) {
   const cache = useRef(new Map<string, Quotation>())
   const search = useCallback(async (q: string): Promise<Option[]> => {
     let r = sb().from('quotations').select('*').eq('type', type).order('created_at', { ascending: false }).limit(30)
     if (approvedOnly) r = r.eq('status', 'Approved')
     const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,subject.ilike.*${s}*`)
-    const rows = await must<Quotation[]>(r)
+    let rows = await must<Quotation[]>(r)
+    if (freeForMt && type === 'SQ' && rows.length) {
+      const used = new Set((await rpc<{ quotation_id: string }[]>('mt_sq_used', { p_ids: rows.map((x) => x.id) })).map((x) => x.quotation_id))
+      rows = rows.filter((x) => !used.has(x.id))
+    }
     rows.forEach((x) => cache.current.set(x.id, x))
     return rows.map((x) => ({ value: x.id, label: x.no, sub: [x.customer_snapshot.name, x.type === 'SQ' ? x.subject : '', x.status].filter(Boolean).join(' · ') }))
-  }, [type, approvedOnly])
-  return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder={`Cari ${type} (Approved)…`} emptyHint={`Tidak ada ${type} berstatus Approved yang cocok.`} />
+  }, [type, approvedOnly, freeForMt])
+  return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder={`Cari ${type} (Approved)…`}
+    emptyHint={freeForMt && type === 'SQ' ? 'Tidak ada SQ Approved yang cocok dan belum dipakai MT lain.' : `Tidak ada ${type} berstatus Approved yang cocok.`} />
 }
 
 export const DocNo = ({ children }: { children: string }) => <span className="font-mono text-[12.5px] font-medium text-ink-900">{children}</span>

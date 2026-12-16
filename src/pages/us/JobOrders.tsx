@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty, today } from '@/lib/format'
 import { JO_HANGAR_TYPES, JO_TYPES } from '@/lib/types'
-import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, Quotation, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 
 const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
 import { StatusPage } from '@/components/ui/StatusPage'
@@ -16,7 +16,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, QuotationPicker } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
@@ -246,6 +246,7 @@ function JoDetail() {
   }, [id, role])
   const [close, setClose] = useState(false); const [doneDate, setDoneDate] = useState(today())
   const [ecdOpen, setEcdOpen] = useState(false); const [ecd, setEcd] = useState('')
+  const [rq, setRq] = useState<Quotation | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('JO tidak ditemukan.')} retry={reload} /></PageBody>
   const { j, rn } = data
@@ -270,6 +271,12 @@ function JoDetail() {
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>
+        {!j.quotation_id && canDo(role, 'jo.create') && <Card title="Hubungkan RQ" subtitle="JO ini belum terhubung ke RQ. Komponen customer hanya dapat dikirim dengan DO yang merujuk RQ.">
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="RQ (Approved)" className="min-w-64 flex-1">{(fid) => <QuotationPicker id={fid} type="RQ" value={rq?.id ?? null} label={rq?.no} onChange={setRq} />}</Field>
+            <Button disabled={!rq} busy={act.busy} onClick={() => rq && void act.run(async () => { try { await rpc('jo_set_quotation', { p_id: j.id, p_quotation: rq.id }); toast('success', `JO terhubung ke ${rq.no}.`); setRq(null); reload() } catch (e) { toast('error', (e as Error).message) } })}>Hubungkan</Button>
+          </div>
+        </Card>}
         <ExtraFieldsPanel canEdit={canDo(role, 'jo.create')} onSaved={reload} values={j} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: v } })}
           fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...JO_EXTRA]} />
         <ProductionProgress kind="jo" id={j.id} />

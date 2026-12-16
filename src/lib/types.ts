@@ -244,7 +244,7 @@ export interface DeliveryOrder {
   /** RQ/SQ yang dikirim dengan DO ini (opsional). */
   quotation_id: string | null
 }
-export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
+export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; us_component_id?: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 
 export interface Attachment { id: string; doc_type: DocType; doc_id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number; uploaded_by: string; uploaded_at: string }
 export interface AuditRow {

@@ -1,5 +1,5 @@
 -- 0077: Cetak MT (AT-011R1) — Qty Issued = qty tersedia hasil stock check (min(stok, request)),
--- Qty Balance = stok tersedia (stok bebas) saat stock check. Simpan snapshot stok per baris.
+-- Qty Balance = sisa sesudah dipotong (stok bebas saat stock check − Qty Issued; dihitung saat cetak). Simpan snapshot stok per baris.
 -- Mutasi stok fisik tetap di Pick List / DO (tidak berubah); stock check hanya menjanjikan stok (stok bebas berkurang).
 alter table public.mt_items add column if not exists qty_stock numeric(14,3);
 comment on column public.mt_items.qty_stock is 'Stok bebas PN+UOM untuk baris ini saat stock check (setelah dikurangi baris sebelumnya di MT yang sama).';
