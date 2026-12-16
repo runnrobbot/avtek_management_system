@@ -78,6 +78,9 @@ describe('cetak RQ, RN, DO', () => {
     const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
     expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(40)
   })
+  it('SQ: header Lead Time / Remarks dimuatkan di selnya (fit J23)', () => {
+    expect(SQ_SPEC.fit).toEqual(['J23'])
+  })
   it('RQ: Date di atas Authorized Signature satu teks (tidak menimpa tanggal)', () => {
     const { bound } = bindRQ({ no: 'RQ.1/2026', date: '2026-12-16', issuer: ISS, preparedTitle: '', customerLines: ['NAM AIR'], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: 'Sales', cur: 'IDR', conditions: [], taxRate: 11, items: [{ desc: 'D', pn: 'P', qty: 1, uom: 'EA', unitPrice: 1, tat: '' }] })
     expect(bound.cells.B62).toBe('Date : 16-Dec-26'); expect(bound.cells.C62).toBe(''); expect(RQ_SPEC.merge?.B62).toBe('B62:D62')
