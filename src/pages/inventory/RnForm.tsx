@@ -20,8 +20,8 @@ import { ItemImportButton, mergeImported, type ImportedItem } from '@/components
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
-interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; project_name: string }
-const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '', project_name: '' })
+interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string }
+const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
 
 /** Hasil inspeksi per item, wajib saat RN dibuat (Pak Donny): Accept / Hold / Reject; catatan wajib untuk Hold & Reject. */
 function DecisionPicker({ l, src, onChange }: { l: Line; src: Source; onChange: (p: Partial<Line>) => void }) {
@@ -109,8 +109,8 @@ export default function RnForm() {
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, condition: l.condition }
             : { part_number_id: l.part_number_id, uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
       })
-      // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date, Project Name
-      const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, project_name: l.project_name, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
+      // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date
+      const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
         .filter((x) => Object.entries(x).some(([key, v]) => key !== 'line_no' && String(v ?? '').trim() !== ''))
       let upErr = ''
       if (others.trim()) await rpc('rn_set_extra', { p_id: id, p: { others_note: others.trim() } }).catch((e: Error) => { upErr += ` Others: ${e.message}` })
@@ -174,8 +174,7 @@ export default function RnForm() {
                   <Field label="Kondisi" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="NEW" />}</Field>
                   <Field label="Shelf life" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.shelf_life} onChange={(e) => setL(i, { shelf_life: e.target.value })} />}</Field>
                   <Field label="Expiry" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
-                  {src === 'PO' && <><Field label="Project Name" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.project_name} onChange={(e) => setL(i, { project_name: e.target.value })} />}</Field>
-                  <Field label="Location" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} />}</Field>
+                  {src === 'PO' && <>                  <Field label="Location" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} />}</Field>
                   <Field label="Location Rack" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} />}</Field></>}
                 </>}
                 {src === 'RO' && <>
