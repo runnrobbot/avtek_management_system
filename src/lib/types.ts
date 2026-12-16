@@ -114,7 +114,7 @@ export const mtRequirementText = (m: Pick<MaterialTicket, 'requirement' | 'requi
   m.requirement === 'Others' && m.requirement_other ? m.requirement_other : m.requirement ?? ''
 export interface MtItem {
   id: string; mt_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; alt_pn: string; sn: string; uom: string; qty_request: number
-  qty_available: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
+  qty_available: number | null; qty_stock?: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
   /** PN baru yang diketik pemohon: Pending sampai Engineering mendaftarkannya (part_number_id masih kosong). */
   pn_status: 'OK' | 'Pending' | 'Rejected'; pn_request_id: string | null
   /** PN awal sebelum interchange oleh Purchasing (kosong bila tidak pernah diganti). */ original_pn?: string

@@ -2496,5 +2496,9 @@
 "Unduh template, atau pakai file sendiri (.xlsx/.csv) yang memuat kolom PART NUMBER dan QTY. Kolom lain bila ada:": "Download the template, or use your own file (.xlsx/.csv) with PART NUMBER and QTY columns. Other columns if present:",
 "UOM \"{0}\" tidak ada di daftar UOM (tetap dipakai seperti diketik)": "UOM \"{0}\" is not in the UOM list (used as typed)",
 "Wajib, lebih dari 0.": "Required, greater than 0.",
-"Wajib. Dicocokkan ke Master Part Number (huruf besar-kecil diabaikan).": "Required. Matched to Master Part Number (case-insensitive)."
+"Wajib. Dicocokkan ke Master Part Number (huruf besar-kecil diabaikan).": "Required. Matched to Master Part Number (case-insensitive).",
+"Keluar (Pick List)": "Issued (Pick List)",
+"Sisa belum keluar": "Not yet issued",
+"Qty balance (check)": "Qty balance (check)",
+"· Qty balance setelah check": "· Qty balance after check"
 }

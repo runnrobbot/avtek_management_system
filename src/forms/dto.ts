@@ -159,7 +159,7 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
-export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number; bal: number; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
+export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number | null; bal: number | null; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
   requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
 /** Kotak kategori Pick List (AT-074): pilihan di sistem = kotak tercetak. */
 export const PL_CATEGORIES = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']

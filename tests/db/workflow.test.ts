@@ -1457,6 +1457,10 @@ describe('Master UOM & stok per PN + UOM (0074)', () => {
       .toEqual([{ uom: 'Each', available: '5.000', free: '5.000' }, { uom: 'Galon', available: '2.000', free: '2.000' }])
     await fails(t.rpc(u.store, 'mt_stock_check', [m, [{ item_id: its[0].id, qty_available: 3 }]]), /UOM-1 \(Galon\).*melebihi stok bebas sistem \(2\)/)
     await t.rpc(u.store, 'mt_stock_check', [m, [{ item_id: its[0].id, qty_available: 2 }, { item_id: its[1].id, qty_available: 1 }]])
+    // cetak MT (0077): Qty Issued = qty tersedia stock check, Qty Balance = stok saat stock check; stok fisik belum bergerak
+    expect(await t.as(u.store, 'select qty_request::text, qty_available::text, qty_stock::text from public.mt_items where mt_id = $1 order by line_no', [m]))
+      .toEqual([{ qty_request: '3.000', qty_available: '2.000', qty_stock: '2.000' }, { qty_request: '1.000', qty_available: '1.000', qty_stock: '5.000' }])
+    expect([await av('Each'), await av('Galon')]).toEqual([5, 2])
     await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
     await t.rpc(u.store, 'pl_issue', [m, { name: 'Andi' }, [{ mt_item_id: its[0].id, qty: 2 }]])
     expect([await av('Each'), await av('Galon')]).toEqual([5, 0])

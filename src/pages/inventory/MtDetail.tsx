@@ -118,12 +118,13 @@ export default function MtDetail() {
 </> },
     { key: 'sn', header: 'S/N', cell: (i) => i.sn ? <span className="font-mono text-[12px]">{i.sn}</span> : '-' },
     { key: 'req', header: 'Qty request', align: 'right', cell: (i) => `${fmtQty(i.qty_request)} ${i.uom}` },
+    { key: 'stk', header: 'Qty balance (check)', align: 'right', cell: (i) => fmtQty(i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available)) },
     { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => fmtQty(i.qty_available) },
     { key: 'need', header: 'Perlu beli', align: 'right', cell: (i) => i.qty_available === null ? '-' : fmtQty(purchaseNeed(i) + i.qty_ordered) },
     { key: 'ord', header: 'Dipesan / diterima', align: 'right', cell: (i) => `${fmtQty(i.qty_ordered)} / ${fmtQty(i.qty_received)}` },
-    { key: 'iss', header: 'Qty issued', align: 'right', cell: (i) => fmtQty(i.qty_issued) },
+    { key: 'iss', header: 'Keluar (Pick List)', align: 'right', cell: (i) => fmtQty(i.qty_issued) },
     { key: 'ret', header: 'Returned', align: 'right', cell: (i) => fmtQty(i.qty_returned) },
-    { key: 'bal', header: 'Qty bal.', align: 'right', cell: (i) => <b>{fmtQty(mtBalance(i))}</b> },
+    { key: 'bal', header: 'Sisa belum keluar', align: 'right', cell: (i) => <b>{fmtQty(mtBalance(i))}</b> },
     { key: 'st', header: 'Status', cell: (i) => i.pn_status === 'Pending' ? <Badge tone="amber">PENDING (menunggu Engineering)</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">PN ditolak Engineering</Badge> : <Badge tone={mtItemState(i) === 'Terpenuhi' ? 'green' : mtItemState(i) === 'Perlu Pembelian' ? 'red' : 'amber'}>{mtItemState(i)}</Badge> },
   ]
   return (
@@ -185,7 +186,7 @@ export default function MtDetail() {
         <p className="mb-3 text-[13px] text-ink-600">Stok eligible = status Available dan belum kedaluwarsa (Hold/Rejected/Expired tidak dihitung). Stok bebas = stok eligible dikurangi cadangan RQ/SQ lain dan qty yang sudah dijanjikan ke MT lain. Isi qty yang benar-benar tersedia berdasarkan pemeriksaan fisik; tidak boleh melebihi stok bebas.</p>
         <div className="space-y-2">{items.map((i) => check?.[i.id] && (
           <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-4">
-            <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom}</p></div>
+            <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom} · Qty balance setelah check {fmtQty(Math.max(0, check[i.id].sys - check[i.id].v))} {i.uom}</p></div>
             <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)} {i.uom}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dicadangkan RQ/SQ lain / dijanjikan ke MT lain</span>}</p>
             <Field label="Qty tersedia">{(fid) => <input id={fid} type="number" min={0} max={Math.min(i.qty_request, check[i.id].sys)} step="any" className="input" value={check[i.id].v} onChange={(e) => setCheck({ ...check, [i.id]: { ...check[i.id], v: Number(e.target.value) } })} />}</Field>
           </div>))}</div>

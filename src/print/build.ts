@@ -101,7 +101,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const jo = m.jo_id ? await one<JobOrder>('job_orders', m.jo_id) : null
       const d: MTPrint = { date: m.mt_date, no: m.no, requirement: mtRequirementText(m), jo: jo?.jo_no ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_issued, bal: i.qty_request - i.qty_issued, remarks: i.remarks })) }
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_available ?? null, bal: i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available), remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
       return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011R1', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
         pages: Array.from({ length: n }, (_, k) => plainPage('MT', createElement(MTDoc, { d, page: k, pages: n }))), }
