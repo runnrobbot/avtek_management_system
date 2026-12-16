@@ -26,7 +26,7 @@ export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
   /** Subject / narasi bebas di atas tabel item. */ intro: string
-  tax_rate: number; currency: string; print_currency: 'IDR' | 'USD' | null; fx_rate: number | null; work_package: WorkPackage | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
+  tax_rate: number; currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; work_package: WorkPackage | null; status: QuotationStatus; customer_approval_date: string | null; customer_approval_ref: string; status_note: string
   created_by: string; created_at: string; updated_at: string
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
   /** Nomor revisi (0 = asli); tercetak sebagai akhiran " R1", " R2", ... pada Quote #. */ rev: number
@@ -143,7 +143,7 @@ export interface ProductionProgress {
 
 export interface PurchaseOrder {
   id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
-  currency: string; print_currency: string | null; fx_rate: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
+  currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
   cancel_reason: string; created_at: string; vendor_id: string | null
   freight_cost: number; duty_tax: number; exim_currency: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
@@ -170,7 +170,7 @@ export interface PoItem {
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
   method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; vat_rate: number; us_component_id: string | null; jo_id: string | null
-  vendor_id: string | null; currency: string; print_currency: string | null; fx_rate: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
+  vendor_id: string | null; currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
   /** Freight Cost Ekspor (IDR); freight_cost = Freight Cost Impor. */ exp_freight_cost?: number
   /** MT jenis RO sumber item (MT pertama). */ mt_id?: string | null
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string

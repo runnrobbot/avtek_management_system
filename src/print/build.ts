@@ -55,7 +55,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     }
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
-      const pc = printCurrency(o.currency, o.print_currency, o.fx_rate)
+      const pc = printCurrency(o.currency, o.print_currency, o.fx_rate, o.print_fx_rate)
       // harga satuan dikonversi tanpa pembulatan 2 desimal (harga PO sampai 4 desimal)
       const unit = (n: number) => (pc.converted ? Math.round(n * pc.factor * 10000) / 10000 : n)
       const d: POPrint = { no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], billLines: o.bill_lines ?? [], shipLines: o.ship_lines ?? [], attn: o.ship_attn ?? '',
@@ -71,7 +71,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     }
     case 'ro': {
       const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)
-      const pc = printCurrency(r.currency || 'IDR', r.print_currency, r.fx_rate)
+      const pc = printCurrency(r.currency || 'IDR', r.print_currency, r.fx_rate, r.print_fx_rate)
       const { bound, pages } = bindRO({ signerName: r.signer_name || 'Harjady Halim', signerTitle: r.signer_title || 'Director', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, cur: pc.cur,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: convert(i.unit_price, pc) })), commentLines: [...r.comments.filter(Boolean), ...(pc.converted ? [rateLine(pc)] : [])], discount: convert(r.discount, pc), vatRate: r.vat_rate })
       return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: gridPages(RO_SPEC, bound, pages), note: pc.converted ? `Discount mengurangi total sebelum PPN. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Discount mengurangi total sebelum PPN.' }
@@ -82,7 +82,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const arch = revArg !== undefined ? await must<QuotationRevision>(sb().from('quotation_revisions').select('*').eq('quotation_id', qid).eq('rev', Number(revArg)).single()) : null
       const q = arch ? { ...arch.header, rev: arch.rev } : await one<Quotation>('quotations', qid)
       const it = arch ? [...arch.items].sort((a, b) => a.line_no - b.line_no) : await many<QuotationItem>('quotation_items', 'quotation_id', qid)
-      const pc = printCurrency(q.currency, q.print_currency, q.fx_rate)
+      const pc = printCurrency(q.currency, q.print_currency, q.fx_rate, q.print_fx_rate)
       const no = quoteNo(q)
       const p: RQPrint = { no, date: q.quote_date, issuer: q.issuer ?? { name: '', address: '', phone: '', email: '' }, preparedTitle: q.prepared_by_title ?? '', preparedSig: q.prepared_signature, customerName: q.customer_signer_name || undefined, customerSig: q.customer_signature, customerLines: customerLines(q.customer_snapshot), attention: q.attention, reference: q.reference, validUntil: q.valid_until ?? '',
         paymentTerms: q.payment_terms, preparedBy: q.prepared_by_name, cur: pc.cur, items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, uom: i.uom, unitPrice: convert(i.unit_price, pc), tat: i.tat, note: i.note, section: i.section })), conditions: [...q.conditions, ...(pc.converted ? [rateLine(pc)] : [])], taxRate: q.tax_rate, workPackage: q.type === 'RQ' ? q.work_package ?? undefined : undefined,

@@ -18,7 +18,7 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
-import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 
@@ -42,7 +42,7 @@ export default function QuotationForm() {
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as string, tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
-  const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [wp, setWp] = useState<WorkPackage>({})
   const [intro, setIntro] = useState(DEFAULT_INTRO)
   const [closing, setClosing] = useState('')
@@ -52,7 +52,7 @@ export default function QuotationForm() {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv({ print_currency: d.q.print_currency ?? '', fx_rate: d.q.fx_rate ? Number(d.q.fx_rate) : 0 }); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: !i.part_number_id, category: '', manufacturer: '', pn_note: '' })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
@@ -64,11 +64,10 @@ export default function QuotationForm() {
   const toggleCond = (c: string) => setH((x) => { const ls = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: (ls.includes(c) ? ls.filter((y) => y !== c) : [...ls, c]).join('\n') } })
   const applyTpl = (ls: string[]) => setH((x) => { const cur = x.conditions.split('\n').map((y) => y.trim()).filter(Boolean); return { ...x, conditions: [...cur, ...ls.filter((l) => !cur.includes(l))].join('\n') } })
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
-  /** Harga jual = Harga modal (IDR) × (1 + Markup %), dikonversi ke mata uang quotation (USD memakai kurs cetak). */
+  /** Harga jual = Harga modal (IDR) × (1 + Markup %), dikonversi ke mata uang quotation memakai kurs dokumen (Rp per 1 mata uang harga). */
   const sellPrice = (cost: number, m: number) => {
     const idr = cost * (1 + (m || 0) / 100)
-    if (h.currency === 'USD') return cv.fx_rate > 0 ? Math.round((idr / cv.fx_rate) * 100) / 100 : null
-    if (h.currency !== 'IDR') return null   // EUR/GBP/SGD/AUD: belum ada kurs di quotation, Unit price diisi manual
+    if (h.currency !== 'IDR') return cv.fx_rate > 0 ? Math.round((idr / cv.fx_rate) * 100) / 100 : null
     return Math.round(idr * 100) / 100
   }
   const setCost = (i: number, p: Partial<Pick<Line, 'cost_price' | 'markup_pct'>>) => {
@@ -91,7 +90,7 @@ export default function QuotationForm() {
     if (type === 'SQ' && !h.subject.trim()) return setErr('Perihal wajib diisi.')
     if (!issuer.name.trim()) return setErr('Nama perusahaan (PT) penerbit wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
-    if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
+    if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
     const noPn = lines.findIndex((l) => !l.isNew && !l.part_number_id)
     if (noPn >= 0) return setErr(`Baris ${noPn + 1}: pilih PN dari Master, atau klik «PN baru» untuk mengajukannya ke Engineering.`)
     const bad = lines.findIndex((l) => (!l.part_number_id && (!l.pn.trim() || !l.description.trim())) || !(l.qty > 0) || l.unit_price < 0)
@@ -103,7 +102,7 @@ export default function QuotationForm() {
         p_items: lines.map((l) => ({ ...(l.isNew ? { category: l.category || null, manufacturer: l.manufacturer, pn_note: l.pn_note } : {}), part_number_id: l.isNew ? null : l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.unit_price, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section, cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
       })
       const cp = currencyPayload(cv, h.currency)
-      if (cp.print_currency || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
+      if (cp.print_currency || cp.fx_rate || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
       const nNew = lines.filter((l) => !l.part_number_id).length
       toast('success', nNew ? `Draft disimpan. ${nNew} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.` : id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
     } catch (e) { setErr((e as Error).message) }
@@ -133,9 +132,9 @@ export default function QuotationForm() {
             <Field label="Valid until">{(fid) => <input id={fid} type="date" className="input" value={h.valid_until} onChange={(e) => setH({ ...h, valid_until: e.target.value })} />}</Field>
             <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
             <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
-            <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
-            <PrintCurrencyFields table="quotations" currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
+            <PrintCurrencyFields table="quotations" showPriceRate currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
           </div>
         </Card>
         {type === 'RQ' && <Card title="Work Package" subtitle="Tercetak di bawah blok customer (contoh RQ.459). Kosongkan bila tidak dipakai.">
@@ -187,9 +186,8 @@ export default function QuotationForm() {
                       <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" step="any" className="input" value={l.markup_pct} onChange={(e) => setCost(i, { markup_pct: Number(e.target.value) })} />}</Field>
                       <div className="flex flex-wrap items-center gap-2 text-[12.5px] sm:col-span-2 lg:col-span-7">
                         {l.part_number_id && <Button size="sm" v="secondary" icon={Calculator} busy={act.busy} onClick={() => void loadCost(i)}>Ambil harga modal stok</Button>}
-                        {l.cost_price > 0 && (h.currency !== 'IDR' && h.currency !== 'USD' ? <span className="text-amber-700">Harga jual tidak dihitung otomatis untuk {h.currency} (kurs hanya Rp per 1 USD); isi Unit price manual.</span>
-                          : h.currency === 'USD' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi kurs (Rp per 1 USD) pada Header agar harga jual dihitung.</span>
-                          : <span className="text-ink-500">Harga jual = {fmtMoney(l.cost_price, 'IDR')} × {1 + (l.markup_pct || 0) / 100}{h.currency === 'USD' ? ` ÷ ${cv.fx_rate}` : ''} → Unit price</span>)}
+                        {l.cost_price > 0 && (h.currency !== 'IDR' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi Kurs (Rp per 1 {h.currency}) pada Header agar harga jual dihitung.</span>
+                          : <span className="text-ink-500">Harga jual = {fmtMoney(l.cost_price, 'IDR')} × {1 + (l.markup_pct || 0) / 100}{h.currency !== 'IDR' ? ` ÷ ${cv.fx_rate}` : ''} → Unit price</span>)}
                       </div>
                     </div>
                     <div className="sm:col-span-6 lg:col-span-12"><PriceHistory key={`${l.part_number_id ?? ''}|${l.pn}`} pn={l.pn} partNumberId={l.part_number_id} excludeQuotationId={id} onUse={(n) => setL(i, { unit_price: n })} /></div>

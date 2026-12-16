@@ -20,7 +20,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
-import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { CurrencyPanel, PrintCurrencyFields, currencyError, currencyPayload, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
@@ -93,7 +93,7 @@ function RoForm() {
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState<string | null>(null)
-  const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
   const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_pn, header_sn, header_description, mt_items!mt_items_mt_id_fkey(*)')
     .eq('stage', 'Approved').eq('mt_kind', 'RO').order('mt_date', { ascending: true }).limit(200))).filter((m) => m.mt_items.some((i) => roRest(i) > 0)), [])
@@ -121,7 +121,7 @@ function RoForm() {
     if (!used.length) return setErr('RO minimal berisi satu item dari Material Ticket jenis RO yang disetujui.')
     const bad = used.find((l) => !(l.qty > 0) || l.qty > roRest(l.item) || l.unit_price < 0)
     if (bad) return setErr(`${bad.item.pn} (MT ${bad.mt.no}): qty harus > 0 dan ≤ sisa MT (${fmtQty(roRest(bad.item))}); harga ≥ 0.`)
-    if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
+    if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
     try {
       const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
         p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks, unit_price: l.unit_price })) })
@@ -153,7 +153,7 @@ function RoForm() {
             {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference')}{txt('eo_no', 'No. EO (Engineering Order)')}
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}
-            <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="repair_orders" currency={cur} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
             <Field label="PPN (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <MoneyInput id={id} value={h.discount} onChange={(n) => setH({ ...h, discount: n })} />}</Field>
@@ -234,7 +234,7 @@ function RoDetail() {
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
         </Card>
-        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
+        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
         <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />

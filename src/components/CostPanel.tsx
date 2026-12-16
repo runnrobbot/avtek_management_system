@@ -39,7 +39,7 @@ export function CostPanel({ doc, id, currency, rate, otherCosts, stamp, canEdit:
         {cost.loading && !c ? <Spinner /> : cost.error ? <Alert kind="error">{cost.error.message}</Alert> : c && (
           <dl className="max-w-md space-y-1 text-[13px]">
             {row(doc === 'po' ? `Grand Total PO (${c.currency})` : `Nilai barang (Total ${c.currency})`, fmtMoney(c.total, c.currency))}
-            {c.currency !== 'IDR' && row('Kurs', c.rate ? `Rp ${Number(c.rate).toLocaleString('id-ID')}${c.rate_source === 'print' ? ' (kurs cetak)' : ''}` : 'belum diisi')}
+            {c.currency !== 'IDR' && row('Kurs', c.rate ? `Rp ${Number(c.rate).toLocaleString('id-ID')}${c.rate_source === 'print' ? ' (kurs dokumen)' : ''}` : 'belum diisi')}
             {row(doc === 'po' ? 'Grand Total PO (IDR)' : 'Nilai barang (IDR)',c.goods_idr == null ? '-' : idr(c.goods_idr))}
             {doc === 'ro' && row('Freight Cost Ekspor', idr(c.exp_freight))}
             {row(doc === 'ro' ? 'Freight Cost Impor' : 'Freight Cost', idr(c.freight))}
@@ -54,7 +54,7 @@ export function CostPanel({ doc, id, currency, rate, otherCosts, stamp, canEdit:
         footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button icon={Calculator} busy={act.busy} onClick={() => void save()}>Simpan</Button></>}>
         <div className="space-y-4">
           <p className="text-[13px] text-ink-500">Freight Cost, Duty Tax, dan Biaya PH & Storage diisi pada Exim dan Isian tambahan. Di sini kurs dan biaya lain (mis. handling, asuransi, biaya bank) dalam IDR.</p>
-          {currency !== 'IDR' && <Field label={`Kurs (Rp per 1 ${currency})`} hint={currency === 'USD' ? 'Kosong = memakai kurs cetak bila ada.' : undefined}>{(fid) => <MoneyInput id={fid} value={fx} onChange={setFx} />}</Field>}
+          {currency !== 'IDR' && <Field label={`Kurs (Rp per 1 ${currency})`} hint="Kosong = memakai kurs dokumen (Mata uang cetak) bila ada.">{(fid) => <MoneyInput id={fid} value={fx} onChange={setFx} />}</Field>}
           <div className="space-y-2">{oc.map((o, i) => (
             <div key={i} className="grid grid-cols-[1fr_10rem_auto] items-end gap-2">
               <Field label={i === 0 ? 'Biaya lain-lain' : ''}>{(fid) => <input id={fid} className="input" value={o.label} placeholder="Nama biaya" onChange={(e) => setOc(oc.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} />}</Field>

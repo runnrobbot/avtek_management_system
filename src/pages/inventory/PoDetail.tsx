@@ -86,7 +86,7 @@ export default function PoDetail() {
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
           </dl>
         </Card>
-        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} total={tot.total} canEdit={false} onSaved={reload} />
+        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} printRate={o.print_fx_rate} total={tot.total} canEdit={false} onSaved={reload} />
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Ubah lewat tombol Edit PO." canEdit={false} onSaved={reload}
           fields={[{ key: 'bill_lines', label: '(5) Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: '(6) Ship To (per baris)', type: 'lines', hint: 'Baris email (terakhir) dicetak setelah Attn.' },
             { key: 'ship_attn', label: 'Attn — Ship To' }, { key: 'external_ref', label: 'External Ref', type: 'area' },

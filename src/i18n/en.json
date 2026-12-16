@@ -2436,5 +2436,17 @@
 "UOM Master": "Master UOM",
 "(kurs hanya Rp per 1 USD); isi Unit price manual.": "(the rate is only IDR per 1 USD); fill in the Unit price manually.",
 "Harga jual tidak dihitung otomatis untuk": "Selling price is not calculated automatically for",
-"Mata uang harus USD, EUR, GBP, IDR, SGD, atau AUD.": "Currency must be USD, EUR, GBP, IDR, SGD, or AUD."
+"Mata uang harus USD, EUR, GBP, IDR, SGD, atau AUD.": "Currency must be USD, EUR, GBP, IDR, SGD, or AUD.",
+"(kurs dokumen)": "(document rate)",
+") pada Header agar harga jual dihitung.": ") in the Header so the selling price can be calculated.",
+"1 {0} = Rp {1}": "1 {0} = Rp {1}",
+"Isi Kurs (Rp per 1": "Fill in the Exchange rate (Rp per 1",
+"Kosong = kurs dokumen (Rp per 1 {0}) bila ada.": "Empty = document rate (Rp per 1 {0}) if any.",
+"Kosong = memakai kurs dokumen (Mata uang cetak) bila ada.": "Empty = use the document rate (Print currency) if any.",
+"Kurs (Rp per 1 {0}) wajib diisi dan lebih dari 0.": "Exchange rate (Rp per 1 {0}) is required and must be greater than 0.",
+"Kurs (Rp per 1 {0}) wajib diisi untuk mencetak dalam {1}.": "Exchange rate (Rp per 1 {0}) is required to print in {1}.",
+"kurs terakhir dipakai Rp {0}": "last rate used Rp {0}",
+"Mata uang cetak harus USD, EUR, GBP, IDR, SGD, atau AUD.": "Print currency must be USD, EUR, GBP, IDR, SGD, or AUD.",
+"Opsional: dipakai untuk menghitung harga jual dari harga modal.": "Optional: used to calculate the selling price from the cost price.",
+"Total tercetak ≈ {0}": "Printed total ≈ {0}"
 }

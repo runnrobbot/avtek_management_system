@@ -15,7 +15,7 @@ import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
-import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 
@@ -44,7 +44,7 @@ export default function PoEdit() {
   const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined, project_name: '', project_code: '', ph_storage_cost: 0 })
   const [ei, setEi] = useState({ pib_cn: '', imp_shipper: '', imp_awb: '', imp_ship_date: '', freight_cost: 0, duty_tax: 0, exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
-  const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [refTouched, setRefTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function PoEdit() {
     setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined, project_name: o.project_name ?? '', project_code: o.project_code ?? '', ph_storage_cost: Number(o.ph_storage_cost ?? 0) })
     setEi({ pib_cn: o.pib_cn ?? '', imp_shipper: o.imp_shipper, imp_awb: o.imp_awb, imp_ship_date: o.imp_ship_date ?? '', freight_cost: Number(o.freight_cost ?? 0), duty_tax: Number(o.duty_tax ?? 0), exim_note: o.exim_note })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
-    setCv({ print_currency: o.print_currency ?? '', fx_rate: Number(o.fx_rate ?? 0) })
+    setCv(currencyState(o))
   }, [data])
 
   const searchMt = useCallback(async (q: string): Promise<Option[]> => {
@@ -92,7 +92,7 @@ export default function PoEdit() {
     if (!lines.length) return setErr('PO minimal berisi satu item.')
     const bad = lines.find((l) => !(l.qty > 0) || l.unit_price < 0)
     if (bad) return setErr(`${bad.pn}: qty harus > 0; harga ≥ 0.`)
-    if (cv.print_currency && cv.print_currency !== cur && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
+    if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
     const header: Record<string, unknown> = { ...h, vendor_lines: split(String(h.vendor_lines)), vendor_id: vendor.id }
     if (!refTouched) delete header.internal_ref   // Internal REF otomatis dari nomor MT bila tidak diubah
     try {
@@ -117,7 +117,7 @@ export default function PoEdit() {
             <Field label="Alamat vendor (per baris, dicetak)" className="sm:col-span-2">{(fid) => <textarea id={fid} className="input min-h-24" value={String(h.vendor_lines)} onChange={(e) => setH({ ...h, vendor_lines: e.target.value })} />}</Field>
             {txt('reference', '(3) REF', 'sm:col-span-2')}{txt('buyer', '(7) Buyer')}{txt('method', '(9) Shipping Method')}
             {txt('ship_via', '(8) Ship Via', 'sm:col-span-2', true)}{txt('terms', '(10) Terms')}{txt('fob', '(11) FOB')}
-            <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={cur} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label="Vat (%)" hint="Dicetak hanya bila lebih dari 0.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={Number(h.vat_rate)} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             {CHARGES.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}>{(fid) => <MoneyInput id={fid} value={Number(h[k])} onChange={(n) => setH({ ...h, [k]: n })} />}</Field>)}
@@ -184,7 +184,7 @@ export default function PoEdit() {
             <Field label="Freight Cost (IDR)">{(fid) => <MoneyInput id={fid} value={ei.freight_cost} onChange={(n) => setEi({ ...ei, freight_cost: n })} />}</Field>
             <Field label="Duty Tax (IDR)">{(fid) => <MoneyInput id={fid} value={ei.duty_tax} onChange={(n) => setEi({ ...ei, duty_tax: n })} />}</Field>
             <Field label="Catatan Exim" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={ei.exim_note} onChange={(e) => setEi({ ...ei, exim_note: e.target.value })} />}</Field>
-            {cur !== 'IDR' && <Field label={`Kurs biaya (Rp per 1 ${cur})`} hint="Kosong = kurs cetak (USD).">{(fid) => <MoneyInput id={fid} value={cost.cost_fx_rate} onChange={(n) => setCost({ ...cost, cost_fx_rate: n })} />}</Field>}
+            {cur !== 'IDR' && <Field label={`Kurs biaya (Rp per 1 ${cur})`} hint={`Kosong = kurs dokumen (Rp per 1 ${cur}) bila ada.`}>{(fid) => <MoneyInput id={fid} value={cost.cost_fx_rate} onChange={(n) => setCost({ ...cost, cost_fx_rate: n })} />}</Field>}
             <div className="space-y-2 sm:col-span-2 lg:col-span-4">
               <p className="text-[12px] font-semibold text-ink-600">Biaya lain-lain (IDR)</p>
               {cost.other_costs.map((c, i) => <div key={i} className="flex items-center gap-2">

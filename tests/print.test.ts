@@ -7,17 +7,26 @@ import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint
 import { PODoc, poPageItems } from '@/print/PoDoc'
 import { GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO } from '@/forms/dto'
-import { convert, printCurrency, rateLine } from '@/lib/currency'
+import { convert, printCurrency, rateLine, ratesNeeded } from '@/lib/currency'
 
 describe('Konversi mata uang cetak', () => {
-  it('IDR → USD dan USD → IDR memakai kurs dokumen; tanpa kurs atau EUR tidak dikonversi', () => {
-    const a = printCurrency('IDR', 'USD', 16250)
+  it('IDR → USD dan USD → IDR memakai kurs dokumen; tanpa kurs tidak dikonversi', () => {
+    const a = printCurrency('IDR', 'USD', null, 16250)
     expect(a).toMatchObject({ cur: 'USD', converted: true }); expect(convert(26182500, a)).toBe(1611.23)
+    expect(printCurrency('IDR', 'USD', 16250).cur).toBe('USD')   // data lama: kurs di fx_rate
     const b = printCurrency('USD', 'IDR', 16000); expect(b.cur).toBe('IDR'); expect(convert(10.5, b)).toBe(168000)
     expect(printCurrency('IDR', 'USD', null)).toMatchObject({ cur: 'IDR', converted: false })
-    expect(printCurrency('EUR', 'USD', 17000)).toMatchObject({ cur: 'EUR', converted: false })
     expect(printCurrency('IDR', null, 16000).converted).toBe(false)
     expect(rateLine(a)).toBe('Exchange rate: 1 USD = IDR 16.250')
+  })
+  it('Konversi silang lewat kurs Rupiah: USD → EUR, IDR → GBP, AUD → SGD', () => {
+    const c = printCurrency('USD', 'EUR', 16000, 17600)
+    expect(c).toMatchObject({ cur: 'EUR', converted: true }); expect(convert(110, c)).toBe(100)
+    expect(rateLine(c)).toBe('Exchange rate: 1 USD = IDR 16.000; 1 EUR = IDR 17.600')
+    expect(printCurrency('USD', 'EUR', 16000, null)).toMatchObject({ cur: 'USD', converted: false })   // kurs EUR belum diisi
+    expect(convert(41000, printCurrency('IDR', 'GBP', null, 20500))).toBe(2)
+    expect(convert(10, printCurrency('AUD', 'SGD', 10500, 12000))).toBe(8.75)
+    expect(ratesNeeded('IDR', 'USD')).toEqual(['USD']); expect(ratesNeeded('USD', 'EUR')).toEqual(['USD', 'EUR']); expect(ratesNeeded('EUR', 'EUR')).toEqual([])
   })
   it('cetak RO memakai mata uang dokumen (bukan selalu IDR); SQ USD tampil 2 desimal', () => {
     const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'USD', items: [{ desc: 'A', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 1611.23 }], commentLines: [], discount: 0, vatRate: 0 })

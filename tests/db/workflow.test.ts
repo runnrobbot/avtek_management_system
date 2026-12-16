@@ -883,8 +883,10 @@ describe('Mata uang cetak & kurs per dokumen', () => {
     const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'Kurs' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 16250000 }]])
     await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD' }]), /Kurs/)
     await fails(t.rpc(u.purchasing, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16250 }]), /tidak berwenang|Akses ditolak/)
-    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16250 }])
-    expect(await t.one<{ print_currency: string; fx_rate: string }>(u.sales, 'select print_currency, fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: '16250.00' })
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', print_fx_rate: 16250 }])
+    expect(await t.one(u.sales, 'select print_currency, fx_rate, print_fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: null, print_fx_rate: '16250.00' })
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16300 }])   // klien lama: kurs di fx_rate → print_fx_rate
+    expect((await t.one<{ r: string }>(u.sales, 'select print_fx_rate::text r from public.quotations where id = $1', [q])).r).toBe('16300.00')
     await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'IDR' }])   // sama dengan mata uang harga = tanpa konversi
     expect((await t.one<{ p: string | null }>(u.sales, 'select print_currency p from public.quotations where id = $1', [q])).p).toBeNull()
     await approvePn(q); await t.rpc(u.sales, 'quotation_transition', [q, 'Submitted', '', null, ''])
@@ -893,11 +895,15 @@ describe('Mata uang cetak & kurs per dokumen', () => {
   it('PO/RO: Purchasing; mata uang harga RO terkunci setelah ada penerimaan; tercatat di audit', async () => {
     await t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'IDR', fx_rate: 16000 }])   // PO dalam USD dicetak IDR
     expect((await t.one<{ p: string }>(u.purchasing, 'select print_currency p from public.purchase_orders where id = $1', [id.po])).p).toBe('IDR')
-    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'EUR', fx_rate: 1 }]), /IDR atau USD/)
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'EUR' }]), /Rp per 1 EUR/)   // USD → EUR: kurs Rp/EUR wajib
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'JPY', print_fx_rate: 100 }]), /Mata uang cetak harus/)
+    await t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'EUR', print_fx_rate: 17600 }])   // kurs USD tetap dari isian sebelumnya
+    expect(await t.one(u.purchasing, 'select print_currency, fx_rate::text, print_fx_rate::text from public.purchase_orders where id = $1', [id.po])).toEqual({ print_currency: 'EUR', fx_rate: '16000.00', print_fx_rate: '17600.00' })
+    await t.rpc(u.purchasing, 'doc_set_currency', ['po', id.po, { print_currency: 'IDR', fx_rate: 16000 }])
     await fails(t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { currency: 'USD' }]), /sudah ada penerimaan/)
-    await t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { print_currency: 'USD', fx_rate: 15800.5 }])
-    const r = await t.one<{ currency: string; print_currency: string; fx_rate: string }>(u.purchasing, 'select currency, print_currency, fx_rate::text from public.repair_orders where id = $1', [id.ro])
-    expect(r).toEqual({ currency: 'IDR', print_currency: 'USD', fx_rate: '15800.50' })
+    await t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { print_currency: 'USD', print_fx_rate: 15800.5 }])
+    const r = await t.one(u.purchasing, 'select currency, print_currency, print_fx_rate::text from public.repair_orders where id = $1', [id.ro])
+    expect(r).toEqual({ currency: 'IDR', print_currency: 'USD', print_fx_rate: '15800.50' })
     const a = await t.one<{ action: string }>(u.maintenance_manager, `select action from public.audit_log where doc_type = 'ro' and doc_id = $1 order by id desc limit 1`, [id.ro])
     expect(a.action).toBe('Update Currency')
     await fails(t.rpc(u.store, 'doc_set_currency', ['ro', id.ro, { print_currency: 'IDR' }]), /tidak berwenang|Akses ditolak/)
@@ -905,13 +911,19 @@ describe('Mata uang cetak & kurs per dokumen', () => {
   it('Pilihan mata uang harga: USD, EUR, GBP, IDR, SGD, AUD (0075)', async () => {
     const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'GBP', currency: 'GBP' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 10 }]])
     expect((await t.one<{ c: string }>(u.sales, 'select currency c from public.quotations where id = $1', [q])).c).toBe('GBP')
-    await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16000 }]), /tidak dapat dikonversi/)
+    await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', print_fx_rate: 16000 }]), /Rp per 1 GBP/)   // 0076: GBP → USD butuh kurs GBP & USD
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 20500, print_fx_rate: 16000 }])
+    expect(await t.one(u.sales, 'select print_currency, fx_rate::text, print_fx_rate::text from public.quotations where id = $1', [q])).toEqual({ print_currency: 'USD', fx_rate: '20500.00', print_fx_rate: '16000.00' })
+    await t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: null, fx_rate: 20600 }])   // tanpa konversi: kurs harga tetap disimpan (harga jual dari harga modal)
+    expect(await t.one(u.sales, 'select print_currency, fx_rate::text, print_fx_rate from public.quotations where id = $1', [q])).toEqual({ print_currency: null, fx_rate: '20600.00', print_fx_rate: null })
     await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'JPY', currency: 'JPY' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 10 }]]), /currency_list_chk|check/)
     const po = (await t.one<{ id: string }>(u.purchasing, `select o.id from public.purchase_orders o where o.status <> 'Cancelled'
       and not exists (select 1 from public.rn_items r join public.po_items i on i.id = r.po_item_id where i.po_id = o.id) order by o.no limit 1`)).id
-    await t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'AUD' } }, null])
+    await t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'AUD' }, currency: { print_currency: 'SGD', fx_rate: 10500, print_fx_rate: 12000 } }, null])
+    expect(await t.one(u.purchasing, 'select currency, print_currency, fx_rate::text from public.purchase_orders where id = $1', [po])).toEqual({ currency: 'AUD', print_currency: 'SGD', fx_rate: '10500.00' })
+    expect((await t.sql<{ c: { rate: number; rate_source: string } }>(`select public._doc_cost('po', $1) c`, [po]))[0].c).toMatchObject({ rate: 10500, rate_source: 'print' })   // harga modal: kurs dokumen untuk semua mata uang
     await t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'GBP' } }, null])
-    expect((await t.one<{ c: string }>(u.purchasing, 'select currency c from public.purchase_orders where id = $1', [po])).c).toBe('GBP')
+    expect(await t.one(u.purchasing, 'select currency, print_currency, fx_rate from public.purchase_orders where id = $1', [po])).toEqual({ currency: 'GBP', print_currency: null, fx_rate: null })   // kurs AUD tidak terbawa ke GBP
     await fails(t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'JPY' } }, null]), /USD, EUR, GBP, IDR, SGD, atau AUD/)
     await fails(t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { currency: 'JPY' }]), /USD, EUR, GBP, IDR, SGD, atau AUD/)
   })

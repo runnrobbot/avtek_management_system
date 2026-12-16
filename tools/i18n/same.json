@@ -945,5 +945,8 @@
 "Unit",
 "update public.%I set uom = public._uom_norm(uom) where public._uom_norm(uom) <> uom and public._uom_norm(uom) <> %L",
 "(7) Date RN",
-"public.%I"
+"public.%I",
+"1 {0} = IDR {1}",
+"Exchange rate: {0}",
+"update public.%I set print_fx_rate = fx_rate, fx_rate = null where currency = %L and print_currency is not null and print_currency <> currency and print_fx_rate is null"
 ]

@@ -15,7 +15,7 @@ import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
-import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
+import { PrintCurrencyFields, currencyError, currencyPayload, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
@@ -53,7 +53,7 @@ export default function PoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([])
   const [pf, setPf] = useState({ ship_attn: '', bill_lines: PO_DEFAULTS.bill_lines.join('\n'), ship_lines: PO_DEFAULTS.ship_lines.join('\n'), external_ref: PO_DEFAULTS.external_ref, delivery_docs: PO_DEFAULTS.delivery_docs })
-  const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
+  const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [h, setH] = useState({ reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0, comments: '', internal_note: '' })
   // isian per PO (bila terbit lebih dari satu PO): Other, Vat, dan currency dapat berbeda per vendor; nilai awal dari isian ketentuan
   const [gset, setGset] = useState<Record<string, GSet>>({})
@@ -118,7 +118,7 @@ export default function PoForm() {
     if (noMoq) return setErr(`${noMoq.item.pn} (MT ${noMoq.mt.no}): qty melebihi kebutuhan MT, isi alasan MOQ.`)
     const badMt = ml.find((l) => !(l.qty > 0) || l.unit_price < 0)
     if (poGroups.some(([k]) => otherOf(k) < 0 || CHARGES.some(([c]) => chgOf(k, c) < 0))) return setErr('Disc, Shipping Cost, Bank fee, dan Misc Charges / Hazmat Fee tidak boleh negatif.')
-    if (cv.print_currency && cv.print_currency !== h.currency && !(cv.fx_rate > 0)) return setErr('Kurs (Rp per 1 USD) wajib diisi untuk mencetak dalam mata uang lain.')
+    if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0; harga ≥ 0.`)
     // satu PO per vendor: tiap PO punya nomor sendiri, satu vendor, dan hanya item vendor itu
     try {
@@ -228,7 +228,7 @@ export default function PoForm() {
             <Field label="Method">{(id) => <input id={id} className="input" value={h.method} onChange={(e) => setH({ ...h, method: e.target.value })} />}</Field>
             <Field label="Terms">{(id) => <input id={id} className="input" value={h.terms} onChange={(e) => setH({ ...h, terms: e.target.value })} />}</Field>
             <Field label="FOB">{(id) => <input id={id} className="input" value={h.fob} onChange={(e) => setH({ ...h, fob: e.target.value })} />}</Field>
-            <Field label={poGroups.length > 1 ? 'Currency (nilai awal tiap PO)' : 'Currency'} >{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label={poGroups.length > 1 ? 'Currency (nilai awal tiap PO)' : 'Currency'} >{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label={poGroups.length > 1 ? 'Vat (%) (nilai awal tiap PO)' : 'Vat (%)'} >{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             {poGroups.length <= 1 && <>
