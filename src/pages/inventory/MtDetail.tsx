@@ -16,6 +16,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
+import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { PrintButton } from '@/print/PrintPreview'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
@@ -255,7 +256,9 @@ export default function MtDetail() {
               <div className="flex justify-end sm:col-span-2 lg:col-span-2">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
               <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
-          <Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
+          <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
+            <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks']} rule="required"
+              onAdd={(its: ImportedItem[]) => setEd((e) => e && { ...e, items: mergeImported(e.items, (x) => !x.id && !x.part_number_id, its.map(({ row: r, pn: p }, k) => ({ key: `i${Date.now()}-${k}`, part_number_id: p!.id, pn: p!.pn, uom: r.uom || p!.uom, qty: r.qty, sn: r.sn, remarks: r.remarks, locked: false, min: 0 }))) })} /></div>
         </div>}
       </Modal>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan.')} />

@@ -22,6 +22,7 @@ import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
 import { UomInput } from '@/components/Uom'
+import { ItemImportButton, mergeImported } from '@/components/ItemImport'
 
 function DoList() {
   const nav = useNavigate(); const { role } = useAuth()
@@ -130,7 +131,12 @@ function DoForm() {
             </div>
           </div>
         </Card>
-        <Card title="Item" actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button>}>
+        <Card title="Item" actions={<><ItemImportButton title="Delivery Order" fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks']} rule="free"
+            onAdd={(its) => { setLines((x) => mergeImported(x, (l) => !l.pn.trim() && !l.description.trim(), its.map(({ row: r, pn: p }): Line => p
+              ? { part_number_id: p.id, pn: p.pn, description: p.description, sn: r.sn, qty: r.qty, uom: r.uom || p.uom, remarks: r.remarks }
+              : { part_number_id: null, pn: r.pn.trim(), description: r.description, sn: r.sn, qty: r.qty, uom: r.uom || 'Each', remarks: r.remarks })))
+              toast('success', `${its.length} item ditambahkan dari Excel.`) }} />
+          <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button></>}>
           <Alert kind={comp ? 'info' : 'warn'}>{comp
             ? 'DO US Component tidak mengubah stok (barang customer).'
             : roId

@@ -15,6 +15,7 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { JoPicker, PnPicker, QuotationPicker } from '@/components/shared'
 import { MT_SOURCE_LABEL } from './MtList'
 import { UomInput } from '@/components/Uom'
+import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 
 interface NewPn { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }
 /** newPn terisi = PN belum ada di Master; diketik pemohon, baris MT berstatus PENDING sampai Engineering mendaftarkannya. */
@@ -77,6 +78,17 @@ export default function MtForm() {
     setL(i, { pn: p, uom: p?.uom ?? '', avail: undefined })
     if (p) await loadAvail(i, p, p.uom)
   }
+  // Import Excel: PN terdaftar → baris Master (stok eligible dimuat); PN belum terdaftar → PN baru (PENDING Engineering)
+  const addImported = (its: ImportedItem[]) => {
+    const added = its.map(({ row: r, pn: p }): Line => p
+      ? { ...blank(), pn: p, uom: r.uom || p.uom, qty: r.qty, sn: r.sn, remarks: r.remarks }
+      : { ...blank(), newPn: { ...blankPn(), pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer }, qty: r.qty, sn: r.sn, remarks: r.remarks })
+    const next = mergeImported(lines, (l) => !l.pn && !l.newPn, added)
+    setLines(next)
+    next.forEach((l, i) => { if (l.pn && l.avail === undefined) void loadAvail(i, l.pn, l.uom) })
+    const nNew = added.filter((l) => l.newPn).length
+    toast(nNew ? 'warning' : 'success', `${added.length} item ditambahkan dari Excel${nNew ? `; ${nNew} PN baru berstatus PENDING sampai diverifikasi Engineering` : ''}.`)
+  }
   const submit = () => act.run(async () => {
     setErr(null)
     if (!source) return setErr('Role Anda tidak dapat menerbitkan MT.')
@@ -125,6 +137,7 @@ export default function MtForm() {
         </Card>
         <Card title="Item material" subtitle="Pilih PN dari Master Part Number. Bila PN belum terdaftar, klik «PN baru» lalu ketik PN-nya; baris tersebut PENDING sampai diverifikasi Engineering. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
           actions={<><Button size="sm" v="ghost" icon={FilePlus2} onClick={() => { setPnErr(null); setPnReq({ pn: '', description: '', uom: 'Each', category: '', manufacturer: '', note: '' }) }}>Ajukan PN baru</Button>
+            <ItemImportButton title="Material Ticket" fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks', 'category', 'manufacturer']} rule="new" onAdd={addImported} />
             <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>

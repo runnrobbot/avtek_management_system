@@ -20,6 +20,7 @@ import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
+import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { CURRENCIES } from '@/lib/currency'
 
 /** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
@@ -73,6 +74,18 @@ export default function QuotationForm() {
   const setCost = (i: number, p: Partial<Pick<Line, 'cost_price' | 'markup_pct'>>) => {
     const l = { ...lines[i], ...p }; const sp = l.cost_price > 0 ? sellPrice(l.cost_price, l.markup_pct) : null
     setL(i, sp == null ? p : { ...p, unit_price: sp })
+  }
+  // Import Excel: PN terdaftar → dari Master; belum terdaftar → PN baru (diajukan ke Engineering saat disimpan). Unit price kosong + harga modal → dihitung dari markup.
+  const addImported = (its: ImportedItem[]) => {
+    const added = its.map(({ row: r, pn: p }): Line => {
+      const base = { ...blank(), qty: r.qty, tat: r.tat, cond: r.cond, note: r.remarks, section: r.section, cost_price: r.cost_price ?? 0, markup_pct: r.markup_pct ?? 0 }
+      const unit_price = r.unit_price ?? (base.cost_price > 0 ? sellPrice(base.cost_price, base.markup_pct) ?? 0 : 0)
+      return p ? { ...base, unit_price, part_number_id: p.id, pn: p.pn, description: p.description, uom: r.uom || p.uom }
+        : { ...base, unit_price, isNew: true, pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer }
+    })
+    setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.isNew && !l.pn.trim(), added))
+    const nNew = added.filter((l) => l.isNew).length
+    toast(nNew ? 'warning' : 'success', `${added.length} item ditambahkan dari Excel${nNew ? `; ${nNew} PN baru diajukan ke Engineering saat quotation disimpan` : ''}.`)
   }
   const loadCost = (i: number) => act.run(async () => {
     const l = lines[i]; if (!l.part_number_id) return
@@ -146,7 +159,9 @@ export default function QuotationForm() {
           <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
         <Card title="Item" subtitle="Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru."
-          actions={<Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>}>
+          actions={<><ItemImportButton title={type} rule="new" onAdd={addImported}
+            fields={['pn', 'description', 'qty', 'uom', 'unit_price', ...(type === 'SQ' ? ['cond' as const] : []), 'tat', 'remarks', 'section', 'cost_price', 'markup_pct', 'category', 'manufacturer']} />
+            <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>
               {lines.map((l, i) => (

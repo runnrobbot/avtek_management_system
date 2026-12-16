@@ -15,6 +15,7 @@ import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { UomInput } from '@/components/Uom'
+import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
@@ -141,7 +142,11 @@ export default function RnForm() {
           </div>
         </Card>
         <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang milik AVTEK yang dikirim ke vendor lewat DO masuk stok lagi saat Accept; komponen customer (US Component) tidak masuk stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
-          actions={src === 'US' && <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button>}>
+          actions={src === 'US' && <><ItemImportButton title="RN US Component" fields={['pn', 'description', 'qty', 'uom', 'sn', 'manufacturer', 'condition', 'expiry', 'store', 'rack']} rule="required"
+            onAdd={(its: ImportedItem[]) => { setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.pn, its.map(({ row: r, pn: p }): Line => ({ ...blankUs(), part_number_id: p!.id, pn: p!.pn, description: p!.description, uom: r.uom || p!.uom,
+              sn: r.sn, qty: r.qty, manufacturer: r.manufacturer || p!.manufacturer || '', condition: r.condition, expiry_date: r.expiry, location: r.store, location_rack: r.rack }))))
+              toast('success', `${its.length} komponen ditambahkan dari Excel. Pilih hasil inspeksi per item.`) }} />
+            <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button></>}>
           {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               {src === 'US' ? <>

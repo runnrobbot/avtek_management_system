@@ -1,14 +1,12 @@
 import { useState } from 'react'
-import { FilePreviewButton } from '@/components/FilePreview'
 import { Archive, FileSpreadsheet, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
-import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, today } from '@/lib/format'
-import { parseCsv } from '@/lib/rules'
 import type { PartNumber, StockOpening as SO } from '@/lib/types'
+import { ItemImportButton, mergeImported } from '@/components/ItemImport'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, EmptyState, Field } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
@@ -19,30 +17,11 @@ import { UomInput } from '@/components/Uom'
 
 interface Line { pn: PartNumber | null; qty: number; /** UOM lot (otomatis dari PN, dapat diganti; stok per PN + UOM). */ uom: string; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; status: 'Available' | 'Hold' }
 const blank = (): Line => ({ pn: null, qty: 1, uom: '', sn: '', batch_lot: '', condition: 'NEW', expiry_date: '', store_location: '', rack: '', status: 'Available' })
-const COLS = ['pn', 'qty', 'uom', 'sn', 'batch_lot', 'condition', 'expiry_date', 'store_location', 'rack', 'status'] as const
 
 function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
-  const [h, setH] = useState({ reference: '', so_date: today(), note: '' }); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null); const [csv, setCsv] = useState<File | null>(null)
+  const [h, setH] = useState({ reference: '', so_date: today(), note: '' }); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
-  const importCsv = async (file: File) => {
-    setErr(null); setCsv(file)
-    const rows = parseCsv(await file.text()); const head = rows[0]?.map((x) => x.toLowerCase())
-    if (!head || head.indexOf('pn') < 0 || head.indexOf('qty') < 0) return setErr('Header CSV wajib memuat kolom pn dan qty.')
-    const ix = Object.fromEntries(COLS.map((c) => [c, head.indexOf(c)]))
-    const codes = [...new Set(rows.slice(1).map((r) => r[ix.pn]).filter(Boolean))]
-    const found: PartNumber[] = []
-    for (let i = 0; i < codes.length; i += 200) found.push(...await must<PartNumber[]>(sb().from('part_numbers').select('*').in('pn', codes.slice(i, i + 200))))
-    const map = new Map(found.map((p) => [p.pn.toUpperCase(), p]))
-    const missing: string[] = []
-    const ls = rows.slice(1).map((r) => {
-      const g = (k: (typeof COLS)[number]) => (ix[k] >= 0 ? r[ix[k]] ?? '' : '')
-      const p = map.get(g('pn').toUpperCase()); if (!p) missing.push(g('pn'))
-      return { ...blank(), pn: p ?? null, qty: Number(g('qty')) || 0, uom: g('uom').trim() || p?.uom || '', sn: g('sn'), batch_lot: g('batch_lot'), condition: g('condition') || 'NEW', expiry_date: /^\d{4}-\d\d-\d\d$/.test(g('expiry_date')) ? g('expiry_date') : '', store_location: g('store_location'), rack: g('rack'), status: g('status').toLowerCase() === 'hold' ? 'Hold' as const : 'Available' as const }
-    })
-    setLines(ls.filter((l) => l.pn))
-    if (missing.length) setErr(`${missing.length} PN tidak terdaftar di Master dan dilewati: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? '…' : ''}. Daftarkan melalui Engineering terlebih dahulu.`)
-  }
   const submit = () => act.run(async () => {
     setErr(null)
     if (!h.reference.trim()) return setErr('Referensi wajib diisi (mis. nomor berita acara stock opname).')
@@ -61,8 +40,6 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Referensi" required hint="Contoh: REF S/O 06/03/2024">{(id) => <input id={id} className="input" value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} />}</Field>
           <Field label="Tanggal">{(id) => <input id={id} type="date" className="input" value={h.so_date} onChange={(e) => setH({ ...h, so_date: e.target.value })} />}</Field>
-          <Field label="Import CSV" hint={`Kolom: ${COLS.join(', ')}`}>{(id) => <label htmlFor={id} className="input flex cursor-pointer items-center gap-2"><FileSpreadsheet size={15} />{csv ? <span className="truncate">{csv.name}</span> : 'Pilih file'}<input id={id} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importCsv(f) }} /></label>}</Field>
-          {csv && <div className="flex items-end sm:col-span-3"><FilePreviewButton file={csv} /><span className="text-[12px] text-ink-500">Isi CSV sudah dimasukkan ke baris di bawah; periksa sebelum Posting.</span></div>}
         </div>
         <div className="space-y-2">{lines.map((l, i) => (
           <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
@@ -77,7 +54,9 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
             <Field label="Rack" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.rack} onChange={(e) => setL(i, { rack: e.target.value })} />}</Field>
             <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
           </div>))}</div>
-        <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>
+        <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>
+          <ItemImportButton title="Saldo Awal" fields={['pn', 'description', 'qty', 'uom', 'sn', 'batch', 'condition', 'expiry', 'store', 'rack', 'status']} rule="required"
+            onAdd={(its) => setLines((x) => mergeImported(x, (l) => !l.pn, its.map(({ row: r, pn: p }): Line => ({ pn: p, qty: r.qty, uom: r.uom || p!.uom, sn: r.sn, batch_lot: r.batch, condition: r.condition || 'NEW', expiry_date: r.expiry, store_location: r.store, rack: r.rack, status: r.status }))))} /></div>
         {err && <Alert kind="error">{err}</Alert>}
       </div>
     </Modal>
