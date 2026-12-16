@@ -24,6 +24,7 @@ import { CurrencyPanel, PrintCurrencyFields, currencyPayload, type CurrencyState
 import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
+import { CURRENCIES } from '@/lib/currency'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -152,7 +153,7 @@ function RoForm() {
             {txt('vendor_name', 'Vendor *', 'sm:col-span-2')}{txt('reference', 'Reference')}{txt('eo_no', 'No. EO (Engineering Order)')}
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}
-            <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="repair_orders" currency={cur} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
             <Field label="PPN (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <MoneyInput id={id} value={h.discount} onChange={(n) => setH({ ...h, discount: n })} />}</Field>

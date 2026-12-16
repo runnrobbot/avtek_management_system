@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
+import { CURRENCIES } from '@/lib/currency'
 
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Impor, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
@@ -116,7 +117,7 @@ export default function PoEdit() {
             <Field label="Alamat vendor (per baris, dicetak)" className="sm:col-span-2">{(fid) => <textarea id={fid} className="input min-h-24" value={String(h.vendor_lines)} onChange={(e) => setH({ ...h, vendor_lines: e.target.value })} />}</Field>
             {txt('reference', '(3) REF', 'sm:col-span-2')}{txt('buyer', '(7) Buyer')}{txt('method', '(9) Shipping Method')}
             {txt('ship_via', '(8) Ship Via', 'sm:col-span-2', true)}{txt('terms', '(10) Terms')}{txt('fob', '(11) FOB')}
-            <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={cur} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label="Vat (%)" hint="Dicetak hanya bila lebih dari 0.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={Number(h.vat_rate)} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             {CHARGES.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}>{(fid) => <MoneyInput id={fid} value={Number(h[k])} onChange={(n) => setH({ ...h, [k]: n })} />}</Field>)}

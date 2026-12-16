@@ -902,6 +902,19 @@ describe('Mata uang cetak & kurs per dokumen', () => {
     expect(a.action).toBe('Update Currency')
     await fails(t.rpc(u.store, 'doc_set_currency', ['ro', id.ro, { print_currency: 'IDR' }]), /tidak berwenang|Akses ditolak/)
   })
+  it('Pilihan mata uang harga: USD, EUR, GBP, IDR, SGD, AUD (0075)', async () => {
+    const q = await t.rpc<string>(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'GBP', currency: 'GBP' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 10 }]])
+    expect((await t.one<{ c: string }>(u.sales, 'select currency c from public.quotations where id = $1', [q])).c).toBe('GBP')
+    await fails(t.rpc(u.sales, 'doc_set_currency', ['quotation', q, { print_currency: 'USD', fx_rate: 16000 }]), /tidak dapat dikonversi/)
+    await fails(t.rpc(u.sales, 'quotation_save', [null, { ...QH, type: 'SQ', customer_id: id.cust, subject: 'JPY', currency: 'JPY' }, [{ part_number_id: id['2606672-4'], qty: 1, unit_price: 10 }]]), /currency_list_chk|check/)
+    const po = (await t.one<{ id: string }>(u.purchasing, `select o.id from public.purchase_orders o where o.status <> 'Cancelled'
+      and not exists (select 1 from public.rn_items r join public.po_items i on i.id = r.po_item_id where i.po_id = o.id) order by o.no limit 1`)).id
+    await t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'AUD' } }, null])
+    await t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'GBP' } }, null])
+    expect((await t.one<{ c: string }>(u.purchasing, 'select currency c from public.purchase_orders where id = $1', [po])).c).toBe('GBP')
+    await fails(t.rpc(u.purchasing, 'po_update', [po, { header: { currency: 'JPY' } }, null]), /USD, EUR, GBP, IDR, SGD, atau AUD/)
+    await fails(t.rpc(u.purchasing, 'doc_set_currency', ['ro', id.ro, { currency: 'JPY' }]), /USD, EUR, GBP, IDR, SGD, atau AUD/)
+  })
 })
 
 describe('Lampiran & Storage', () => {

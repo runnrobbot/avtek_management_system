@@ -18,6 +18,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
+import { CURRENCIES } from '@/lib/currency'
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
@@ -211,7 +212,7 @@ export default function PoForm() {
                   <span>Vat <span className="tabular">{`${vatOf(k)}% ${fmtMoney(gt.vat, cur)}`}</span></span>
                   <b>Grand Total <span className="tabular">{fmtMoney(gt.total, cur)}</span></b></span></div>
               {own(k) && <>
-                <Field label="Currency PO ini">{(id) => <select id={id} className="input" value={cur} onChange={(e) => setG(k, { currency: e.target.value })}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+                <Field label="Currency PO ini">{(id) => <select id={id} className="input" value={cur} onChange={(e) => setG(k, { currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
                 <Field label="Vat (%) PO ini">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={vatOf(k)} onChange={(e) => setG(k, { vat_rate: Number(e.target.value) })} />}</Field>
                 <Field label="Disc PO ini">{(id) => <MoneyInput id={id} value={otherOf(k)} onChange={(n) => setG(k, { other: n })} />}</Field>
                 {CHARGES.map(([c, lbl]) => <Field key={c} label={`${lbl} PO ini`}>{(id) => <MoneyInput id={id} value={chgOf(k, c)} onChange={(n) => setG(k, { [c]: n })} />}</Field>)}
@@ -227,7 +228,7 @@ export default function PoForm() {
             <Field label="Method">{(id) => <input id={id} className="input" value={h.method} onChange={(e) => setH({ ...h, method: e.target.value })} />}</Field>
             <Field label="Terms">{(id) => <input id={id} className="input" value={h.terms} onChange={(e) => setH({ ...h, terms: e.target.value })} />}</Field>
             <Field label="FOB">{(id) => <input id={id} className="input" value={h.fob} onChange={(e) => setH({ ...h, fob: e.target.value })} />}</Field>
-            <Field label={poGroups.length > 1 ? 'Currency (nilai awal tiap PO)' : 'Currency'} >{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+            <Field label={poGroups.length > 1 ? 'Currency (nilai awal tiap PO)' : 'Currency'} >{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
             <Field label={poGroups.length > 1 ? 'Vat (%) (nilai awal tiap PO)' : 'Vat (%)'} >{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
             {poGroups.length <= 1 && <>

@@ -20,6 +20,7 @@ import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyPayload, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
+import { CURRENCIES } from '@/lib/currency'
 
 /** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string; isNew: boolean; category: MatCategory | ''; manufacturer: string; pn_note: string }
@@ -39,7 +40,7 @@ export default function QuotationForm() {
   }, [id], { live: false })
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
-  const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as 'IDR' | 'USD', tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
+  const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as string, tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
   const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
   const [cv, setCv] = useState<CurrencyState>({ print_currency: '', fx_rate: 0 })
   const [wp, setWp] = useState<WorkPackage>({})
@@ -67,6 +68,7 @@ export default function QuotationForm() {
   const sellPrice = (cost: number, m: number) => {
     const idr = cost * (1 + (m || 0) / 100)
     if (h.currency === 'USD') return cv.fx_rate > 0 ? Math.round((idr / cv.fx_rate) * 100) / 100 : null
+    if (h.currency !== 'IDR') return null   // EUR/GBP/SGD/AUD: belum ada kurs di quotation, Unit price diisi manual
     return Math.round(idr * 100) / 100
   }
   const setCost = (i: number, p: Partial<Pick<Line, 'cost_price' | 'markup_pct'>>) => {
@@ -131,7 +133,7 @@ export default function QuotationForm() {
             <Field label="Valid until">{(fid) => <input id={fid} type="date" className="input" value={h.valid_until} onChange={(e) => setH({ ...h, valid_until: e.target.value })} />}</Field>
             <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
             <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
-            <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value as 'IDR' })}><option>IDR</option><option>USD</option></select>}</Field>
+            <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => setH({ ...h, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
             <PrintCurrencyFields table="quotations" currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
           </div>
@@ -185,7 +187,8 @@ export default function QuotationForm() {
                       <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" step="any" className="input" value={l.markup_pct} onChange={(e) => setCost(i, { markup_pct: Number(e.target.value) })} />}</Field>
                       <div className="flex flex-wrap items-center gap-2 text-[12.5px] sm:col-span-2 lg:col-span-7">
                         {l.part_number_id && <Button size="sm" v="secondary" icon={Calculator} busy={act.busy} onClick={() => void loadCost(i)}>Ambil harga modal stok</Button>}
-                        {l.cost_price > 0 && (h.currency === 'USD' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi kurs (Rp per 1 USD) pada Header agar harga jual dihitung.</span>
+                        {l.cost_price > 0 && (h.currency !== 'IDR' && h.currency !== 'USD' ? <span className="text-amber-700">Harga jual tidak dihitung otomatis untuk {h.currency} (kurs hanya Rp per 1 USD); isi Unit price manual.</span>
+                          : h.currency === 'USD' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi kurs (Rp per 1 USD) pada Header agar harga jual dihitung.</span>
                           : <span className="text-ink-500">Harga jual = {fmtMoney(l.cost_price, 'IDR')} × {1 + (l.markup_pct || 0) / 100}{h.currency === 'USD' ? ` ÷ ${cv.fx_rate}` : ''} → Unit price</span>)}
                       </div>
                     </div>

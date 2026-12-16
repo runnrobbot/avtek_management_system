@@ -2433,5 +2433,8 @@
 "UOM aktif dapat dipilih di Master Part Number dan muncul sebagai saran di dokumen. UOM nonaktif tetap tersimpan pada PN / dokumen lama.": "Active UOMs can be selected in Master Part Number and appear as suggestions in documents. Inactive UOMs stay on existing PNs / documents.",
 "UOM baru": "New UOM",
 "UOM lain": "Other UOM",
-"UOM Master": "Master UOM"
+"UOM Master": "Master UOM",
+"(kurs hanya Rp per 1 USD); isi Unit price manual.": "(the rate is only IDR per 1 USD); fill in the Unit price manually.",
+"Harga jual tidak dihitung otomatis untuk": "Selling price is not calculated automatically for",
+"Mata uang harus USD, EUR, GBP, IDR, SGD, atau AUD.": "Currency must be USD, EUR, GBP, IDR, SGD, or AUD."
 }

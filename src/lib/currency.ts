@@ -2,6 +2,8 @@
    Harga disimpan dalam mata uang harga dokumen; konversi hanya dipakai untuk preview/cetak dan informasi di layar. */
 
 export const CONVERTIBLE = ['IDR', 'USD'] as const
+/** Pilihan mata uang harga dokumen (RQ/SQ, PO, RO); sama dengan public._currency_ok. */
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'IDR', 'SGD', 'AUD'] as const
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
 export interface PrintCurrency { cur: string; factor: number; converted: boolean; rate: number | null }

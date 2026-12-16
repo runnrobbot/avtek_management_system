@@ -4,7 +4,7 @@ import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { fmtMoney } from '@/lib/format'
-import { CONVERTIBLE, convert, printCurrency } from '@/lib/currency'
+import { CONVERTIBLE, CURRENCIES, convert, printCurrency } from '@/lib/currency'
 import { Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
@@ -60,7 +60,7 @@ export function CurrencyPanel({ doc, id, currency, printCur, rate, total, canEdi
       <Modal open={open} onClose={() => setOpen(false)} title="Ubah mata uang cetak"
         footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button busy={act.busy} disabled={!!v.print_currency && v.print_currency !== cur && !(v.fx_rate > 0)} onClick={() => void save()}>Simpan</Button></>}>
         <div className="space-y-4">
-          {editCurrency && <Field label="Mata uang harga" hint="Hanya dapat diubah sebelum ada penerimaan.">{(fid) => <select id={fid} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setV({ ...v, print_currency: '' }) }}>{['IDR', 'USD', 'EUR', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>}</Field>}
+          {editCurrency && <Field label="Mata uang harga" hint="Hanya dapat diubah sebelum ada penerimaan.">{(fid) => <select id={fid} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setV({ ...v, print_currency: '' }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>}
           <PrintCurrencyFields table={table} currency={cur} value={v} onChange={setV} total={total} className="grid gap-4" />
         </div>
       </Modal>
