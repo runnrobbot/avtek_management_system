@@ -2551,5 +2551,7 @@
 "Isian dokumen pengiriman tidak valid.": "The shipping document field is invalid.",
 "Date (diterima customer)": "Date (received by customer)",
 "Tercetak di Date : di atas Received by. Boleh diisi nanti lewat Koreksi.": "Printed at Date : above Received by. Can be filled later through Correction.",
-"Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.{0}": "Entries do not meet the rules. Check the data entered.{0}"
+"Isian belum sesuai aturan. Periksa kembali data yang dimasukkan.{0}": "Entries do not meet the rules. Check the data entered.{0}",
+"Pilih UOM": "Choose UOM",
+"Tidak ada di daftar UOM; \"{0}\" tetap dipakai sesuai ketikan.": "Not in the UOM list; \"{0}\" is kept as typed."
 }

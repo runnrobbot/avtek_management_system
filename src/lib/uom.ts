@@ -50,5 +50,7 @@ export function useUoms() {
     pull(); subs.add(pull)
     return () => { live = false; subs.delete(pull) }
   }, [])
-  return { all, active: all.filter((u) => u.active).map((u) => u.name), names: all.map((u) => u.name) }
+  // daftar belum termuat / kosong → pakai daftar baku agar pilihan UOM tetap muncul
+  const act = all.filter((u) => u.active).map((u) => u.name)
+  return { all, active: act.length ? act : [...UOM_DEFAULTS], names: all.length ? all.map((u) => u.name) : [...UOM_DEFAULTS] }
 }

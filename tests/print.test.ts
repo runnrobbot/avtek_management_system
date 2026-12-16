@@ -78,6 +78,10 @@ describe('cetak RQ, RN, DO', () => {
     const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
     expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(40)
   })
+  it('RQ: Date di atas Authorized Signature satu teks (tidak menimpa tanggal)', () => {
+    const { bound } = bindRQ({ no: 'RQ.1/2026', date: '2026-12-16', issuer: ISS, preparedTitle: '', customerLines: ['NAM AIR'], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: 'Sales', cur: 'IDR', conditions: [], taxRate: 11, items: [{ desc: 'D', pn: 'P', qty: 1, uom: 'EA', unitPrice: 1, tat: '' }] })
+    expect(bound.cells.B62).toBe('Date : 16-Dec-26'); expect(bound.cells.C62).toBe(''); expect(RQ_SPEC.merge?.B62).toBe('B62:D62')
+  })
   const sq = (n: number): SQPrint => ({ no: 'SQ.001/2026', date: '2026-10-15', issuer: ISS, preparedTitle: 'Account Manager', preparedSig: 'data:image/png;base64,AAAA', customerName: 'Bapak Donny', customerSig: 'data:image/png;base64,BBBB', customerLines: ['PT. AIRFAST INDONESIA', 'Jl. Marsekal Suryadarma No. 8'], attention: 'Bapak Donny', reference: 'by Email', validUntil: '2026-11-14', paymentTerms: 'Cash In Advance', preparedBy: 'Doti', cur: 'IDR', conditions: ['Franco : Jakarta'], taxRate: 11,
     items: Array.from({ length: n }, (_, i) => ({ desc: `Garmin AERA 660 #${i + 1}`, pn: '010-01518-02', qty: 1, uom: 'Unit', cond: 'NE', unitPrice: 26182500, lead: '7 Days' })) })
   it('SQ mengikat sel form SQ.151 dan total mengikuti rumus workbook', () => {

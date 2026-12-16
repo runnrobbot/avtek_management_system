@@ -989,5 +989,6 @@
 "STORE_LOCATION",
 "UNIT PRICE",
 "UNITPRICE",
-"UOM."
+"UOM.",
+"translateY(-100%)"
 ]
