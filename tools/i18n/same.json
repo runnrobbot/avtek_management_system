@@ -943,5 +943,6 @@
 "OZ",
 "Assy",
 "Unit",
-"update public.%I set uom = public._uom_norm(uom) where public._uom_norm(uom) <> uom and public._uom_norm(uom) <> %L"
+"update public.%I set uom = public._uom_norm(uom) where public._uom_norm(uom) <> uom and public._uom_norm(uom) <> %L",
+"(7) Date RN"
 ]

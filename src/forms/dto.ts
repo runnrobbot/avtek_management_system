@@ -15,8 +15,8 @@ export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23
   add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
   fit: [16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]) }
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
-  // (7) label "Date" menjadi "Date Issue" (tanggal RN diterbitkan)
-  const c: Record<string, string> = { I12: '7.  Date Issue', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
+  // (7) label "Date" menjadi "Date RN" (tanggal RN diterbitkan)
+  const c: Record<string, string> = { I12: '7.  Date RN', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
   const yn = (a: string, b: string, v: boolean) => { c[a] = v ? '√' : ''; c[b] = v ? '' : '√' }
   yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag)   // iv. Others hanya di sistem, tidak dicetak (O30/P30 kosong)
   // Missing Item: dua kolom (kiri No/Description/Part Number/Qty, kanan sama) × 3 baris

@@ -90,7 +90,7 @@ describe('cetak RQ, RN, DO', () => {
   it('RN mencetak NIL bila tidak ada missing item dan tidak mencetak data internal', () => {
     const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', qty: i + 1, uom: 'EA', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
     expect(bound.cells.J23).toBe('NIL'); expect(pages).toBe(2)
-    expect(bound.overlays?.sigdate).toBeUndefined(); expect(bound.cells.I12).toBe('7.  Date Issue')   // tanpa tanggal di samping tanda tangan; (7) Date Issue
+    expect(bound.overlays?.sigdate).toBeUndefined(); expect(bound.cells.I12).toBe('7.  Date RN')   // tanpa tanggal di samping tanda tangan; (7) Date RN
     expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal dokumen Your Ref, (7) tanggal RN terbit
     expect(bound.items[2]).toMatchObject({ O: '', P: '√', M: '3 EA' })   // kolom Qty (M–N) di samping Serial No.
     const g = renderToStaticMarkup(createElement(GridForm, { spec: RN_SPEC, bound, itemsChunk: bound.items.slice(0, 5) }))
