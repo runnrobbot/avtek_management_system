@@ -68,22 +68,38 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'project_cost', label: 'Laporan Biaya per Proyek (RQ/SQ)', note: 'Menampilkan nilai jual RQ/SQ dan harga PO/RO.' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
+
+/* Saklar sementara "Modul Sales" (RQ/SQ) oleh Maintenance Manager (0085). Dibaca dari my_access() kunci 'sales_module'
+   dan disimpan di sini agar canRead/canDo di seluruh aplikasi ikut menyembunyikan alur Sales saat OFF. */
+let salesModule = true
+export const setSalesModule = (on: boolean) => { salesModule = on }
+/** Modul Sales (RQ/SQ) aktif? Saat OFF: halaman RQ/SQ & Laporan Biaya Proyek tersembunyi, MT tanpa sumber SQ/RQ, DO komponen merujuk US Component. */
+export const salesOn = () => salesModule
+const SALES_PAGES = new Set<string>(['quotation', 'project_cost'])
+const SALES_ACTIONS = new Set<string>(['quotation.manage'])
+
 /** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */
 export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pages?: PageAccess) => {
   if (!role) return false
+  if (!salesModule && (role === 'sales' || SALES_PAGES.has(d))) return d === 'any'
   if (d === 'any') return true
   if (d === 'admin') return role === 'maintenance_manager'
   const v = pages?.[d]
   return typeof v === 'boolean' ? v : READ[d].includes(role)
 }
 /** Maintenance Manager berakses penuh (admin): semua aksi diizinkan, sama dengan _require() di database. */
-export const canDo = (role: Role | null | undefined, a: Action) => !!role && (role === 'maintenance_manager' || (ACT[a] as Role[]).includes(role))
+export const canDo = (role: Role | null | undefined, a: Action) => !!role && (salesModule || (role !== 'sales' && !SALES_ACTIONS.has(a)))
+  && (role === 'maintenance_manager' || (ACT[a] as Role[]).includes(role))
+/** Role yang dapat dipilih (role Sales disembunyikan saat Modul Sales OFF). */
+export const activeRoles = () => (salesModule ? ROLES : ROLES.filter((r) => r !== 'sales'))
 
 /** Pembuat MT: divisi yang halaman MT-nya aktif di User & Roles (MM selalu), kecuali Engineering — sama dengan mt_create. */
 export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =>
   !!role && (role === 'maintenance_manager' || (role !== 'engineering' && canRead(role, 'mt', pages)))
 /** Sumber permintaan MT (PPIC Hangar / PPIC Workshop tidak dipakai lagi); semua pembuat MT dapat memilih semuanya. */
 export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
+/** Sumber MT yang tersedia (SQ/RQ disembunyikan saat Modul Sales OFF). */
+export const mtSources = (): MtSource[] => (salesModule ? MT_SOURCES : MT_SOURCES.filter((s) => s !== 'SQ' && s !== 'RQ'))
 /** Jenis MT per sumber: Production → Repair/Support/RO · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
 export const MT_KINDS_BY_SOURCE: Record<MtSource, MtKind[]> = {
   PRODUCTION: ['Repair', 'Support', 'RO'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],

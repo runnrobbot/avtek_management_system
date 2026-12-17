@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo, canRead } from '@/lib/roles'
+import { canDo, canRead, salesOn } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { placeLine, searchTerm } from '@/lib/rules'
 import type { DeliveryOrder, DoItem, JobOrder, LedgerRow, Quotation, RepairOrder, RoItem, UsComponent } from '@/lib/types'
@@ -36,7 +36,9 @@ function DoList() {
   ]
   return (
     <>
-      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO wajib merujuk RQ, SQ, atau Repair Order. DO ke vendor (RO) untuk barang AVTEK mengurangi stok; DO RQ dan DO SQ tidak (barang SQ sudah keluar lewat Pick List)."
+      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle={salesOn()
+          ? 'DO wajib merujuk RQ, SQ, atau Repair Order. DO ke vendor (RO) untuk barang AVTEK mengurangi stok; DO RQ dan DO SQ tidak (barang SQ sudah keluar lewat Pick List).'
+          : 'DO wajib merujuk US Component atau Repair Order. DO ke vendor (RO) untuk barang AVTEK mengurangi stok; DO US Component (barang customer) tidak.'}
         actions={canDo(role, 'do.create') && <Button icon={Plus} onClick={() => nav('/delivery/new')}>Buat DO</Button>} />
       <PageBody>
         <Card pad={false}>
@@ -53,25 +55,46 @@ function DoList() {
 interface Line { part_number_id: string | null; us_component_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 const blank = (): Line => ({ part_number_id: null, us_component_id: null, pn: '', description: '', sn: '', qty: 1, uom: '', remarks: '' })
 type RoRef = Pick<RepairOrder, 'id' | 'no' | 'ro_date' | 'reference' | 'vendor_name' | 'vendor_lines' | 'status'>
-type RefType = 'RQ' | 'SQ' | 'RO'
+/** US = komponen US Component langsung, hanya saat Modul Sales OFF (0085); RQ/SQ hanya saat Modul Sales ON. */
+type RefType = 'RQ' | 'SQ' | 'RO' | 'US'
 interface QOpt { id: string; no: string; customer: string | null; subject: string; ready: number }
+interface UsOpt { id: string; pn: string; sn: string; description: string; customer_name: string; customer_address: string; customer_city: string; customer_province: string; customer_country: string; customer_wo: string; jo_no: string | null }
 type QLine = Omit<Line, 'remarks'>
 const REF_HINT: Record<RefType, string> = {
   RQ: 'RQ Approved yang memiliki komponen US Component selesai (Completed) dan SVC.',
   SQ: 'SQ Approved yang barangnya sudah dikeluarkan lewat Pick List (MT dari SQ) dan belum seluruhnya di-DO.',
   RO: 'Repair Order: DO ke vendor.',
+  US: 'Komponen US Component yang sudah selesai (Completed) dan SVC.',
 }
+const REF_LABEL: Record<RefType, string> = { RQ: 'RQ', SQ: 'SQ', RO: 'RO', US: 'US Component' }
 function DoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const ros = useAsync(() => must<RoRef[]>(sb().from('repair_orders').select('id, no, ro_date, reference, vendor_name, vendor_lines, status').neq('status', 'Cancelled').order('created_at', { ascending: false }).limit(200)), [])
-  const [refType, setRefType] = useState<RefType>('SQ')
+  const refTypes: RefType[] = salesOn() ? ['RQ', 'SQ', 'RO'] : ['US', 'RO']
+  const [refType, setRefType] = useState<RefType>(salesOn() ? 'SQ' : 'US')
   const [roId, setRoId] = useState('')
   const [qRef, setQRef] = useState<{ id: string; no: string } | null>(null)
+  const [usRef, setUsRef] = useState<{ id: string; no: string } | null>(null)
+  const usCache = useRef(new Map<string, UsOpt>()).current
+  // US Component (Modul Sales OFF): tujuan = customer komponen, (3) Ref Customer = WO customer, (5) Reff Internal = nomor JO; item = komponen itu sendiri
+  const pickUs = (o: UsOpt | null) => {
+    setErr(null); setUsRef(o ? { id: o.id, no: `${o.pn} / SN ${o.sn || '-'}` } : null)
+    if (!o) { setLines([blank()]); return }
+    const addr = o.customer_address.split('\n').map((x) => x.trim()).filter(Boolean)
+    setH((x) => ({ ...x, deliver_to: [o.customer_name, ...addr, placeLine({ city: o.customer_city, province: o.customer_province, country: o.customer_country }, addr)].filter(Boolean).join('\n'),
+      your_ref: o.customer_wo || x.your_ref, our_ref: o.jo_no || x.our_ref }))
+    setLines([{ part_number_id: null, us_component_id: o.id, pn: o.pn, description: o.description, sn: o.sn, qty: 1, uom: 'Each', remarks: '' }])
+  }
+  const searchUs = useCallback(async (s: string): Promise<Option[]> => {
+    const rows = await rpc<UsOpt[]>('do_us_options', { p_search: searchTerm(s) ?? '' })
+    rows.forEach((r) => usCache.set(r.id, r))
+    return rows.map((r) => ({ value: r.id, label: `${r.pn} / SN ${r.sn || '-'}`, sub: [r.customer_name, r.description, r.jo_no].filter(Boolean).join(' · ') }))
+  }, [usCache])
   const { profile } = useAuth()
   const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', received_date: '', comment: '', note: '', shipped_by_name: profile?.full_name ?? '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const [borrow, setBorrow] = useState<string | null>(null)
-  const switchRef = (t: RefType) => { setRefType(t); setRoId(''); setQRef(null); setLines([blank()]); setErr(null) }
+  const switchRef = (t: RefType) => { setRefType(t); setRoId(''); setQRef(null); setUsRef(null); setLines([blank()]); setErr(null) }
   // RO: tujuan = vendor RO, (3) Ref Customer = Reference RO, (5) Reff Internal = nomor RO, (6) tanggal RO, item dari RO
   const pickRo = async (rid: string) => {
     setRoId(rid); const r = ros.data?.find((x) => x.id === rid); if (!r) return
@@ -104,6 +127,14 @@ function DoForm() {
     const id = sp.get('us'); if (!id) return
     void (async () => {
       try {
+        if (!salesOn()) {
+          // Modul Sales OFF: DO langsung merujuk komponen ini
+          setRefType('US')
+          const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single())
+          const o = (await rpc<UsOpt[]>('do_us_options', { p_search: c.sn || c.pn })).find((x) => x.id === id)
+          if (!o) return setErr('Komponen belum selesai (Completed) dan SVC, atau sudah dikirim.')
+          usCache.set(o.id, o); pickUs(o); return
+        }
         const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single())
         const jo = c.jo_id ? await must<JobOrder>(sb().from('job_orders').select('*').eq('id', c.jo_id).single()).catch(() => null) : null
         const rq = c.quotation_id ?? jo?.quotation_id ?? null
@@ -115,7 +146,7 @@ function DoForm() {
   }, [])
   const cache = useRef(new Map<string, QOpt>()).current
   const searchQuote = useCallback(async (s: string): Promise<Option[]> => {
-    if (refType === 'RO') return []
+    if (refType === 'RO' || refType === 'US') return []
     const rows = await rpc<QOpt[]>('do_quotation_options', { p_type: refType, p_search: searchTerm(s) ?? '' })
     rows.forEach((r) => cache.set(r.id, r))
     return rows.map((r) => ({ value: r.id, label: r.no, sub: [r.customer, r.subject, refType === 'RQ' ? `${fmtQty(r.ready)} komponen siap kirim` : `sisa Pick List ${fmtQty(r.ready)}`].filter(Boolean).join(' · ') }))
@@ -131,11 +162,12 @@ function DoForm() {
   const fixed = refType !== 'RO'   // RQ/SQ: PN, S/N dari komponen / Pick List
   const submit = () => act.run(async () => {
     setErr(null)
-    if (refType === 'RO' ? !roId : !qRef) return setErr(`Pilih referensi ${refType === 'RO' ? 'Repair Order' : refType} terlebih dahulu.`)
+    if (refType === 'RO' ? !roId : refType === 'US' ? !usRef : !qRef) return setErr(`Pilih referensi ${refType === 'RO' ? 'Repair Order' : REF_LABEL[refType]} terlebih dahulu.`)
     if (!h.deliver_to.trim()) return setErr('Address Destination wajib diisi.')
     if (lines.some((l) => !l.pn.trim() || !l.description.trim() || !(l.qty > 0))) return setErr('Setiap item wajib Description, Part Number, dan Qty > 0.')
     try {
-      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, ro_id: refType === 'RO' ? roId : null, quotation_id: refType === 'RO' ? null : qRef?.id ?? null, borrow_reason: borrow ?? '', docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
+      const id = await rpc<string>('do_create', { p: { kind: 'Material', ...h, ro_id: refType === 'RO' ? roId : null, quotation_id: refType === 'RO' || refType === 'US' ? null : qRef?.id ?? null,
+        us_component_id: refType === 'US' ? usRef?.id ?? null : null, borrow_reason: borrow ?? '', docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, us_component_id: l.us_component_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, received_date: h.received_date, shipped_by_name: h.shipped_by_name, note: h.note } })
       toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
@@ -148,9 +180,12 @@ function DoForm() {
         <Card title="Delivery Order">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Referensi" required hint={REF_HINT[refType]}>{(id) => <div className="flex gap-1">
-              <select aria-label="Jenis referensi" className="input w-20" value={refType} onChange={(e) => switchRef(e.target.value as RefType)}><option>RQ</option><option>SQ</option><option>RO</option></select>
+              <select aria-label="Jenis referensi" className={`input ${salesOn() ? 'w-20' : 'w-36'}`} value={refType} onChange={(e) => switchRef(e.target.value as RefType)}>{refTypes.map((t) => <option key={t} value={t}>{REF_LABEL[t]}</option>)}</select>
               <div className="flex-1">{refType === 'RO'
                 ? <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">-</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name}</option>)}</select>
+                : refType === 'US'
+                ? <AsyncCombobox key="US" id={id} value={usRef?.id ?? null} label={usRef?.no} search={searchUs} onChange={(o) => pickUs(o ? usCache.get(o.value) ?? null : null)} placeholder="Cari PN, SN, customer, WO, JO…"
+                    emptyHint="Tidak ada komponen Completed & SVC yang belum dikirim." />
                 : <AsyncCombobox key={refType} id={id} value={qRef?.id ?? null} label={qRef?.no} search={searchQuote} onChange={(o) => void pickQuote(o?.value ?? null)} placeholder={`Cari ${refType}…`}
                     emptyHint={refType === 'RQ' ? 'Tidak ada RQ dengan komponen siap kirim.' : 'Tidak ada SQ dengan barang Pick List yang belum di-DO.'} />}</div></div>}</Field>
             <Field label="2. Address Destination" required>{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
@@ -168,7 +203,9 @@ function DoForm() {
               : { part_number_id: null, us_component_id: null, pn: r.pn.trim(), description: r.description, sn: r.sn, qty: r.qty, uom: r.uom || 'Each', remarks: r.remarks })))
               toast('success', `${its.length} item ditambahkan dari Excel.`) }} />
           <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button></>}>
-          <Alert kind={refType === 'RO' ? 'warn' : 'info'}>{refType === 'RQ'
+          <Alert kind={refType === 'RO' ? 'warn' : 'info'}>{refType === 'US'
+            ? 'DO US Component: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered.'
+            : refType === 'RQ'
             ? 'DO RQ: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered.'
             : refType === 'SQ'
               ? 'DO SQ: hanya barang yang sudah dikeluarkan lewat Pick List. Tidak memotong stok lagi (stok sudah berkurang saat Pick List); qty paling banyak sisa Pick List yang belum di-DO.'
@@ -178,8 +215,8 @@ function DoForm() {
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
               <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-5">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
               <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-4" hint={fixed ? undefined : 'Terdaftar di Master: Description & UOM terisi otomatis (dapat diubah).'}>{(id) => <input id={id} className="input font-mono" readOnly={fixed} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} onBlur={() => void fillPn(i)} />}</Field>
-              <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" readOnly={refType === 'RQ'} value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><input id={id} type="number" min={0} step="any" className="input min-w-20 flex-1" readOnly={refType === 'RQ'} value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
+              <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" readOnly={refType === 'RQ' || refType === 'US'} value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
+              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><input id={id} type="number" min={0} step="any" className="input min-w-20 flex-1" readOnly={refType === 'RQ' || refType === 'US'} value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
               <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-8">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
               <div className="flex justify-end sm:col-span-6 lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
             </div>))}</div>

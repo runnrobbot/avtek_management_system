@@ -4,7 +4,7 @@ import { sb } from '@/lib/supabase'
 import { toDbError } from '@/services/db'
 import { onDbChange, startRealtime, stopRealtime } from '@/lib/realtime'
 import type { Profile, Role } from '@/lib/types'
-import type { PageAccess } from '@/lib/roles'
+import { setSalesModule, type PageAccess } from '@/lib/roles'
 
 interface AuthCtx {
   session: Session | null; profile: Profile | null; role: Role | null; ready: boolean; profileError: string | null
@@ -46,14 +46,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) { setProfileError(toDbError(error).message); setProfile(null) } else { setProfileError(null); setProfile(data as Profile | null) }
     // Bila gagal (mis. migration akses belum dijalankan), menu memakai matriks bawaan.
     const acc = (data as Profile | null)?.active ? await sb().rpc('my_access') : null
-    setPages(acc && !acc.error && acc.data && typeof acc.data === 'object' ? acc.data as PageAccess : null)
+    const map = acc && !acc.error && acc.data && typeof acc.data === 'object' ? acc.data as PageAccess : null
+    setSalesModule(map?.sales_module !== false)   // saklar Modul Sales (0085); bawaan ON bila migration belum dijalankan
+    setPages(map)
   }, [])
 
   // realtime: perubahan role/aktivasi akun sendiri (atau akses halaman) langsung berlaku tanpa refresh
   useEffect(() => {
     if (!session) { stopRealtime(); return }
     startRealtime()
-    const off = onDbChange((t) => { if (t.has('profiles') || t.has('role_access')) void loadProfile(session) })
+    const off = onDbChange((t) => { if (t.has('profiles') || t.has('role_access') || t.has('app_settings')) void loadProfile(session) })
     // akses halaman per divisi hanya terbaca MM lewat realtime; divisi lain memuat ulang saat jendela kembali aktif & berkala
     const onFocus = () => { if (document.visibilityState === 'visible') void loadProfile(session) }
     document.addEventListener('visibilitychange', onFocus)

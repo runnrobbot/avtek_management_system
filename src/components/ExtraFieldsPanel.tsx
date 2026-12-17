@@ -8,6 +8,7 @@ import { Alert, Button, Card, Field, KV, KVGrid } from '@/components/ui/primitiv
 import { Modal, useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
+import { salesOn } from '@/lib/roles'
 
 interface QRef { id: string; no: string; customer: string; subject: string; status: string }
 /** Pilih RQ/SQ sebagai referensi tanpa membuka harga (RPC quotation_refs). */
@@ -36,10 +37,12 @@ export interface ExtraField {
   /** untuk type quotation: jenis RQ/SQ dan label (nomor) yang sedang tertaut */
   qtype?: 'RQ' | 'SQ'; qlabel?: string | null
 }
-export function ExtraFieldsPanel({ title = 'Isian tambahan', fields, values, canEdit, save, onSaved, currency = 'IDR', linkQuotation = false }: {
+export function ExtraFieldsPanel({ title = 'Isian tambahan', fields: all, values, canEdit, save, onSaved, currency = 'IDR', linkQuotation = false }: {
   title?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string; linkQuotation?: boolean
   save: (v: Record<string, string>) => { fn: string; args: Record<string, unknown> }; onSaved: () => void
 }) {
+  // Modul Sales OFF: isian SQ/RQ disembunyikan (kunci yang tidak dikirim tetap dipertahankan server, tautan lama tidak hilang)
+  const fields = salesOn() ? all : all.filter((f) => f.type !== 'quotation')
   const toast = useToast(); const act = useAction()
   const [open, setOpen] = useState(false); const [err, setErr] = useState<string | null>(null)
   const val = (k: string) => { const x = (values as Record<string, unknown>)[k]; return x === null || x === undefined ? '' : String(x) }
@@ -70,6 +73,7 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', fields, values, can
         className="input" value={v[f.key]} onChange={(e) => set(e.target.value)} />
     }
   }
+  if (!fields.length) return null
   return (
     <>
       <Card title={<span className="inline-flex items-center gap-2"><ListPlus size={15} />{title}</span>} subtitle="Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail."

@@ -18,6 +18,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
+import { salesOn } from '@/lib/roles'
 
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Impor, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
@@ -168,7 +169,7 @@ export default function PoEdit() {
 
         <Card title="Isian tambahan (tidak dicetak)">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="SQ No." hint="Hanya SQ yang sudah Approved." className="sm:col-span-2">{(fid) => <QuotationRefPicker id={fid} type="SQ" value={ex.sq_id} label={ex.sqLabel} onChange={(q) => setEx({ ...ex, sq_id: q?.id ?? null, sqLabel: q?.no })} />}</Field>
+            {salesOn() && <Field label="SQ No." hint="Hanya SQ yang sudah Approved." className="sm:col-span-2">{(fid) => <QuotationRefPicker id={fid} type="SQ" value={ex.sq_id} label={ex.sqLabel} onChange={(q) => setEx({ ...ex, sq_id: q?.id ?? null, sqLabel: q?.no })} />}</Field>}
             <Field label="Project Name">{(fid) => <input id={fid} className="input" value={ex.project_name} onChange={(e) => setEx({ ...ex, project_name: e.target.value })} />}</Field>
             <Field label="Kode Project">{(fid) => <input id={fid} className="input" value={ex.project_code} onChange={(e) => setEx({ ...ex, project_code: e.target.value })} />}</Field>
             <Field label="Biaya PH & Storage (IDR)">{(fid) => <MoneyInput id={fid} value={ex.ph_storage_cost} onChange={(n) => setEx({ ...ex, ph_storage_cost: n })} />}</Field>

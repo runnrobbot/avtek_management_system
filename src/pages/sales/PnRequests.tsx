@@ -68,7 +68,7 @@ export default function PnRequests() {
   const cols: Column<Row>[] = [
     { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
-    { key: 'q', header: 'Sumber', cell: (r) => r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
+    { key: 'q', header: 'Sumber', cell: (r) => r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
     { key: 'note', header: 'Catatan pemohon', cell: (r) => <span className="text-xs">{[r.category && `Usulan: ${r.category}`, r.manufacturer, r.request_note].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },

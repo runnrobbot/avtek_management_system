@@ -1,21 +1,50 @@
 import { useState } from 'react'
-import { LayoutGrid, RotateCcw } from 'lucide-react'
+import { Briefcase, LayoutGrid, RotateCcw } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { must, rpc } from '@/services/db'
 import { sb } from '@/lib/supabase'
-import { ACCESS_PAGES, ROLE_LABEL, ROLES } from '@/lib/roles'
+import { ACCESS_PAGES, ROLE_LABEL, activeRoles } from '@/lib/roles'
 import type { Role } from '@/lib/types'
 import { Alert, Badge, Button, Card, ErrorState, Skeleton } from '@/components/ui/primitives'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { Switch } from '@/components/ui/Switch'
 
 interface Cell { role: Role; page: string; enabled: boolean; is_default: boolean }
-const DIVISIONS = ROLES.filter((r) => r !== 'maintenance_manager')
+
+/** Saklar sementara Modul Sales (RQ/SQ), keputusan Pak Donny 17 Des 2026. Hanya Maintenance Manager. */
+export function SalesModulePanel() {
+  const toast = useToast(); const { pages, refreshProfile } = useAuth()
+  const on = pages?.sales_module !== false
+  const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<boolean | null>(null)
+  const apply = async (v: boolean) => {
+    setBusy(true)
+    try { await rpc('sales_module_set', { p_enabled: v }); await refreshProfile(); toast('success', `Modul Sales ${v ? 'diaktifkan' : 'dinonaktifkan'}.`); setAsk(null) }
+    catch (e) { toast('error', (e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Card title={<span className="inline-flex items-center gap-2"><Briefcase size={15} />Modul Sales (RQ/SQ)</span>}
+      subtitle="Saklar sementara untuk seluruh aplikasi. Data RQ/SQ lama tidak dihapus; menyalakan lagi mengembalikan semua alur seperti semula.">
+      <div className="flex items-center gap-3 rounded-xl border border-ink-200 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-medium text-ink-900">Modul Sales {!on && <Badge tone="amber">nonaktif</Badge>}</p>
+          <p className="text-xs text-ink-500">Saat OFF: role Sales tidak dapat membuka halaman atau menjalankan aksi; menu RQ/SQ dan Laporan Biaya per Proyek disembunyikan untuk semua divisi; MT tidak dapat bersumber SQ/RQ; DO komponen customer merujuk US Component langsung.</p>
+        </div>
+        <span className={`w-8 text-right text-xs font-semibold ${on ? 'text-brand-600' : 'text-ink-400'}`}>{on ? 'ON' : 'OFF'}</span>
+        <Switch checked={on} disabled={busy} label="Modul Sales" onChange={(v) => setAsk(v)} />
+      </div>
+      <ConfirmDialog open={ask !== null} title={ask ? 'Aktifkan Modul Sales?' : 'Nonaktifkan Modul Sales?'} busy={busy} onClose={() => setAsk(null)} onConfirm={() => ask !== null && void apply(ask)}>
+        <p>{ask ? 'Menu RQ/SQ, role Sales, MT sumber SQ/RQ, dan DO RQ/SQ kembali tersedia.' : 'Semua alur yang berkaitan dengan Sales disembunyikan sampai saklar dinyalakan lagi. Pengguna Sales tidak dapat bekerja selama modul nonaktif.'}</p>
+      </ConfirmDialog>
+    </Card>
+  )
+}
 
 /** Pengaturan akses halaman per divisi (saklar on/off). Hanya Maintenance Manager. */
 export function PageAccessPanel() {
-  const toast = useToast(); const act = useAction(); const { refreshProfile } = useAuth()
+  const toast = useToast(); const act = useAction(); const { refreshProfile, pages } = useAuth()
+  const salesOff = pages?.sales_module === false
+  const DIVISIONS = activeRoles().filter((r) => r !== 'maintenance_manager')
   const [div, setDiv] = useState<Role>('production')
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [reset, setReset] = useState(false)
@@ -51,7 +80,7 @@ export function PageAccessPanel() {
       </div>
       {m.error ? <ErrorState error={m.error} retry={m.reload} /> : m.loading && !m.data ? <Skeleton rows={6} /> : (
         <ul className="divide-y divide-ink-100 rounded-xl border border-ink-200">
-          {ACCESS_PAGES.map((p) => {
+          {ACCESS_PAGES.filter((p) => !salesOff || (p.key !== 'quotation' && p.key !== 'project_cost')).map((p) => {
             const c = get(p.key); const on = !!c?.enabled
             return (
               <li key={p.key} className="flex items-center gap-3 px-4 py-3">

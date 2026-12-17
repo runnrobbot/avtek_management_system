@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { MT_KINDS_BY_SOURCE, MT_SOURCES, canCreateMt } from '@/lib/roles'
+import { MT_KINDS_BY_SOURCE, canCreateMt, mtSources, salesOn } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
 import { MAT_CATEGORIES, MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber, type Quotation, type QuotationItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -29,7 +29,7 @@ const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR
 export default function MtForm() {
   const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const { pages } = useAuth()
-  const sources = canCreateMt(role, pages) ? MT_SOURCES : []
+  const sources = canCreateMt(role, pages) ? mtSources() : []   // SQ/RQ tersembunyi saat Modul Sales OFF
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
   // Jenis MT wajib dipilih oleh semua role; tidak ada nilai bawaan
   const [kind, setKind] = useState<MtKind | ''>('')
@@ -55,7 +55,7 @@ export default function MtForm() {
   useEffect(() => { if (source && !hasSeries) setUnit(UNIT_DEFAULT[source]) }, [source, hasSeries])
   // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (PN di luar Master masuk sebagai PN baru / PENDING)
   useEffect(() => {
-    const qid = sp.get('quotation'); if (!qid) return
+    const qid = sp.get('quotation'); if (!qid || !salesOn()) return
     void (async () => {
       // lewat RPC (0083): Store / Production tidak punya akses baca tabel quotation
       const one = async (t: 'RQ' | 'SQ') => (await rpc<Quotation[]>('mt_quote_options', { p_type: t, p_search: '', p_id: qid }))[0]
@@ -132,7 +132,7 @@ export default function MtForm() {
               : hasSeries
               ? <select id={id} className="input" value={unit} onChange={(e) => setUnit(e.target.value)}><option value="">Pilih seri…</option>{series.data!.map((x) => <option key={x.code} value={x.code}>MT {x.code}{x.label ? ` — ${x.label}` : ''}</option>)}</select>
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
-            <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
+            <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.filter((r) => r !== 'Sales' || salesOn() || requirement === 'Sales').map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
             {requirement === 'Others' && <Field label="Keterangan Others" required hint="Diketik manual, ikut tercetak.">{(id) => <input id={id} className="input" maxLength={100} value={reqOther} onChange={(e) => setReqOther(e.target.value)} placeholder="mis. KALIBRASI" />}</Field>}
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint={source === 'SQ' ? 'Hanya SQ yang disetujui customer dan belum dipakai MT aktif lain (satu SQ untuk satu MT).' : 'Hanya quotation yang disetujui customer.'} className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} forMt value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
