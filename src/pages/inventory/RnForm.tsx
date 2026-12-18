@@ -157,12 +157,12 @@ export default function RnForm() {
                 <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
-                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
                 <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>
                 <Field label="Condition" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="mis. U/S, AR" />}</Field>
                 <Field label="Expired Date" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
+                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
               </> : <>
                 <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
                 <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
@@ -206,7 +206,7 @@ export default function RnForm() {
             </div>
             <div>
               <p className="mb-2 text-xs font-semibold text-ink-700">(10) Document Received</p>
-              <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
+              <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Identification/Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
                 <label key={k} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />{l}</label>))}</div>
               <div className="mt-3"><Field label="Others — catatan" hint="Tercetak di iv: Others (catatan).">{(id) => <textarea id={id} className="input min-h-16" value={others} onChange={(e) => setOthers(e.target.value)} />}</Field></div>
             </div>
