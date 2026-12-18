@@ -32,7 +32,7 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
     ['Menunggu approval MM', () => count('material_tickets', { stage: 'Pending Approval' }), '/mt?stage=Pending Approval', 'amber'],
     ['Approved (berjalan)', () => count('material_tickets', { stage: 'Approved' }), '/mt?stage=Approved', 'brand'],
   ]))
-  if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice (AT-008R1)', PackageCheck, [
+  if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice (AT-008-R2)', PackageCheck, [
     ['Menunggu inspeksi', () => count('receiving_notices', { status: 'Pending Inspection' }), '/receiving?status=Pending Inspection', 'amber'],
     ['Hold', () => count('receiving_notices', { status: 'Hold' }), '/receiving?status=Hold', 'red'],
   ]))
@@ -56,7 +56,7 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
   ]))
   await Promise.all(jobs)
   // judul grup = nama menu di sidebar agar seragam
-  const order = ['Inventory Stock', 'Material Ticket (AT-011R1)', 'Receiving Notice (AT-008R1)', 'Purchase Order (AT-069)', 'Repair Order (AT-107)', 'Pick List & Return (AT-074)', 'US Component Monitoring', 'Repair Quotation (RQ)']
+  const order = ['Inventory Stock', 'Material Ticket (AT-011R1)', 'Receiving Notice (AT-008-R2)', 'Purchase Order (AT-069)', 'Repair Order (AT-107)', 'Pick List & Return (AT-074)', 'US Component Monitoring', 'Repair Quotation (RQ)']
   return g.sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title))
 }
 async function countView(col: 'qty_available' | 'qty_hold' | 'qty_expired') {

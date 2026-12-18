@@ -26,7 +26,7 @@ export default function RnList() {
   ]
   return (
     <>
-      <PageHeader title="Receiving Notice (AT-008R1)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice' }]}
+      <PageHeader title="Receiving Notice (AT-008-R2)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice' }]}
         subtitle="Penerimaan berdasarkan PO/RO, atau US Component customer. Hold & Rejected tidak dihitung sebagai stok tersedia; inspeksi per item hanya dapat diproses sekali."
         actions={canDo(role, 'rn.create') && <Button icon={Plus} onClick={() => nav('/receiving/new')}>Buat RN</Button>} />
       <PageBody>

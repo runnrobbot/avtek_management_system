@@ -90,7 +90,7 @@ function UsDetail() {
     return { c, jo, ros, dos, rnNo: rn[0]?.no ?? null }
   }, [id])
   const [review, setReview] = useState(false); const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
-  const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', mh_plan: 0, target_svc: '', project_code: '', customer_wo: '' })
+  const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', mh_plan: 0, target_svc: '', customer_wo: '' })   // Kode project dihapus dari tampilan (Firman 18 Des); kolom database tetap
   const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh> }>({ status: 'WIP', mh_actual: 0, note: '', stages: {} })
   const [sv, setSv] = useState<{ result: SvcResult; note: string; date: string }>({ result: 'SVC', note: '', date: today() })
   if (loading && !data) return <Spinner />
@@ -105,7 +105,7 @@ function UsDetail() {
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
     { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: dos[0]?.no },
   ]
-  const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', project_code: c.project_code, customer_wo: c.customer_wo }); setReview(true) }
+  const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
   const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: c.stage_note ?? '', stages: { ...c.production_stages } }); setProg(true) }
   return (
     <>
@@ -128,7 +128,7 @@ function UsDetail() {
             <KV k="RN" v={rnNo ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${c.rn_id}`}>{rnNo}</Link> : '-'} /><KV k="Customer" v={c.customer_name} />
             <KV k="Part Number" v={c.pn} mono /><KV k="Serial Number" v={c.sn} mono /><KV k="Manufacture" v={c.manufacturer} />{c.reason && <KV k="Reason customer" v={c.reason} />}
             <KV k="Doc. attached" v={c.docs_attached.join(', ')} /><KV k="Manual book" v={c.manual_ref} /><KV k="Cap / No Cap" v={<Badge>{c.capability}</Badge>} /><KV k="Shop" v={`${c.shop || '-'} (${c.shop_line})`} />
-            <KV k="Scope" v={c.scope} /><KV k="Job No." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO customer" v={c.customer_wo} /><KV k="Kode project" v={c.project_code} />
+            <KV k="Scope" v={c.scope} /><KV k="Job No." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO customer" v={c.customer_wo} />
             <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Remarks PPIC" v={c.stage_note} />
           </KVGrid>
         </Card>
@@ -159,7 +159,6 @@ function UsDetail() {
           <Field label="Scope">{(fid) => <input id={fid} className="input" value={rv.scope} onChange={(e) => setRv({ ...rv, scope: e.target.value })} placeholder="Repair / Overhaul / Test" />}</Field>
           <Field label="Man hours plan">{(fid) => <input id={fid} type="number" min={0} step="0.5" className="input" value={rv.mh_plan} onChange={(e) => setRv({ ...rv, mh_plan: Number(e.target.value) })} />}</Field>
           <Field label="Target SVC">{(fid) => <input id={fid} type="date" className="input" value={rv.target_svc} onChange={(e) => setRv({ ...rv, target_svc: e.target.value })} />}</Field>
-          <Field label="Kode project">{(fid) => <input id={fid} className="input" value={rv.project_code} onChange={(e) => setRv({ ...rv, project_code: e.target.value })} />}</Field>
           <Field label="WO customer">{(fid) => <input id={fid} className="input" value={rv.customer_wo} onChange={(e) => setRv({ ...rv, customer_wo: e.target.value })} />}</Field>
         </div>
       </Modal>

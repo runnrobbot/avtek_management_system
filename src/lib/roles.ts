@@ -55,7 +55,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'mt', label: 'Material Ticket (AT-011R1)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },
   { key: 'ro', label: 'Repair Order (AT-107)' },
-  { key: 'rn', label: 'Receiving Notice (AT-008R1)' },
+  { key: 'rn', label: 'Receiving Notice (AT-008-R2)' },
   { key: 'pl', label: 'Pick List & Return (AT-074)' },
   { key: 'do', label: 'Delivery Order (AT-031)' },
   { key: 'stock', label: 'Inventory Stock' },

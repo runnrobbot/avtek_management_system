@@ -42,7 +42,7 @@ export default function PoEdit() {
   const [vendor, setVendor] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
   const [lines, setLines] = useState<Line[]>([])
   const [pr, setPr] = useState({ bill_lines: '', ship_lines: '', ship_attn: '', external_ref: '', delivery_docs: [] as string[], signer_name: '', signer_title: '' })
-  const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined, project_name: '', project_code: '', ph_storage_cost: 0 })
+  const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined, ph_storage_cost: 0 })
   const [ei, setEi] = useState({ pib_cn: '', imp_shipper: '', imp_awb: '', imp_ship_date: '', freight_cost: 0, duty_tax: 0, exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
@@ -58,7 +58,7 @@ export default function PoEdit() {
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, uom: i.uom, qty: Number(i.qty), unit_price: Number(i.unit_price),
       condition: i.condition, lead_time: i.lead_time, remarks: i.remarks ?? '', moq_note: i.moq_note ?? '' })))
     setPr({ bill_lines: (o.bill_lines ?? []).join('\n'), ship_lines: (o.ship_lines ?? []).join('\n'), ship_attn: o.ship_attn ?? '', external_ref: o.external_ref ?? '', delivery_docs: o.delivery_docs ?? [], signer_name: o.signer_name, signer_title: o.signer_title })
-    setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined, project_name: o.project_name ?? '', project_code: o.project_code ?? '', ph_storage_cost: Number(o.ph_storage_cost ?? 0) })
+    setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined, ph_storage_cost: Number(o.ph_storage_cost ?? 0) })
     setEi({ pib_cn: o.pib_cn ?? '', imp_shipper: o.imp_shipper, imp_awb: o.imp_awb, imp_ship_date: o.imp_ship_date ?? '', freight_cost: Number(o.freight_cost ?? 0), duty_tax: Number(o.duty_tax ?? 0), exim_note: o.exim_note })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
     setCv(currencyState(o))
@@ -99,7 +99,7 @@ export default function PoEdit() {
     try {
       await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
         p: { header, currency: currencyPayload(cv, cur), print: { ...pr, bill_lines: split(pr.bill_lines), ship_lines: split(pr.ship_lines) },
-          extra: { sq_id: ex.sq_id ?? '', project_name: ex.project_name, project_code: ex.project_code, ph_storage_cost: ex.ph_storage_cost },
+          extra: { sq_id: ex.sq_id ?? '', ph_storage_cost: ex.ph_storage_cost },   // Project Name / Kode Project dihapus dari tampilan (Firman 18 Des); nilai lama tetap
           exim: ei, costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
       toast('success', `PO ${o.no} diperbarui.`); nav(`/purchasing/po/${o.id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -170,8 +170,6 @@ export default function PoEdit() {
         <Card title="Isian tambahan (tidak dicetak)">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {salesOn() && <Field label="SQ No." hint="Hanya SQ yang sudah Approved." className="sm:col-span-2">{(fid) => <QuotationRefPicker id={fid} type="SQ" value={ex.sq_id} label={ex.sqLabel} onChange={(q) => setEx({ ...ex, sq_id: q?.id ?? null, sqLabel: q?.no })} />}</Field>}
-            <Field label="Project Name">{(fid) => <input id={fid} className="input" value={ex.project_name} onChange={(e) => setEx({ ...ex, project_name: e.target.value })} />}</Field>
-            <Field label="Kode Project">{(fid) => <input id={fid} className="input" value={ex.project_code} onChange={(e) => setEx({ ...ex, project_code: e.target.value })} />}</Field>
             <Field label="Biaya PH & Storage (IDR)">{(fid) => <MoneyInput id={fid} value={ex.ph_storage_cost} onChange={(n) => setEx({ ...ex, ph_storage_cost: n })} />}</Field>
           </div>
         </Card>

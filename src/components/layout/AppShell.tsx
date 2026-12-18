@@ -13,11 +13,11 @@ const COLLAPSE_KEY = 'avtek.sidebar.collapsed'   // preferensi tampilan saja, bu
 
 function Brand({ compact }: { compact?: boolean }) {
   return (
-    <Link to="/" aria-label="AVIMS - AVTEK Integrated Management System" className={cx('flex flex-col justify-center overflow-hidden py-4 text-white', compact ? 'items-center px-2' : 'px-4')}>
+    <Link to="/" aria-label="AVIMS - AVTEK Information Management System" className={cx('flex flex-col justify-center overflow-hidden py-4 text-white', compact ? 'items-center px-2' : 'px-4')}>
       <AvimsLogo className={compact ? 'h-auto w-full' : 'h-9 w-auto self-start'} />
       <AnimatePresence initial={false}>
         {!compact && <motion.span initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
-          className="mt-2 block font-display text-[14px] font-semibold leading-snug tracking-[0.04em] text-ink-200">AVTEK Integrated<br />Management System</motion.span>}
+          className="mt-2 block font-display text-[14px] font-semibold leading-snug tracking-[0.04em] text-ink-200">AVTEK Information<br />Management System</motion.span>}
       </AnimatePresence>
     </Link>
   )
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button className="grid size-10 place-items-center rounded-lg hover:bg-ink-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu"><Menu size={20} /></button>
             <AvimsLogo className="h-6 w-auto text-ink-900 lg:hidden" />
             <div className="hidden min-w-0 items-center gap-2 font-display text-[13px] font-semibold tracking-[0.04em] text-ink-500 sm:flex">
-              <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Integrated Management System
+              <span className="h-4 w-1 rounded bg-brand-500" />AVTEK Information Management System
             </div>
             <LangSwitch />
             <div className="ml-auto"><ProfileMenu /></div>

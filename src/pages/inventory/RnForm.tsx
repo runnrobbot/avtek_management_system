@@ -125,7 +125,7 @@ export default function RnForm() {
   })
   return (
     <>
-      <PageHeader title="Buat Receiving Notice (AT-008R1)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
+      <PageHeader title="Buat Receiving Notice (AT-008-R2)" crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         <Card>
           <Tabs value={src} onChange={switchSrc} tabs={[{ value: 'PO', label: 'Berdasarkan PO' }, { value: 'RO', label: 'Berdasarkan RO' }, { value: 'US', label: 'US Component (Customer)' }]} />

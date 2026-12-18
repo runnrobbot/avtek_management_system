@@ -6,14 +6,15 @@ import { roTotals } from '@/lib/rules'
    lampiran, catatan internal PO, dst.) tidak ikut — komponen cetak hanya menerima DTO, bukan baris database.
    DTO dibangun dari transaksi database di src/print/build.ts. */
 
-// ---------- RN · AT-008R1
+// ---------- RN · AT-008-R2
 export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; qty: number; uom?: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
 export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
   images: { recvSig: { from: 'A35', to: 'C37' } },   // tanda tangan digital penerima (Received by); tanggal di samping tanda tangan tidak dicetak (permintaan Firman 15 Des)
   // Kolom Qty disisipkan di dalam area Serial No. (K–N): Serial No. jadi K–L, Qty (qty + satuan) M–N; kolom lain tidak berubah. SN panjang dibungkus/dikecilkan.
   merge: Object.fromEntries([14, 16, 17, 18, 19, 20].map((r) => [`K${r}`, `K${r}:L${r}`])),
   add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
-  fit: [16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]) }
+  fit: [16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]),
+  codeUp: 40 }   // "Form AT-008-R2 (tanggal revisi)" menempel tepat di bawah garis kotak form (Firman 18 Des)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   // (7) label "Date" menjadi "Date RN" (tanggal RN diterbitkan)
   const c: Record<string, string> = { I12: '7.  Date RN', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }

@@ -14,7 +14,6 @@ import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
-import { ExtraFieldsPanel } from '@/components/ExtraFieldsPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
 /** Barang customer (US): hasil inspeksi dicatat pada US Component, tidak menambah stok. */
@@ -41,7 +40,6 @@ export default function RnDetail() {
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
-  const [ex, setEx] = useState<{ item: RnItem; v: Record<string, string> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
   const { r, items, comps, pdrs } = data
@@ -64,7 +62,7 @@ export default function RnDetail() {
     { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },
-    { key: 'loc', header: 'Location / Rack', cell: (i) => <span className="text-xs text-ink-600">{[i.location, i.location_rack].filter(Boolean).join(' · ') || '-'}{canDo(role, 'rn.create') && <button type="button" className="ml-1 text-brand-600 hover:underline" onClick={() => setEx({ item: i, v: { location: i.location, location_rack: i.location_rack, condition: i.condition, expiry_date: i.expiry_date ?? '' } })}>Ubah</button>}</span> },
+    { key: 'loc', header: 'Location / Rack', cell: (i) => <span className="text-xs text-ink-600">{[i.location, i.location_rack].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'int', header: 'Internal (tidak dicetak)', cell: (i) => <span className="text-xs text-ink-600">{[i.batch_lot && `Lot ${i.batch_lot}`, i.condition, i.shelf_life && `SL ${i.shelf_life}`, i.expiry_date && `Exp ${fmtDate(i.expiry_date)}`].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'ins', header: 'Inspeksi', cell: (i) => <><StatusBadge value={i.inspection_status} />{i.inspection_note && <span className="block text-xs text-ink-500">{i.inspection_note}</span>}{i.inspected_at && <span className="block text-[11px] text-ink-400">{fmtDateTime(i.inspected_at)}</span>}</> },
     ...(can ? [{ key: 'act', header: 'Aksi', cell: actions }] : []),
@@ -81,27 +79,32 @@ export default function RnDetail() {
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Receiving Notice {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} />
+          {/* Koreksi RN satu dialog: seluruh isian AT-008 + lokasi/rack per item + catatan Others (0086) */}
           <CorrectionButton doc="rn" id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
-            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty dan hasil inspeksi tidak dikoreksi di sini."
-            fields={[{ key: 'supplier', label: 'Supplier', required: true }, { key: 'your_ref', label: 'Your Ref' }, { key: 'your_ref_date', label: 'Your Ref date', type: 'date' }, { key: 'our_ref', label: 'Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
-              { key: 'nonconformity', label: 'Nonconformity', type: 'textarea' }, { key: 'suggestion', label: 'Suggestion', type: 'textarea' }, { key: 'others_note', label: 'Others', type: 'textarea' }]}
-            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'S/N' }, { key: 'batch_lot', label: 'Batch/Lot' }, { key: 'condition', label: 'Kondisi' }, { key: 'shelf_life', label: 'Shelf life' }, { key: 'expiry_date', label: 'Expiry', type: 'date' }]}
-            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} /></>} />
+            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini. Tanggal koreksi tercetak sebagai tanggal revisi form."
+            fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
+              { key: 'our_ref', label: '(6) Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
+              { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number (Master PN)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris; PN wajib terdaftar di Master (Description diambil dari Master). Kosong = NIL pada cetakan.' },
+              { key: 'docs_received', label: '(10) Document Received', type: 'checks', options: ['po', 'dn', 'tag', 'other'], labels: { po: 'PO/RO/WO', dn: 'Delivery Note', tag: 'Unserviceable Tag', other: 'Other' } },
+              { key: 'nonconformity', label: '(11) Non-Conformity', type: 'textarea' }, { key: 'suggestion', label: '(12) Suggestion', type: 'textarea' }, { key: 'others_note', label: 'Others — catatan (tidak dicetak)', type: 'textarea' }]}
+            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'S/N' }, { key: 'conform', label: 'Conform', type: 'bool' }, { key: 'batch_lot', label: 'Batch/Lot' }, { key: 'condition', label: 'Kondisi' },
+              { key: 'shelf_life', label: 'Shelf life' }, { key: 'expiry_date', label: 'Expiry', type: 'date' }, { key: 'location', label: 'Location' }, { key: 'location_rack', label: 'Location Rack' }]}
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn} (${fmtQty(i.qty)} ${i.uom})`, values: i as unknown as Record<string, unknown> }))} /></>} />
       <PageBody>
         {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">{r.source === 'US'
           ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya, lalu Store memutuskan Accepted atau Rejected.'
           : `Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.${items.some((i) => i.inspection_status === 'Hold' && !pdrOf(i)) && canRead(role, 'pdr', pages) ? ' Item Hold yang belum punya PDR: buat PDR dari kolom PDR.' : ''}`}</Alert>}
-        <Card title="Header (AT-008R1)">
+        <Card title="Header (AT-008-R2)">
           <KVGrid>
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
             <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Date RN" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
             <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={<span className="flex items-center gap-3">{r.received_by_name}{r.received_by_signature && <img src={r.received_by_signature} alt="" className="h-10" />}</span>} />
             <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}`).join('; ') : 'NIL'} />
+            {r.others_note && <KV k="Others — catatan (tidak dicetak)" v={<span className="whitespace-pre-line">{r.others_note}</span>} />}
+            {r.corrected_at && <KV k="Koreksi terakhir (tanggal revisi cetak)" v={fmtDateTime(r.corrected_at)} />}
           </KVGrid>
         </Card>
-        <ExtraFieldsPanel canEdit={canDo(role, 'rn.create')} onSaved={reload} values={r} save={(v) => ({ fn: 'rn_set_extra', args: { p_id: r.id, p: v } })}
-          fields={[{ key: 'others_note', label: 'Others — catatan', type: 'textarea', hint: 'Tersimpan di sistem, tidak dicetak.' }]} />
         <Card title="(8) Item & inspeksi" pad={false}><DataTable columns={cols} rows={items} /></Card>
         {comps.length > 0 && <Card title="US Component tercatat" pad={false}><ul className="divide-y divide-ink-100">{comps.map((c) => <li key={c.id}><Link to={`/us/${c.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-medium">{c.description}</span><span className="font-mono text-xs">{c.pn} · SN {c.sn || '-'}</span><Badge className="ml-auto">{c.status}</Badge></Link></li>)}</ul></Card>}
         <AttachmentsPanel docType="rn" docId={r.id} canUpload={canDo(role, 'rn.create')} />
@@ -115,16 +118,6 @@ export default function RnDetail() {
             <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
             <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}
           <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
-        </div>}
-      </Modal>
-      <Modal open={!!ex} onClose={() => setEx(null)} title={`Isian tambahan ${ex?.item.pn ?? ''}`}
-        footer={<><Button v="secondary" onClick={() => setEx(null)}>Batal</Button><Button busy={act.busy} onClick={() => ex && void act.run(async () => {
-          try { await rpc('rn_items_set_extra', { p_rn_id: r.id, p_lines: [{ id: ex.item.id, ...ex.v }] }); toast('success', 'Isian tambahan disimpan.'); setEx(null); reload() } catch (e) { toast('error', (e as Error).message) }
-        })}>Simpan</Button></>}>
-        {ex && <div className="grid gap-3 sm:grid-cols-2">
-          <p className="text-[13px] text-ink-500 sm:col-span-2">Opsional dan tidak tercetak pada form AT-008R1.</p>
-          {([['location', 'Location', 'text'], ['location_rack', 'Location Rack', 'text'], ['condition', 'Condition', 'text'], ['expiry_date', 'Expired Date', 'date']] as const).map(([key, label, type]) =>
-            <Field key={key} label={label}>{(id) => <input id={id} type={type} className="input" value={ex.v[key]} onChange={(e) => setEx({ ...ex, v: { ...ex.v, [key]: e.target.value } })} />}</Field>)}
         </div>}
       </Modal>
     </>

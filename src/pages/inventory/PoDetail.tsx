@@ -97,7 +97,6 @@ export default function PoDetail() {
         <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={false} />
         <ExtraFieldsPanel canEdit={false} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
           { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.' },
-          { key: 'project_name', label: 'Project Name' }, { key: 'project_code', label: 'Kode Project' },
           { key: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'money' },
         ]} />
         <Card title="Receiving Notice" pad={false}>

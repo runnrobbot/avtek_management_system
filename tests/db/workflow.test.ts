@@ -1365,6 +1365,18 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { items: [{ id: it.id, qty: 9 }] }, 'qty']), /tidak dapat dikoreksi/)
     await t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { your_ref: 'INV-77' }, items: [{ id: it.id, sn: 'SN-FIX', expiry_date: '2099-12-31' }] }, 'Sesuai invoice'])
     expect(await t.one(u.store, 'select sn, expiry_date::text from public.stock_lots where rn_item_id = $1', [it.id])).toEqual({ sn: 'SN-FIX', expiry_date: '2099-12-31' })
+    // 0086: Koreksi RN satu dialog — Missing Item (PN Master), Document Received, Conform, Location/Rack; corrected_at = tanggal revisi cetak
+    const ipn = (await t.one<{ pn: string }>(u.store, 'select pn from public.rn_items where id = $1', [it.id])).pn
+    await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { missing_items: [{ pn: 'TIDAK-ADA-XX', qty: '1' }] } }, 'x']), /belum terdaftar di Master/)
+    await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { docs_received: { foo: true } } }, 'x']), /Document Received tidak dikenal/)
+    await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { supplier: ' ' } }, 'x']), /Supplier wajib/)
+    await t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { missing_items: [{ pn: ipn.toLowerCase(), qty: '2' }], docs_received: { dn: true } },
+      items: [{ id: it.id, conform: false, location: 'Gudang B', location_rack: 'R-9' }] }, 'Lengkapi RN'])
+    const rn2 = await t.one<{ missing_items: { pn: string; qty: string; part_number_id: string }[]; docs_received: unknown; c: boolean }>(u.store,
+      'select missing_items, docs_received, corrected_at is not null as c from public.receiving_notices where id = $1', [it.rn_id])
+    expect(rn2.missing_items).toMatchObject([{ pn: ipn, qty: '2' }]); expect(rn2.missing_items[0].part_number_id).toBeTruthy()
+    expect(rn2.docs_received).toEqual({ po: false, dn: true, tag: false, other: false }); expect(rn2.c).toBe(true)
+    expect(await t.one(u.store, 'select conform, location, location_rack from public.rn_items where id = $1', [it.id])).toEqual({ conform: false, location: 'Gudang B', location_rack: 'R-9' })
     // array (RO comments) dan angka (RO harga) ikut tervalidasi tipe kolom
     const ro = await t.one<{ id: string; created_by: string }>(u.purchasing, 'select id, created_by from public.repair_orders where id = $1', [id.ro])
     expect(ro.created_by).toBe(u.purchasing)

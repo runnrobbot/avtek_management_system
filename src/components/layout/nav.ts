@@ -26,7 +26,7 @@ export const NAV: NavSection[] = [
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
     { to: '/purchasing/ro', label: 'Repair Order (AT-107)', icon: Wrench, read: 'ro' },
     { to: '/purchasing/exim', label: 'Dashboard Exim', icon: Plane, read: 'po' },
-    { to: '/receiving', label: 'Receiving Notice (AT-008R1)', icon: PackageCheck, read: 'rn' },
+    { to: '/receiving', label: 'Receiving Notice (AT-008-R2)', icon: PackageCheck, read: 'rn' },
     { to: '/pdr', label: 'PDR (AT-059R1)', icon: FileWarning, read: 'pdr' },
     { to: '/picklists', label: 'Pick List & Return (AT-074)', icon: ClipboardList, read: 'pl' },
     { to: '/delivery', label: 'Delivery Order (AT-031)', icon: Truck, read: 'do' },
