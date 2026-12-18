@@ -3,7 +3,8 @@ import { fdate } from '@/forms/fmt'
 import { GridForm, marginsOf, pageZoom, paginateGrow, logoUrl, type Bound, type Spec } from '@/forms/GridForm'
 import { PL_CATEGORIES, type MTPrint, type PLPrint } from '@/forms/dto'
 
-export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string; codeUp?: number }
+export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string; codeUp?: number
+  /** Kode form sejajar garis kiri kotak form (bukan pinggir area cetak). */ codeAtBox?: boolean }
 export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean }
 
 const F = 'Arial, "Liberation Sans", Helvetica, sans-serif'
@@ -66,9 +67,9 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
   const fld = (l: string, v: string) => <div style={{ display: 'flex', gap: 6, padding: '3px 0', fontSize: 12 }}><span style={{ width: 70 }}>{l}</span><span>:</span><b>{v}</b></div>
   return (
     <div style={{ width: 640, fontFamily: F, color: '#000', border: bd, padding: '18px 26px 22px' }}>
-      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, margin: '4px 0 6px' }}>PICK LIST</div>
-      {/* (15) PICK LIST NO. — nomor otomatis sistem, mis. PL.0001/12/26 (material return: PL.R.0001/12/26) */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 12, marginBottom: 10 }}><span>PICK LIST NO.</span><span>:</span><b style={{ fontFamily: 'Consolas, monospace' }}>{d.no}</b></div>
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, margin: '4px 0 6px' }}>{d.ret ? 'RETURN LIST' : 'PICK LIST'}</div>
+      {/* (15) PICK LIST NO. — nomor otomatis sistem, mis. PL.0001/12/26 (material return: RETURN LIST, PL.R.0001/12/26) */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, fontSize: 12, marginBottom: 10 }}><span>{d.ret ? 'RETURN LIST NO.' : 'PICK LIST NO.'}</span><span>:</span><b style={{ fontFamily: 'Consolas, monospace' }}>{d.no}</b></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 30 }}>{fld('NAME', d.name)}{fld('J.O', d.jo)}{fld('DATE', fdate(d.date, 'dd mmmm yyyy'))}{fld('W.O', d.wo)}{fld('TAKE AT', d.takeAt)}{fld('RETURN AT', d.returnAt)}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', margin: '16px 0 12px', fontSize: 11 }}>{PL_CATEGORIES.map((c) => <div key={c} style={{ textAlign: 'center' }}><div style={{ fontSize: 14, height: 18 }}>{d.cats.includes(c) ? '☑' : '☐'}</div>{c}</div>)}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
@@ -90,9 +91,10 @@ export function Paper({ page, preview, idx, total, draft, code }: { page: DocPag
   return (
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
       {/* isi form di tengah area cetak (lebar sisa dibagi rata kiri-kanan) */}
-      <div style={{ zoom: page.zoom, width: 'fit-content', margin: '0 auto' }}>{page.node}</div>
+      <div style={{ zoom: page.zoom, width: 'fit-content', margin: '0 auto' }}>{page.node}
+        {code && page.codeAtBox && <div style={{ fontFamily: F, fontSize: `${8 / page.zoom}pt`, color: '#000', marginTop: 4, textAlign: 'left' }}>Form {code}</div>}</div>
       {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
-      {code && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
+      {code && !page.codeAtBox && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
       {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}
       {preview && total > 1 && <div style={{ position: 'absolute', right: 8, bottom: 4, fontSize: 10, color: '#94a3b8' }}>Halaman {idx + 1}/{total}</div>}
     </section>
