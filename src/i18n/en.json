@@ -2597,5 +2597,8 @@
 "Maks. 6 baris; PN wajib terdaftar di Master (Description diambil dari Master). Kosong = NIL pada cetakan.": "Max. 6 rows; the PN must be registered in Master (Description is taken from Master). Empty = NIL on the print.",
 "Missing item {0}: Part Number {1} belum terdaftar di Master Part Number.": "Missing item {0}: Part Number {1} is not registered in Master Part Number.",
 "Others — catatan (tidak dicetak)": "Others — note (not printed)",
-"Supplier wajib diisi.": "Supplier is required."
+"Supplier wajib diisi.": "Supplier is required.",
+"Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini.": "Corrected by the Store user who created the RN, with a reason, recorded in the audit trail. S/N, Batch/Lot, condition, and expiry are also corrected on the stock lot. Qty, PN, and inspection results are not corrected here.",
+"Koreksi terakhir": "Last correction",
+"Tercetak di iv: Others (catatan).": "Printed in iv: Others (note)."
 }

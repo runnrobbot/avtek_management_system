@@ -190,7 +190,7 @@ export interface ReceivingNotice {
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded'; received_by_name: string; created_at: string
   received_by_signature?: string | null; others_note?: string; received_by?: string
-  /** Waktu Koreksi terakhir (0086); dicetak sebagai tanggal revisi "Form AT-008-R2 (tanggal)". */ corrected_at?: string | null
+  /** Waktu Koreksi terakhir (0086); hanya informasi, tidak dicetak (kode form RN tetap "AT-008-R2 (Dec 16,2026)"). */ corrected_at?: string | null
 }
 export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean

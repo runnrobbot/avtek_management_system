@@ -3,7 +3,6 @@ import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
 import { bindDO, bindJO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type POPrint, type RQPrint } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
-import { fdate } from '@/forms/fmt'
 import { mtRequirementText } from '@/lib/types'
 import { customerLines } from '@/lib/rules'
 import { quoteNo } from '@/lib/quotation'
@@ -15,8 +14,8 @@ import { PODoc, poPageItems } from './PoDoc'
 /* Semua dokumen cetak dibangun dari transaksi database yang sebenarnya (bukan contoh). */
 export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl' | 'pdr'
 export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011R1', pl: 'AT-074', rn: 'AT-008-R2', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-107', rq: 'RQ', sq: 'SQ', pdr: 'AT-059R1' }
-/** Tanggal lokal (zona waktu pengguna) dari timestamptz, format YYYY-MM-DD. */
-const localDay = (ts: string) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** Tanggal revisi template RN, dicetak permanen di samping kode form (persis seperti template). */
+export const RN_REV = '(Dec 16,2026)'
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
@@ -41,10 +40,9 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'rn': {
       const r = await one<ReceivingNotice>('receiving_notices', id); const it = await many<RnItem>('rn_items', 'rn_id', id)
       const { bound, pages } = bindRN({ no: r.no, supplier: r.supplier, yourRef: r.your_ref, yourRefDate: r.your_ref_date ?? '', ourRef: r.our_ref, date: r.rn_date,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name, receivedSig: r.received_by_signature })
-      // Kode form + tanggal revisi = tanggal Koreksi terakhir RN (Firman 18 Des); belum pernah dikoreksi = tanpa tanggal
-      const rev = r.corrected_at ? ` (${fdate(localDay(r.corrected_at), 'dd mmmm yyyy')})` : ''
-      return { title: `Receiving Notice ${r.no}`, code: FORM_CODE.rn + rev, fileName: file(FORM_CODE.rn, r.no), pages: gridPages(RN_SPEC, bound, pages), note: 'Data internal (shelf life, expiry, kondisi, status inspeksi) tidak dicetak karena tidak ada pada form AT-008-R2.' }
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, conform: i.conform })), missing: r.missing_items, docs: r.docs_received, otherNote: r.others_note ?? '', nonconf: r.nonconformity, suggestion: r.suggestion, receivedBy: r.received_by_name, receivedSig: r.received_by_signature })
+      // Kode form tetap sesuai template (Firman 18 Des): "Form AT-008-R2 (Dec 16,2026)" — bukan tanggal koreksi
+      return { title: `Receiving Notice ${r.no}`, code: `${FORM_CODE.rn} ${RN_REV}`, fileName: file(FORM_CODE.rn, r.no), pages: gridPages(RN_SPEC, bound, pages), note: 'Data internal (shelf life, expiry, kondisi, status inspeksi) tidak dicetak karena tidak ada pada form AT-008-R2.' }
     }
     case 'do': {
       const d = await one<DeliveryOrder>('delivery_orders', id); const it = await many<DoItem>('do_items', 'do_id', id)

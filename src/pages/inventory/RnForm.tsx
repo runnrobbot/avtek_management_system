@@ -208,7 +208,7 @@ export default function RnForm() {
               <p className="mb-2 text-xs font-semibold text-ink-700">(10) Document Received</p>
               <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
                 <label key={k} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />{l}</label>))}</div>
-              <div className="mt-3"><Field label="Others — catatan" hint="Tersimpan di sistem, tidak dicetak.">{(id) => <textarea id={id} className="input min-h-16" value={others} onChange={(e) => setOthers(e.target.value)} />}</Field></div>
+              <div className="mt-3"><Field label="Others — catatan" hint="Tercetak di iv: Others (catatan).">{(id) => <textarea id={id} className="input min-h-16" value={others} onChange={(e) => setOthers(e.target.value)} />}</Field></div>
             </div>
             <Field label="(11) Non-Conformity">{(id) => <textarea id={id} className="input min-h-20" value={h.nonconformity} onChange={(e) => setH({ ...h, nonconformity: e.target.value })} />}</Field>
             <Field label="(12) Suggestion">{(id) => <textarea id={id} className="input min-h-20" value={h.suggestion} onChange={(e) => setH({ ...h, suggestion: e.target.value })} />}</Field>

@@ -7,19 +7,22 @@ import { roTotals } from '@/lib/rules'
    DTO dibangun dari transaksi database di src/print/build.ts. */
 
 // ---------- RN · AT-008-R2
-export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; qty: number; uom?: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
-export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
+export interface RNPrint { no: string; supplier: string; yourRef: string; yourRefDate: string; ourRef: string; date: string; items: { desc: string; pn: string; sn: string; qty: number; uom?: string; conform: boolean }[]; missing: { desc: string; pn: string; qty: string }[]; docs: { po: boolean; dn: boolean; tag: boolean; other: boolean }; /** catatan Others, dicetak di iv: "Others (catatan)" */ otherNote?: string; nonconf: string; suggestion: string; receivedBy: string; receivedSig?: string | null }
+export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23:P25', 'E29:F30', 'J30', 'O29:P30', 'E32', 'D33', 'A38'], items: { first: 16, last: 20, mode: 'pages' }, logo: 'Group 4', textBoxes: ['TextBox 2'],
   images: { recvSig: { from: 'A35', to: 'C37' } },   // tanda tangan digital penerima (Received by); tanggal di samping tanda tangan tidak dicetak (permintaan Firman 15 Des)
   // Kolom Qty disisipkan di dalam area Serial No. (K–N): Serial No. jadi K–L, Qty (qty + satuan) M–N; kolom lain tidak berubah. SN panjang dibungkus/dikecilkan.
   merge: Object.fromEntries([14, 16, 17, 18, 19, 20].map((r) => [`K${r}`, `K${r}:L${r}`])),
   add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
-  fit: [16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]),
-  codeUp: 40 }   // "Form AT-008-R2 (tanggal revisi)" menempel tepat di bawah garis kotak form (Firman 18 Des)
+  fit: [...[16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]), 'J30'],
+  codeUp: 40 }   // "Form AT-008-R2 (Dec 16,2026)" menempel tepat di bawah garis kotak form (Firman 18 Des)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   // (7) label "Date" menjadi "Date RN" (tanggal RN diterbitkan)
   const c: Record<string, string> = { I12: '7.  Date RN', L2: p.no, L8: p.supplier, L9: p.yourRef === '-' ? '' : p.yourRef, L10: fdate(p.yourRefDate, 'd-mmm-yy'), L11: p.ourRef === '-' ? '' : p.ourRef, L12: fdate(p.date, 'd-mmm-yy'), A38: p.receivedBy, E32: p.nonconf, D33: p.suggestion }
   const yn = (a: string, b: string, v: boolean) => { c[a] = v ? '√' : ''; c[b] = v ? '' : '√' }
-  yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag)   // iv. Others hanya di sistem, tidak dicetak (O30/P30 kosong)
+  yn('E29', 'F29', p.docs.po); yn('E30', 'F30', p.docs.dn); yn('O29', 'P29', p.docs.tag); yn('O30', 'P30', !!p.docs.other)
+  // iv. Others: centang ikut dicetak; catatan Others dicetak di labelnya "Others (catatan)" (Firman 18 Des)
+  const note = (p.otherNote ?? '').split('\n').map((x) => x.trim()).filter(Boolean).join('; ')
+  c.J30 = note ? `Others (${note})` : 'Other'
   // Missing Item: dua kolom (kiri No/Description/Part Number/Qty, kanan sama) × 3 baris
   const ms = p.missing.length ? p.missing : [{ desc: 'NIL', pn: '', qty: '' }]
   if (!p.missing.length) c.J23 = 'NIL'
