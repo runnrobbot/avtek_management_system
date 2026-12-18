@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead, salesOn } from '@/lib/roles'
 import { fmtDate, fmtQty, today } from '@/lib/format'
 import { JO_HANGAR_TYPES, JO_TYPES } from '@/lib/types'
-import type { JobOrder, JoType, MaterialTicket, PickList, PickListItem, Quotation, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import type { Customer, JobOrder, JoType, MaterialTicket, PickList, PickListItem, Quotation, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 
 const joTypeLabel = (t: JoType | null) => JO_TYPES.find((x) => x.value === t)?.label ?? '-'
 import { StatusPage } from '@/components/ui/StatusPage'
@@ -16,7 +16,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Skeleton, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail, DocNo, QuotationPicker } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, CustomerPicker, DocNo, QuotationPicker } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
@@ -130,9 +130,11 @@ function JoForm() {
   const item = rnData.data?.items.find((i) => i.id === itemId) ?? null
   const comp = item ? rnData.data?.comps.find((c) => c.rn_item_id === item.id) ?? null : null
   const compFree = comp && !comp.jo_id && comp.status !== 'Delivered' ? comp : null
-  // RN wajib untuk semua jenis JO, termasuk JO Internal (dikonfirmasi)
-  const rnRequired = true
-  const customerName = comp?.customer_name || rn?.supplier || ''
+  // RN wajib untuk semua jenis JO, kecuali JO Internal (0088): tanpa RN, customer dipilih dari Master Customer
+  const rnRequired = f.jo_type !== 'INT'
+  const [cust, setCust] = useState<Customer | null>(null)
+  const pickCustomer = !rnRequired && !rnId
+  const customerName = comp?.customer_name || rn?.supplier || (pickCustomer ? cust?.name : '') || ''
 
   // dari halaman US Component: ?us=<id> → RN & item komponen terpilih otomatis
   useEffect(() => {
@@ -166,6 +168,7 @@ function JoForm() {
     setErr(null)
     if (!f.jo_type) return setErr('Pilih jenis JO terlebih dahulu.')
     if (rnRequired && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).')
+    if (pickCustomer && !cust) return setErr('JO Internal tanpa RN: pilih customer dari Master Customer.')
     if (rnId && (rnData.data?.items.length ?? 0) > 1 && !itemId) return setErr('Pilih item / komponen RN yang dikerjakan JO ini.')
     if (item && !okItem(item)) return setErr('Item RN belum lolos inspeksi Store (harus Accepted).')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
@@ -174,7 +177,7 @@ function JoForm() {
     if (!f.main_work.trim()) return setErr('Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: ac.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null } })
+      const id = await rpc<string>('jo_create', { p: { ...f, ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: ac.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
       const extra = Object.fromEntries(Object.entries({ msn: ac.msn, ac_hours: ac.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
       if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
@@ -185,7 +188,7 @@ function JoForm() {
       <PageHeader title="Terbitkan Job Order (AT-009)" crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         {!canDo(role, 'jo.create') && <Alert kind="warn">JO diterbitkan oleh PPIC Workshop / PPIC Hangar.</Alert>}
-        <Card title="Referensi RN" subtitle="Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN.">
+        <Card title="Referensi RN" subtitle="Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN. JO Internal boleh tanpa RN.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="RN (Receiving Notice)" required={rnRequired} hint={rns.error ? rns.error.message : rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen/pesawat customer diterima.') : 'Opsional untuk JO Internal.'}>{(id) =>
               <select id={id} className="input" value={rnId} onChange={(e) => pickRn(e.target.value)}><option value="">{rns.loading ? 'Memuat RN…' : rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>
@@ -209,7 +212,9 @@ function JoForm() {
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             {isHangar && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
-            <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>
+            {pickCustomer
+              ? <Field label="3. Customer" required hint="JO Internal tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} onChange={setCust} />}</Field>
+              : <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>}
             <Field label="Part / pesawat" className="sm:col-span-2">{(id) => <input id={id} className="input" value={part.part_description} disabled={!!compFree} onChange={(e) => setPart({ ...part, part_description: e.target.value })} placeholder="mis. Brake Assy / CN-235" />}</Field>
             <Field label="P/N">{(id) => <input id={id} className="input font-mono" value={part.pn} disabled={!!compFree} onChange={(e) => setPart({ ...part, pn: e.target.value })} />}</Field>
             <Field label="4. S/N / Reg.">{(id) => <input id={id} className="input font-mono" value={part.sn} disabled={!!compFree} onChange={(e) => setPart({ ...part, sn: e.target.value })} />}</Field>

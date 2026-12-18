@@ -18,7 +18,7 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
-import { PctBar, PROD_STAGES, StageChart, StagePctInputs, stagePct } from '@/components/ProgressChart'
+import { PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct } from '@/components/ProgressChart'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
@@ -138,7 +138,7 @@ function UsDetail() {
         </Card>
         {PROD_STAGES.some((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null) && <Card title="Production man-hours per tahap" pad={false}>
           <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[13px]"><thead className="bg-ink-50 text-[11px] uppercase text-ink-500"><tr><th className="px-4 py-2 text-left">Tahap</th><th className="px-4 py-2 text-right">Plan</th><th className="px-4 py-2 text-right">Actual</th></tr></thead>
-            <tbody className="divide-y divide-ink-100">{PROD_STAGES.filter((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null).map((s) => <tr key={s}><td className="px-4 py-2">{s}</td><td className="px-4 py-2 text-right">{c.production_stages[s].plan ?? '-'}</td><td className="px-4 py-2 text-right">{c.production_stages[s].actual ?? '-'}</td></tr>)}</tbody></table></div>
+            <tbody className="divide-y divide-ink-100">{PROD_STAGES.filter((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null).map((s) => <tr key={s}><td className="px-4 py-2">{stageLabel(s)}</td><td className="px-4 py-2 text-right">{c.production_stages[s].plan ?? '-'}</td><td className="px-4 py-2 text-right">{c.production_stages[s].actual ?? '-'}</td></tr>)}</tbody></table></div>
         </Card>}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Repair Order" pad={false}>{ros.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Tidak ada.</p> : <ul className="divide-y divide-ink-100">{ros.map((r) => <li key={r.id}><Link to={`/purchasing/ro/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{r.no}</span><span className="text-xs text-ink-500">{r.vendor_name}</span><Badge className="ml-auto">{r.status}</Badge></Link></li>)}</ul>}</Card>
@@ -174,7 +174,7 @@ function UsDetail() {
           <StagePctInputs value={pg.stages} onChange={(v) => setPg({ ...pg, stages: v })} />
           <p className="text-xs font-semibold text-ink-700">Man-hours per tahap (opsional)</p>
           <div className="grid gap-2 sm:grid-cols-3">{PROD_STAGES.map((s) => (
-            <div key={s} className="rounded-lg border border-ink-200 p-2"><p className="mb-1 text-[12px] font-medium">{s}</p><div className="grid grid-cols-2 gap-1">
+            <div key={s} className="rounded-lg border border-ink-200 p-2"><p className="mb-1 text-[12px] font-medium">{stageLabel(s)}</p><div className="grid grid-cols-2 gap-1">
               <input type="number" min={0} step="0.5" className="input" placeholder="Plan" value={pg.stages[s]?.plan ?? ''} onChange={(e) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: e.target.value === '' ? undefined : Number(e.target.value) } } })} aria-label={`${s} plan`} />
               <input type="number" min={0} step="0.5" className="input" placeholder="Act" value={pg.stages[s]?.actual ?? ''} onChange={(e) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: e.target.value === '' ? undefined : Number(e.target.value) } } })} aria-label={`${s} actual`} />
             </div></div>))}</div>

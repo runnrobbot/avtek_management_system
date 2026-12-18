@@ -291,7 +291,11 @@ describe('JO sebelum approval customer (dikonfirmasi)', () => {
 
 describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
   it('tanpa RQ dan tanpa komponen: customer wajib dipilih dari Master Customer', async () => {
-    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', customer_id: id.cust, main_work: 'Inspection' }]), /JO wajib merujuk RN/)   // INT juga wajib RN
+    // 0088: JO Internal boleh tanpa RN; customer wajib dari Master Customer
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', main_work: 'Inspection' }]), /Customer wajib dipilih/)
+    const ji = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', customer_id: id.cust, main_work: 'Inspection', part_description: 'Tool', pn: 'T-1' }])
+    expect(await t.one(u.ppic_workshop, 'select rn_id, customer_id, jo_no ~ \'^JO\\.I\\d{4}/\' as no_ok from public.job_orders where id = $1', [ji])).toEqual({ rn_id: null, customer_id: id.cust, no_ok: true })
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', ecd: '2026-12-31', customer_id: id.cust, main_work: 'Inspection' }]), /JO wajib merujuk RN/)   // jenis lain tetap wajib RN
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', ecd: '2026-12-31', customer_id: id.mil, main_work: 'Inspection 100 FH' }]), /JO wajib merujuk RN/)   // Workshop juga wajib RN
     const rnMil = await t.rpc<string>(u.store, 'rn_create', [{ source: 'US', customer_id: id.mil }, [{ part_number_id: id['2606672-4'], sn: 'AX-2301', qty: 1 }]])
     await acceptRn(rnMil)
@@ -1435,7 +1439,8 @@ describe('Register pekerjaan lama & progress produksi (INCOMING US)', () => {
     expect(w).toMatchObject({ status: 'WIP', active: true })
     await fails(t.rpc(u.store, 'us_legacy_progress', [w.id, 'WIP', {}, '']), /tidak berwenang/)
     await fails(t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { Preliminary: { pct: 10 } }, '']), /tidak dikenal/)
-    await t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { 'Incoming Inspection': { pct: 100 }, Disassembly: { pct: 100 }, Repair: { pct: 70 } }, 'Tunggu bearing'])
+    await fails(t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { 'Fault Isolation': { pct: 10 } }, '']), /tidak dikenal/)   // tahap lama dihapus (0089)
+    await t.rpc(u.ppic_workshop, 'us_legacy_progress', [w.id, 'WIP', { 'Preliminary Inspection': { pct: 100 }, Disassembly: { pct: 100 }, Repair: { pct: 70 } }, 'Tunggu bearing'])
     expect(await t.rpc(u.ppic_workshop, 'us_legacy_import', [[{ ...rows[0], status: 'A/S', remarks: '- Awaiting Stage' }]])).toEqual({ inserted: 0, updated: 1 })
     expect(await t.one(u.ppic_workshop, `select l.status, l.remarks, l.stage_note, v.pct::text from public.us_legacy l join public.v_production_progress v on v.id = l.id where l.id = $1`, [w.id]))
       .toEqual({ status: 'A/S', remarks: '- Awaiting Stage', stage_note: 'Tunggu bearing', pct: '30.0' })   // (100 + 100 + 70) / 9

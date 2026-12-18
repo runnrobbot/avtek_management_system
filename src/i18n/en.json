@@ -2605,5 +2605,9 @@
 "JO Workshop Civil No Cap (AT-009)": "JO Workshop Civil No Cap (AT-009)",
 "JO Workshop Internal (AT-009)": "JO Workshop Internal (AT-009)",
 "JO Workshop Militer Caplist/No Cap (AT-009)": "JO Workshop Military Caplist/No Cap (AT-009)",
-"Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY": "Automatic number per type: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY"
+"Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY": "Automatic number per type: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY",
+"JO Internal tanpa RN: pilih customer dari Master Customer.": "Internal JO without RN: select a customer from Customer Master.",
+"JO Internal tanpa RN: pilih dari Master Customer.": "Internal JO without RN: select from Customer Master.",
+"JO wajib merujuk RN (RN US saat barang/pesawat customer diterima). Hanya JO Internal yang boleh tanpa RN.": "A JO must reference an RN (US RN when the customer item/aircraft is received). Only an Internal JO may be issued without an RN.",
+"Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN. JO Internal boleh tanpa RN.": "Select the RN for the received customer item/aircraft. Customer, part, P/N, S/N, qty, and Customer RO/WO are filled automatically from the RN. An Internal JO may be issued without an RN."
 }
