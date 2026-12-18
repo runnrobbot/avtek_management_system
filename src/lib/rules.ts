@@ -45,15 +45,23 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /* Rumus total (dipakai layar dan cetakan):
    AT-069: Total = (Sub Total − Other) + Vat. AT-107: Grand Total = (Sub Total − Discount) + PPN. Other/Discount = potongan (dikonfirmasi MM).
    RQ: Grand Total = Sub Total + Vat. */
-/** Total PO (AT-069): Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charges/Hazmat Fee. Disc = kolom other_amount. */
-export interface PoCharges { shipping?: number; bank?: number; misc?: number }
+/** Total PO (AT-069): Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charges/Hazmat Fee. Disc = kolom other_amount.
+    Disc dua cara (Firman 18 Des): nominal, atau persen (discPct terisi → Disc = Sub Total × discPct / 100, sama dengan hitungan database 0093). */
+export interface PoCharges { shipping?: number; bank?: number; misc?: number; discPct?: number | null }
+export const poDiscOf = (sub: number, nominal: number, pct?: number | null) => (pct === null || pct === undefined ? round2(nominal || 0) : round2((sub * pct) / 100))
 export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: number, other: number, ch: PoCharges = {}) => {
-  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (other || 0)); const vat = round2((net * vatRate) / 100)
+  const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const disc = poDiscOf(sub, other, ch.discPct)
+  const net = round2(sub - disc); const vat = round2((net * vatRate) / 100)
   const shipping = round2(ch.shipping || 0), bank = round2(ch.bank || 0), misc = round2(ch.misc || 0)
-  return { sub, other: round2(other), vat, shipping, bank, misc, total: round2(net + vat + shipping + bank + misc) }
+  return { sub, other: disc, vat, shipping, bank, misc, total: round2(net + vat + shipping + bank + misc) }
 }
-export const poChargesOf = (o: { shipping_cost?: number | null; bank_fee?: number | null; misc_charges?: number | null }): PoCharges =>
-  ({ shipping: Number(o.shipping_cost ?? 0), bank: Number(o.bank_fee ?? 0), misc: Number(o.misc_charges ?? 0) })
+export const poChargesOf = (o: { shipping_cost?: number | null; bank_fee?: number | null; misc_charges?: number | null; disc_pct?: number | null }): PoCharges =>
+  ({ shipping: Number(o.shipping_cost ?? 0), bank: Number(o.bank_fee ?? 0), misc: Number(o.misc_charges ?? 0), discPct: o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct) })
+/** Baris ringkasan total PO, urut sesuai rumus (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → (Grand Total). */
+export const poTotalRows = (t: ReturnType<typeof poTotals>, vatRate: number, discPct?: number | null, opt: { vatAlways?: boolean; misc?: string } = {}): [string, number][] => [
+  ['Sub Total', t.sub], [discPct === null || discPct === undefined ? 'Disc' : `Disc (${Number(discPct)}%)`, t.other],
+  ...(opt.vatAlways || vatRate > 0 ? [[`Vat (${Number(vatRate)}%)`, t.vat] as [string, number]] : []),
+  ['Shipping Cost', t.shipping], ['Bank fee', t.bank], [opt.misc ?? 'Misc Charges / Hazmat Fee', t.misc]]
 export const roTotals = (items: { qty: number; unit_price: number }[], vatRate: number, discount: number) => {
   const sub = round2(items.reduce((n, i) => n + i.qty * i.unit_price, 0)); const net = round2(sub - (discount || 0)); const ppn = round2((net * vatRate) / 100)
   return { sub, discount: round2(discount), ppn, grand: round2(net + ppn) }

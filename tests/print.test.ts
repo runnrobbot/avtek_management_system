@@ -61,6 +61,13 @@ describe('cetak AT-069 (PO)', () => {
     const [h] = html(po(1, { disc: 4, vatRate: 11, shipping: 25, bank: 10, misc: 35 }))
     expect(h).toContain('Vat (11%)'); expect(h).toContain('38.50')       // (354 − 4) × 11%
     expect(h).toContain('458.50')                                          // 350 + 38.5 + 25 + 10 + 35
+    // urutan baris (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → Grand Total
+    const at = ['Sub Total', '>Disc<', 'Vat (11%)', 'Shipping Cost', 'Bank fee', 'Misc Charges/ Hazmat Fee', 'Grand Total'].map((s) => h.indexOf(s))
+    expect(at.every((x) => x > 0)).toBe(true); expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+  it('Disc persen: Disc = Sub Total × %, label "Disc (x%)"', () => {
+    const [h] = html(po(1, { disc: 0, discPct: 10, vatRate: 11 }))   // 354 × 10% = 35,40; (354 − 35,4) × 11% = 35,05
+    expect(h).toContain('Disc (10%)'); expect(h).toContain('35.40'); expect(h).toContain('353.65')
   })
   it.each([1, 10, 20, 30, 50])('pagination %i item: semua item tercetak, total hanya di halaman terakhir', (n) => {
     const d = po(n); const parts = poPageItems(d.items)

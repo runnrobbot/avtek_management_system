@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm, vendorLines } from '@/lib/rules'
+import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotalRows, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm, vendorLines } from '@/lib/rules'
 import { canDo, canRead, READ } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
@@ -35,6 +35,12 @@ describe('total dokumen mengikuti rumus sel workbook', () => {
     expect(poTotals([{ qty: 100, unit_price: 2.5 }, { qty: 4, unit_price: 10 }], 11, 50)).toEqual({ sub: 290, other: 50, vat: 26.4, shipping: 0, bank: 0, misc: 0, total: 266.4 })   // (290 − 50) + 11%
     // AT-069: Grand Total = (Sub − Disc) + Vat + Shipping + Bank fee + Misc/Hazmat; harga 4 desimal (2000 × 0,177)
     expect(poTotals([{ qty: 2000, unit_price: 0.177 }], 0, 4, { shipping: 25.5, bank: 10, misc: 35 })).toEqual({ sub: 354, other: 4, vat: 0, shipping: 25.5, bank: 10, misc: 35, total: 420.5 })
+    // Disc persen (0093): 10% × 1.000 = 100; (1.000 − 100) + 11% + 5 + 2 + 3
+    const t = poTotals([{ qty: 4, unit_price: 250 }], 11, 999, { shipping: 5, bank: 2, misc: 3, discPct: 10 })
+    expect(t).toEqual({ sub: 1000, other: 100, vat: 99, shipping: 5, bank: 2, misc: 3, total: 1009 })
+    // urutan baris: Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge (Vat cetak hanya bila > 0)
+    expect(poTotalRows(t, 11, 10).map(([k]) => k)).toEqual(['Sub Total', 'Disc (10%)', 'Vat (11%)', 'Shipping Cost', 'Bank fee', 'Misc Charges / Hazmat Fee'])
+    expect(poTotalRows(t, 0, null).map(([k]) => k)).toEqual(['Sub Total', 'Disc', 'Shipping Cost', 'Bank fee', 'Misc Charges / Hazmat Fee'])
   })
   it('AT-TBA: Grand Total = Sub Total + PPN; Discount tidak dikurangkan', () => {
     expect(roTotals([{ qty: 1, unit_price: 1000 }], 11, 100)).toEqual({ sub: 1000, discount: 100, ppn: 99, grand: 999 })        // (1000 − 100) + 11%

@@ -147,7 +147,7 @@ export interface ProductionProgress {
 
 export interface PurchaseOrder {
   id: string; no: string; po_date: string; reference: string; vendor_name: string; vendor_lines: string[]; buyer: string; ship_via: string; method: string; terms: string; fob: string
-  currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; comments: string; internal_ref: string; other_amount: number; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
+  currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; comments: string; internal_ref: string; other_amount: number; disc_pct?: number | null; vat_rate: number; internal_note: string; status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'
   cancel_reason: string; created_at: string; vendor_id: string | null
   freight_cost: number; duty_tax: number; exim_currency: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */

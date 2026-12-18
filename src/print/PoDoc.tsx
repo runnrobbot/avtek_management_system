@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { fdate, num } from '@/forms/fmt'
 import { logoUrl } from '@/forms/GridForm'
 import { PO_DOCS, type POPrint } from '@/forms/dto'
-import { poTotals } from '@/lib/rules'
+import { poTotalRows, poTotals } from '@/lib/rules'
 
 /* PURCHASE ORDER · Form AT-069, mengikuti contoh pada sheet PO "ISIAN FIELD SESUAI DENGAN FORM.xlsx".
    Nomor isian (1)–(29) sesuai sheet tersebut. Kop, blok Vendor/Bill To/Ship To, dan baris Buyer–FOB hanya di halaman pertama;
@@ -51,10 +51,11 @@ const Lines = ({ rows }: { rows: { t: string; b?: boolean }[] }) => <div style={
 
 export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['items']; page: number; pages: number }) {
   const first = page === 0; const last = page === pages - 1
-  const t = poTotals(d.items.map((i) => ({ qty: i.qty, unit_price: i.price })), d.vatRate, d.disc, { shipping: d.shipping, bank: d.bank, misc: d.misc })
+  const t = poTotals(d.items.map((i) => ({ qty: i.qty, unit_price: i.price })), d.vatRate, d.disc, { shipping: d.shipping, bank: d.bank, misc: d.misc, discPct: d.discPct })
   const base = d.items.indexOf(items[0])
   const filler = Math.max(0, (first && last ? 3 : 0) - items.length)
-  const totalRows: [string, number][] = [['Sub Total', t.sub], ['Disc', t.other], ['Shipping Cost', t.shipping], ['Bank fee', t.bank], ['Misc Charges/ Hazmat Fee', t.misc], ...(d.vatRate > 0 ? [[`Vat (${d.vatRate}%)`, t.vat] as [string, number]] : [])]
+  // urutan (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → Grand Total; Vat tetap hanya dicetak bila > 0
+  const totalRows = poTotalRows(t, d.vatRate, d.discPct, { misc: 'Misc Charges/ Hazmat Fee' })
   return (
     <div style={{ width: W, fontFamily: F, color: '#000', border: bd, padding: '10px 12px 14px', boxSizing: 'border-box' }}>
       {/* kop: logo & alamat Avtek (kiri), judul & kotak (1) PO # (2) Date (3) REF (kanan) */}

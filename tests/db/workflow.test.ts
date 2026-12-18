@@ -576,6 +576,19 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     await fails(t.rpc(u.purchasing, 'po_update', [id.po, { header: { currency: 'EUR' } }, null]), /sudah ada penerimaan/)
     await t.rpc(u.purchasing, 'po_update', [id.po, { header: { terms: 'NET 30' } }, null])
     expect((await t.one<{ terms: string }>(u.purchasing, 'select terms from public.purchase_orders where id = $1', [id.po])).terms).toBe('NET 30')
+    // 0093: Disc persen dari Sub Total (6 × 0,1234 + 4 × 2 = 8,7404) ikut menyesuaikan saat item berubah; kembali ke nominal
+    const disc = async () => t.one<{ p: string | null; a: string }>(u.purchasing, 'select disc_pct::text p, other_amount::text a from public.purchase_orders where id = $1', [po])
+    await fails(t.rpc(u.purchasing, 'po_set_disc_pct', [po, 101, null]), /0–100/)
+    await fails(t.rpc(u.store, 'po_set_disc_pct', [po, 10, null]), /Akses ditolak/)
+    await t.rpc(u.purchasing, 'po_set_disc_pct', [po, 10, null])
+    expect(Number((await disc()).a)).toBe(0.87)
+    const [, j2] = await items()
+    await t.rpc(u.purchasing, 'po_update', [po, { header: { other_amount: 99 } }, [{ id: i1.id, qty: 6, unit_price: 0.1234 }, { id: j2.id, qty: 3, unit_price: 2 }]])
+    expect(Number((await disc()).a)).toBe(0.67)   // 6,7404 × 10%; nominal dari header diabaikan selama mode persen
+    await t.rpc(u.purchasing, 'po_set_disc_pct', [po, null, 5])
+    expect(await disc()).toMatchObject({ p: null }); expect(Number((await disc()).a)).toBe(5)
+    await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 6, unit_price: 0.1234 }, { id: j2.id, qty: 4, unit_price: 2 }]])
+    expect(Number((await disc()).a)).toBe(5)   // mode nominal tidak dihitung ulang
     await t.rpc(u.purchasing, 'po_cancel', [po, 'test edit'])
     await fails(t.rpc(u.purchasing, 'po_update', [po, { header: { buyer: 'Y' } }, null]), /dibatalkan/)
   })

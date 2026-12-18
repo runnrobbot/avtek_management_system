@@ -2648,5 +2648,21 @@
 "Total bobot harus 100%% (saat ini {0}%%).": "Total weight must be 100%% (currently {0}%%).",
 "Ubah bobot {0}": "Edit weights {0}",
 "Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component (dipakai saat menerbitkan JO); JO yang sudah terbit tidak berubah. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini.": "Corrected by the Store user who created the RN, with a reason, recorded in the audit trail. S/N, Batch/Lot, condition, and expiry are also corrected on the stock lot. US RN: Description, S/N, location, and Your Ref also update the US Component (used when issuing a JO); JOs already issued are not changed. Qty, PN, and inspection results are not corrected here.",
-"W.O (data lama)": "W.O (old data)"
+"W.O (data lama)": "W.O (old data)",
+"(23) Disc{0}": "(23) Disc{0}",
+"= {0} ({1}% × Sub Total); ikut berubah bila item berubah.": "= {0} ({1}% × Sub Total); follows item changes.",
+"Biaya & Grand Total (AT-069)": "Charges & Grand Total (AT-069)",
+"Cara isi Disc": "Disc input method",
+"Disc ({0}%)": "Disc ({0}%)",
+"Disc (%) harus 0–100.": "Disc (%) must be 0–100.",
+"Disc dalam persen dari Sub Total": "Disc as a percentage of Sub Total",
+"Disc nominal ({0})": "Disc amount ({0})",
+"Disc tidak boleh negatif.": "Disc cannot be negative.",
+"Disc, Vat, Shipping Cost, Bank fee, dan Misc Charge diatur per PO pada ringkasan per vendor di atas.": "Disc, Vat, Shipping Cost, Bank fee, and Misc Charge are set per PO in the per-vendor summary above.",
+"Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charge.": "Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charge.",
+"Nominal; atau pilih % untuk persen dari Sub Total.": "Amount; or choose % for a percentage of Sub Total.",
+" PO ini": " this PO",
+"PO ini": "this PO",
+"Vat (%){0}": "Vat (%){0}",
+"Vat dan Disc (%) harus 0–100.": "Vat and Disc (%) must be 0–100."
 }

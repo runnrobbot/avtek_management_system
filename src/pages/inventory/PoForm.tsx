@@ -5,7 +5,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
+import { fmtDate, fmtQty } from '@/lib/format'
 import { poTotals, purchaseNeed, searchTerm } from '@/lib/rules'
 import type { MaterialTicket, MtItem, MtItemChange, Vendor } from '@/lib/types'
 import { VendorPicker } from '@/components/shared'
@@ -15,6 +15,7 @@ import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { PoCostFields, PoTotalsList, type PoCost } from '@/components/PoCostFields'
 import { PrintCurrencyFields, currencyError, currencyPayload, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
@@ -24,8 +25,7 @@ import { CURRENCIES } from '@/lib/currency'
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
 interface MtLine { key: number; mt: MaterialTicket; item: MtItem; qty: number; unit_price: number; condition: string; lead_time: string; use: boolean; vendor: Vendor | null; moq_note: string; remarks: string; /** UOM PO (otomatis dari MT, dapat diganti). */ uom: string }
 /** Biaya per PO (AT-069): Disc mengurangi Sub Total; Shipping Cost, Bank fee, Misc/Hazmat menambah Grand Total. */
-interface GSet { other?: number; vat_rate?: number; currency?: string; shipping_cost?: number; bank_fee?: number; misc_charges?: number }
-const CHARGES = [['shipping_cost', 'Shipping Cost'], ['bank_fee', 'Bank fee'], ['misc_charges', 'Misc Charges / Hazmat Fee']] as const
+interface GSet { other?: number; disc_pct?: number | null; vat_rate?: number; currency?: string; shipping_cost?: number; bank_fee?: number; misc_charges?: number }
 let seq = 0
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
 const NONE = 'none'
@@ -54,7 +54,7 @@ export default function PoForm() {
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([])
   const [pf, setPf] = useState({ ship_attn: '', bill_lines: PO_DEFAULTS.bill_lines.join('\n'), ship_lines: PO_DEFAULTS.ship_lines.join('\n'), external_ref: PO_DEFAULTS.external_ref, delivery_docs: PO_DEFAULTS.delivery_docs })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
-  const [h, setH] = useState({ reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0, comments: '', internal_note: '' })
+  const [h, setH] = useState({ reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, disc_pct: null as number | null, shipping_cost: 0, bank_fee: 0, misc_charges: 0, comments: '', internal_note: '' })
   // isian per PO (bila terbit lebih dari satu PO): Other, Vat, dan currency dapat berbeda per vendor; nilai awal dari isian ketentuan
   const [gset, setGset] = useState<Record<string, GSet>>({})
   const setG = (k: string, p: GSet) => setGset((x) => ({ ...x, [k]: { ...x[k], ...p } }))
@@ -90,12 +90,15 @@ export default function PoForm() {
   const groupName = (k: string, v: Vendor | null) => k === NONE ? 'Belum memilih vendor' : v!.name
   // hanya satu PO → isian ketentuan berlaku langsung
   const own = (k: string) => poGroups.length > 1 && k !== NONE
-  const otherOf = (k: string) => (own(k) ? gset[k]?.other ?? 0 : h.other_amount)
-  const vatOf = (k: string) => (own(k) ? gset[k]?.vat_rate ?? h.vat_rate : h.vat_rate)
+  const costOf = (k: string): PoCost => {
+    if (!own(k)) return { disc_pct: h.disc_pct, other_amount: h.other_amount, vat_rate: h.vat_rate, shipping_cost: h.shipping_cost, bank_fee: h.bank_fee, misc_charges: h.misc_charges }
+    const g = gset[k] ?? {}
+    return { disc_pct: g.disc_pct ?? null, other_amount: g.other ?? 0, vat_rate: g.vat_rate ?? h.vat_rate, shipping_cost: g.shipping_cost ?? 0, bank_fee: g.bank_fee ?? 0, misc_charges: g.misc_charges ?? 0 }
+  }
+  const setCostOf = (k: string, c: PoCost) => (own(k) ? setG(k, { ...c, other: c.other_amount }) : setH({ ...h, ...c }))
   const curOf = (k: string) => (own(k) ? gset[k]?.currency ?? h.currency : h.currency)
-  const chgOf = (k: string, c: (typeof CHARGES)[number][0]) => (own(k) ? gset[k]?.[c] ?? 0 : h[c])
   const groupLines = (k: string) => mtLines.filter((l) => l.use && vkey(l) === k)
-  const totOf = (k: string) => poTotals(groupLines(k).map((l) => ({ qty: l.qty, unit_price: l.unit_price })), vatOf(k), otherOf(k), { shipping: chgOf(k, 'shipping_cost'), bank: chgOf(k, 'bank_fee'), misc: chgOf(k, 'misc_charges') })
+  const totOf = (k: string) => { const c = costOf(k); return poTotals(groupLines(k).map((l) => ({ qty: l.qty, unit_price: l.unit_price })), c.vat_rate, c.other_amount, { shipping: c.shipping_cost, bank: c.bank_fee, misc: c.misc_charges, discPct: c.disc_pct }) }
   const sumKey = poGroups[0]?.[0] ?? NONE
   const tot = totOf(sumKey)
   const ex = excessOf(mtLines, groups.map(([k]) => k))
@@ -117,16 +120,17 @@ export default function PoForm() {
     const noMoq = ml.find((l) => (ex.get(l.key) ?? 0) > 0 && !l.moq_note.trim())
     if (noMoq) return setErr(`${noMoq.item.pn} (MT ${noMoq.mt.no}): qty melebihi kebutuhan MT, isi alasan MOQ.`)
     const badMt = ml.find((l) => !(l.qty > 0) || l.unit_price < 0)
-    if (poGroups.some(([k]) => otherOf(k) < 0 || CHARGES.some(([c]) => chgOf(k, c) < 0))) return setErr('Disc, Shipping Cost, Bank fee, dan Misc Charges / Hazmat Fee tidak boleh negatif.')
+    if (poGroups.some(([k]) => { const c = costOf(k); return c.other_amount < 0 || c.shipping_cost < 0 || c.bank_fee < 0 || c.misc_charges < 0 })) return setErr('Disc, Shipping Cost, Bank fee, dan Misc Charges / Hazmat Fee tidak boleh negatif.')
+    if (poGroups.some(([k]) => { const c = costOf(k); return c.vat_rate < 0 || c.vat_rate > 100 || (c.disc_pct !== null && (c.disc_pct < 0 || c.disc_pct > 100)) })) return setErr('Vat dan Disc (%) harus 0–100.')
     if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
     if (badMt) return setErr(`${badMt.item.pn}: qty harus > 0; harga ≥ 0.`)
     // satu PO per vendor: tiap PO punya nomor sendiri, satu vendor, dan hanya item vendor itu
     try {
       const p_groups = poGroups.map(([k, v]) => {
-        const gl = groupLines(k)
+        const gl = groupLines(k); const { disc_pct: _pct, ...head } = h; const c = costOf(k)
         return {
-          p: { ...h, vendor_name: v!.name, vendor_id: v!.id, vendor_lines: vendorLines(v!), other_amount: otherOf(k), vat_rate: vatOf(k), currency: curOf(k),
-            shipping_cost: chgOf(k, 'shipping_cost'), bank_fee: chgOf(k, 'bank_fee'), misc_charges: chgOf(k, 'misc_charges'),
+          p: { ...head, vendor_name: v!.name, vendor_id: v!.id, vendor_lines: vendorLines(v!), other_amount: totOf(k).other, vat_rate: c.vat_rate, currency: curOf(k),
+            shipping_cost: c.shipping_cost, bank_fee: c.bank_fee, misc_charges: c.misc_charges,
             comments: commentsTouched && h.comments.trim() ? h.comments : commentsFor(gl, ex) },
           items: gl.map((l) => ({ mt_item_id: l.item.id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks.trim(), moq_note: (ex.get(l.key) ?? 0) > 0 ? l.moq_note.trim() : '' })),
         }
@@ -137,6 +141,9 @@ export default function PoForm() {
       for (const [i, id] of ids.entries()) {
         await rpc('po_ro_set_print_fields', { p_doc: 'po', p_id: id, p: { ...pf, bill_lines: lines(pf.bill_lines), ship_lines: lines(pf.ship_lines) } })
         if (cp.print_currency && curOf(poGroups[i][0]) === h.currency) await rpc('doc_set_currency', { p_doc: 'po', p_id: id, p: cp })
+        // Disc persen: disimpan sebagai persen agar ikut menyesuaikan bila item PO diedit
+        const pct = costOf(poGroups[i][0]).disc_pct
+        if (pct !== null) await rpc('po_set_disc_pct', { p_id: id, p_pct: pct })
       }
       if (ids.length === 1) { toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${ids[0]}`); return }
       const nos = await must<{ no: string }[]>(sb().from('purchase_orders').select('no').in('id', ids).order('no'))
@@ -201,22 +208,13 @@ export default function PoForm() {
         {(poGroups.length > 1 || groups.some(([k]) => k === NONE)) && <Alert kind={groups.some(([k]) => k === NONE) ? 'warn' : 'info'} title={poGroups.length > 1 ? `Akan terbit ${poGroups.length} PO terpisah, satu per vendor` : 'Ada item yang belum memilih vendor'}>
           <p className="mt-1">Tiap PO memiliki nomor sendiri, satu vendor, dan hanya item vendor tersebut. Isian pengiriman dipakai untuk semua PO. Currency, Vat, Disc, Shipping Cost, Bank fee, dan Hazmat diatur per PO.</p>
           <div className="mt-2 space-y-3">{groups.map(([k, v]) => { const gl = groupLines(k); const gt = totOf(k); const cur = curOf(k); return (
-            <div key={k} className="grid items-end gap-2 border-t border-ink-100 pt-2 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="sm:col-span-2 lg:col-span-2"><b>{groupName(k, v)}</b>: {gl.length} item
-                <span className="flex flex-wrap gap-x-3 text-[12px] text-ink-600">
-                  <span>Sub Total <span className="tabular">{fmtMoney(gt.sub, cur)}</span></span>
-                  <span>Disc <span className="tabular">{fmtMoney(gt.other, cur)}</span></span>
-                  <span>Shipping <span className="tabular">{fmtMoney(gt.shipping, cur)}</span></span>
-                  <span>Bank fee <span className="tabular">{fmtMoney(gt.bank, cur)}</span></span>
-                  <span>Hazmat <span className="tabular">{fmtMoney(gt.misc, cur)}</span></span>
-                  <span>Vat <span className="tabular">{`${vatOf(k)}% ${fmtMoney(gt.vat, cur)}`}</span></span>
-                  <b>Grand Total <span className="tabular">{fmtMoney(gt.total, cur)}</span></b></span></div>
-              {own(k) && <>
-                <Field label="Currency PO ini">{(id) => <select id={id} className="input" value={cur} onChange={(e) => setG(k, { currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
-                <Field label="Vat (%) PO ini">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={vatOf(k)} onChange={(e) => setG(k, { vat_rate: Number(e.target.value) })} />}</Field>
-                <Field label="Disc PO ini">{(id) => <MoneyInput id={id} value={otherOf(k)} onChange={(n) => setG(k, { other: n })} />}</Field>
-                {CHARGES.map(([c, lbl]) => <Field key={c} label={`${lbl} PO ini`}>{(id) => <MoneyInput id={id} value={chgOf(k, c)} onChange={(n) => setG(k, { [c]: n })} />}</Field>)}
-              </>}
+            <div key={k} className="grid gap-4 border-t border-ink-100 pt-3 lg:grid-cols-[1fr_minmax(15rem,18rem)]">
+              <div className="space-y-3"><p><b>{groupName(k, v)}</b>: {gl.length} item</p>
+                {own(k) && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Field label="Currency PO ini">{(id) => <select id={id} className="input" value={cur} onChange={(e) => setG(k, { currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+                  <PoCostFields value={costOf(k)} onChange={(c) => setCostOf(k, c)} sub={gt.sub} cur={cur} suffix=" PO ini" />
+                </div>}</div>
+              {k !== NONE && <PoTotalsList t={gt} cur={cur} vatRate={costOf(k).vat_rate} discPct={costOf(k).disc_pct} className="self-start rounded-lg bg-white/70 p-2 text-[12px] lg:max-w-none" />}
             </div>) })}</div>
           {cv.print_currency && poGroups.some(([k]) => curOf(k) !== h.currency) && <p className="mt-2 text-[12px]">Pilihan “Cetak dalam” hanya diterapkan pada PO dengan currency yang sama seperti isian Currency; PO dengan currency lain dicetak dalam currency-nya sendiri.</p>}
         </Alert>}
@@ -230,11 +228,6 @@ export default function PoForm() {
             <Field label="FOB">{(id) => <input id={id} className="input" value={h.fob} onChange={(e) => setH({ ...h, fob: e.target.value })} />}</Field>
             <Field label={poGroups.length > 1 ? 'Currency (nilai awal tiap PO)' : 'Currency'} >{(id) => <select id={id} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={h.currency} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
-            <Field label={poGroups.length > 1 ? 'Vat (%) (nilai awal tiap PO)' : 'Vat (%)'} >{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            {poGroups.length <= 1 && <>
-              <Field label="(23) Disc" hint="Mengurangi Sub Total sebelum Vat.">{(id) => <MoneyInput id={id} value={h.other_amount} onChange={(n) => setH({ ...h, other_amount: n })} />}</Field>
-              {CHARGES.map(([c, lbl], i) => <Field key={c} label={`(${24 + i}) ${lbl}`} hint="Menambah Grand Total.">{(id) => <MoneyInput id={id} value={h[c]} onChange={(n) => setH({ ...h, [c]: n })} />}</Field>)}
-            </>}
             <Field label="Comments or Special Instruction (dicetak)" hint={poGroups.length > 1 ? 'Kosong = otomatis per PO: nomor MT beserta nomor item PO-nya dan alasan MOQ. Isian di sini dipakai untuk semua PO.' : 'Otomatis: nomor MT beserta nomor item PO-nya dan alasan MOQ; dapat disunting.'} className="sm:col-span-2 lg:col-span-4">{(id) =>
               <textarea id={id} className="input min-h-24 font-mono text-[12.5px]" value={commentsTouched ? h.comments : autoComments} placeholder={poGroups.length > 1 ? 'MT … item 1, 2' : undefined} onChange={(e) => { setCommentsTouched(true); setH({ ...h, comments: e.target.value }) }} />}</Field>
             <Field label="(5) Bill To (per baris)" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-28" value={pf.bill_lines} onChange={(e) => setPf({ ...pf, bill_lines: e.target.value })} />}</Field>
@@ -245,16 +238,16 @@ export default function PoForm() {
               <label key={d} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={pf.delivery_docs.includes(d)} onChange={(e) => setPf({ ...pf, delivery_docs: e.target.checked ? [...pf.delivery_docs, d] : pf.delivery_docs.filter((x) => x !== d) })} />{d}</label>))}</div>}</Field>
             <Field label="Catatan internal (tidak dicetak)" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={h.internal_note} onChange={(e) => setH({ ...h, internal_note: e.target.value })} />}</Field>
           </div>
-          {poGroups.length > 1 ? <p className="mt-4 text-right text-[13px] text-ink-500">Total tiap PO ditampilkan pada ringkasan per vendor di atas.</p>
-          : <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, curOf(sumKey))}</dd></div>
-            <div className="flex justify-between text-ink-500"><dt>Disc</dt><dd className="tabular">{fmtMoney(tot.other, curOf(sumKey))}</dd></div>
-            <div className="flex justify-between"><dt>Shipping Cost</dt><dd className="tabular">{fmtMoney(tot.shipping, curOf(sumKey))}</dd></div>
-            <div className="flex justify-between"><dt>Bank fee</dt><dd className="tabular">{fmtMoney(tot.bank, curOf(sumKey))}</dd></div>
-            <div className="flex justify-between"><dt>Misc Charges / Hazmat Fee</dt><dd className="tabular">{fmtMoney(tot.misc, curOf(sumKey))}</dd></div>
-            {vatOf(sumKey) > 0 && <div className="flex justify-between"><dt>Vat ({vatOf(sumKey)}%)</dt><dd className="tabular">{fmtMoney(tot.vat, curOf(sumKey))}</dd></div>}
-            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, curOf(sumKey))}</dd></div>
-          </dl>}
+        </Card>
+        <Card title="Biaya & Grand Total (AT-069)" subtitle="Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charge.">
+          {poGroups.length > 1
+            ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="Vat (%) (nilai awal tiap PO)" hint="Disc, Vat, Shipping Cost, Bank fee, dan Misc Charge diatur per PO pada ringkasan per vendor di atas.">{(id) =>
+                  <input id={id} type="number" min={0} max={100} step="0.01" inputMode="decimal" className="input tabular text-right" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field></div>
+            : <div className="grid gap-6 lg:grid-cols-[1fr_minmax(16rem,20rem)]">
+                <div className="grid content-start gap-4 sm:grid-cols-2"><PoCostFields value={costOf(sumKey)} onChange={(c) => setCostOf(sumKey, c)} sub={tot.sub} cur={curOf(sumKey)} /></div>
+                <PoTotalsList t={tot} cur={curOf(sumKey)} vatRate={costOf(sumKey).vat_rate} discPct={costOf(sumKey).disc_pct} className="self-start rounded-xl bg-ink-50 p-3 lg:max-w-none" />
+              </div>}
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>{poGroups.length > 1 ? `Terbitkan ${poGroups.length} PO` : 'Terbitkan PO'}</Button></div>

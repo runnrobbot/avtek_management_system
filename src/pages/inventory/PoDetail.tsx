@@ -8,6 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtPrice, fmtQty } from '@/lib/format'
 import { poChargesOf, poOutstanding, poTotals } from '@/lib/rules'
+import { PoTotalsList } from '@/components/PoCostFields'
 import { PO_DOCS } from '@/forms/dto'
 import type { PoItem, PurchaseOrder, ReceivingNotice, RnItem } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -76,15 +77,7 @@ export default function PoDetail() {
         </Card>
         <Card title="Item & outstanding" pad={false}>
           <DataTable columns={cols} rows={items} />
-          <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, o.currency)}</dd></div>
-            <div className="flex justify-between text-ink-500"><dt>Disc</dt><dd className="tabular">{fmtMoney(tot.other, o.currency)}</dd></div>
-            <div className="flex justify-between"><dt>Shipping Cost</dt><dd className="tabular">{fmtMoney(tot.shipping, o.currency)}</dd></div>
-            <div className="flex justify-between"><dt>Bank fee</dt><dd className="tabular">{fmtMoney(tot.bank, o.currency)}</dd></div>
-            <div className="flex justify-between"><dt>Misc Charges / Hazmat Fee</dt><dd className="tabular">{fmtMoney(tot.misc, o.currency)}</dd></div>
-            {o.vat_rate > 0 && <div className="flex justify-between"><dt>Vat ({o.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.vat, o.currency)}</dd></div>}
-            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, o.currency)}</dd></div>
-          </dl>
+          <PoTotalsList t={tot} cur={o.currency} vatRate={Number(o.vat_rate)} discPct={poChargesOf(o).discPct} className="px-4 py-3" />
         </Card>
         <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} printRate={o.print_fx_rate} total={tot.total} canEdit={false} onSaved={reload} />
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Ubah lewat tombol Edit PO." canEdit={false} onSaved={reload}

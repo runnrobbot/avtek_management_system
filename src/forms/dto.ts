@@ -71,7 +71,7 @@ export interface POPrint {
   buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string
   items: { desc: string; remarks?: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]
   /** (21) Comments or Special Instruction: Internal REF lalu baris komentar. */ internalRef: string; commentLines: string[]; externalRef: string
-  disc: number; vatRate: number; shipping: number; bank: number; misc: number; docs: string[]; signerName: string; signerTitle: string
+  disc: number; discPct?: number | null; vatRate: number; shipping: number; bank: number; misc: number; docs: string[]; signerName: string; signerTitle: string
 }
 
 // ---------- RO · AT-TBA

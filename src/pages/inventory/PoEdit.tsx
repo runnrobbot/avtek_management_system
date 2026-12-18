@@ -5,7 +5,8 @@ import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { fmtMoney, fmtQty } from '@/lib/format'
-import { poTotals, purchaseNeed, searchTerm, vendorLines } from '@/lib/rules'
+import { poDiscOf, poTotals, purchaseNeed, searchTerm, vendorLines } from '@/lib/rules'
+import { PoCostFields, PoTotalsList, type PoCost } from '@/components/PoCostFields'
 import type { MaterialTicket, MtItem, OtherCost, PoItem, PurchaseOrder, Vendor } from '@/lib/types'
 import { PO_DOCS } from '@/forms/dto'
 import { VendorPicker } from '@/components/shared'
@@ -26,7 +27,6 @@ type PoLine = PoItem & { material_tickets: { no: string } | null }
 interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; uom: string; qty: number; unit_price: number; condition: string; lead_time: string; remarks: string; moq_note: string; need?: number }
 let seq = 0
 const split = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
-const CHARGES = [['other_amount', '(23) Disc', 'Mengurangi Sub Total sebelum Vat.'], ['shipping_cost', '(24) Shipping Cost', 'Menambah Grand Total.'], ['bank_fee', '(25) Bank fee', 'Menambah Grand Total.'], ['misc_charges', '(26) Misc Charges / Hazmat Fee', 'Menambah Grand Total.']] as const
 
 async function load(id: string) {
   const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('*').eq('id', id).single())
@@ -46,13 +46,13 @@ export default function PoEdit() {
   const [ei, setEi] = useState({ pib_cn: '', imp_shipper: '', imp_awb: '', imp_ship_date: '', freight_cost: 0, duty_tax: 0, exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
+  const [pc, setPc] = useState<PoCost>({ disc_pct: null, other_amount: 0, vat_rate: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0 })
   const [refTouched, setRefTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!data) return
     const { o, items, sqNo } = data
-    setH({ reference: o.reference, buyer: o.buyer, ship_via: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, currency: o.currency, vat_rate: Number(o.vat_rate),
-      other_amount: Number(o.other_amount), shipping_cost: Number(o.shipping_cost ?? 0), bank_fee: Number(o.bank_fee ?? 0), misc_charges: Number(o.misc_charges ?? 0),
+    setH({ reference: o.reference, buyer: o.buyer, ship_via: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, currency: o.currency,
       comments: o.comments, internal_ref: o.internal_ref, internal_note: o.internal_note, vendor_lines: o.vendor_lines.join('\n') })
     setVendor({ id: o.vendor_id, name: o.vendor_name })
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, uom: i.uom, qty: Number(i.qty), unit_price: Number(i.unit_price),
@@ -62,6 +62,8 @@ export default function PoEdit() {
     setEi({ pib_cn: o.pib_cn ?? '', imp_shipper: o.imp_shipper, imp_awb: o.imp_awb, imp_ship_date: o.imp_ship_date ?? '', freight_cost: Number(o.freight_cost ?? 0), duty_tax: Number(o.duty_tax ?? 0), exim_note: o.exim_note })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
     setCv(currencyState(o))
+    setPc({ disc_pct: o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct), other_amount: Number(o.other_amount), vat_rate: Number(o.vat_rate),
+      shipping_cost: Number(o.shipping_cost ?? 0), bank_fee: Number(o.bank_fee ?? 0), misc_charges: Number(o.misc_charges ?? 0) })
   }, [data])
 
   const searchMt = useCallback(async (q: string): Promise<Option[]> => {
@@ -82,7 +84,7 @@ export default function PoEdit() {
   if (!h) return <Spinner />
   const { o, hasRn } = data
   const cur = String(h.currency)
-  const tot = poTotals(lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), Number(h.vat_rate), Number(h.other_amount), { shipping: Number(h.shipping_cost), bank: Number(h.bank_fee), misc: Number(h.misc_charges) })
+  const tot = poTotals(lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), pc.vat_rate, pc.other_amount, { shipping: pc.shipping_cost, bank: pc.bank_fee, misc: pc.misc_charges, discPct: pc.disc_pct })
   const setL = (k: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const txt = (k: string, label: string, cls = '', area = false) => <Field label={label} className={cls}>{(fid) => area
     ? <textarea id={fid} className="input min-h-16" value={String(h[k] ?? '')} onChange={(e) => setH({ ...h, [k]: e.target.value })} />
@@ -94,13 +96,18 @@ export default function PoEdit() {
     const bad = lines.find((l) => !(l.qty > 0) || l.unit_price < 0)
     if (bad) return setErr(`${bad.pn}: qty harus > 0; harga ≥ 0.`)
     if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
-    const header: Record<string, unknown> = { ...h, vendor_lines: split(String(h.vendor_lines)), vendor_id: vendor.id }
+    if (pc.vat_rate < 0 || pc.vat_rate > 100 || (pc.disc_pct !== null && (pc.disc_pct < 0 || pc.disc_pct > 100))) return setErr('Vat dan Disc (%) harus 0–100.')
+    const { disc_pct, ...charges } = pc
+    const header: Record<string, unknown> = { ...h, ...charges, other_amount: poDiscOf(tot.sub, pc.other_amount, disc_pct), vendor_lines: split(String(h.vendor_lines)), vendor_id: vendor.id }
     if (!refTouched) delete header.internal_ref   // Internal REF otomatis dari nomor MT bila tidak diubah
     try {
       await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
         p: { header, currency: currencyPayload(cv, cur), print: { ...pr, bill_lines: split(pr.bill_lines), ship_lines: split(pr.ship_lines) },
           extra: { sq_id: ex.sq_id ?? '', ph_storage_cost: ex.ph_storage_cost },   // Project Name / Kode Project dihapus dari tampilan (Firman 18 Des); nilai lama tetap
           exim: ei, costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
+      // cara isi Disc (nominal / persen): persen dihitung ulang database dari Sub Total
+      const was = o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct)
+      if (was !== disc_pct) await rpc('po_set_disc_pct', { p_id: o.id, p_pct: disc_pct, p_amount: disc_pct === null ? pc.other_amount : null })
       toast('success', `PO ${o.no} diperbarui.`); nav(`/purchasing/po/${o.id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -120,8 +127,6 @@ export default function PoEdit() {
             {txt('ship_via', '(8) Ship Via', 'sm:col-span-2', true)}{txt('terms', '(10) Terms')}{txt('fob', '(11) FOB')}
             <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="purchase_orders" currency={cur} value={cv} onChange={setCv} total={tot.total} className="grid gap-4 sm:col-span-2 sm:grid-cols-2" />
-            <Field label="Vat (%)" hint="Dicetak hanya bila lebih dari 0.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={Number(h.vat_rate)} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            {CHARGES.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}>{(fid) => <MoneyInput id={fid} value={Number(h[k])} onChange={(n) => setH({ ...h, [k]: n })} />}</Field>)}
           </div>
         </Card>
 
@@ -144,11 +149,13 @@ export default function PoEdit() {
             {!hasRn && <div className="flex items-center gap-2"><Plus size={15} className="text-ink-400" />
               <div className="w-full max-w-md"><AsyncCombobox value={null} search={searchMt} onChange={(op) => op && void addMt(op.value, op.label ?? '').catch((e: Error) => setErr(e.message))} placeholder="Tambah item dari MT Approved (cari nomor)…" emptyHint="Tidak ada MT Approved yang cocok." /></div></div>}
           </div>
-          <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
-            {([['Sub Total', tot.sub], ['Disc', tot.other], ['Shipping Cost', tot.shipping], ['Bank fee', tot.bank], ['Misc Charges / Hazmat Fee', tot.misc], ...(Number(h.vat_rate) > 0 ? [[`Vat (${h.vat_rate}%)`, tot.vat]] : [])] as [string, number][]).map(([k, v]) =>
-              <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="tabular">{fmtMoney(v, cur)}</dd></div>)}
-            <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.total, cur)}</dd></div>
-          </dl>
+        </Card>
+
+        <Card title="Biaya & Grand Total (AT-069)" subtitle="Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charge.">
+          <div className="grid gap-6 lg:grid-cols-[1fr_minmax(16rem,20rem)]">
+            <div className="grid content-start gap-4 sm:grid-cols-2"><PoCostFields value={pc} onChange={setPc} sub={tot.sub} cur={cur} /></div>
+            <PoTotalsList t={tot} cur={cur} vatRate={pc.vat_rate} discPct={pc.disc_pct} className="self-start rounded-xl bg-ink-50 p-3 lg:max-w-none" />
+          </div>
         </Card>
 
         <Card title="Comments & isian cetak">
