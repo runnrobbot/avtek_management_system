@@ -2646,5 +2646,7 @@
 "Terakhir diubah: {0}": "Last changed: {0}",
 "Total {0}%{1}": "Total {0}%{1}",
 "Total bobot harus 100%% (saat ini {0}%%).": "Total weight must be 100%% (currently {0}%%).",
-"Ubah bobot {0}": "Edit weights {0}"
+"Ubah bobot {0}": "Edit weights {0}",
+"Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component (dipakai saat menerbitkan JO); JO yang sudah terbit tidak berubah. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini.": "Corrected by the Store user who created the RN, with a reason, recorded in the audit trail. S/N, Batch/Lot, condition, and expiry are also corrected on the stock lot. US RN: Description, S/N, location, and Your Ref also update the US Component (used when issuing a JO); JOs already issued are not changed. Qty, PN, and inspection results are not corrected here.",
+"W.O (data lama)": "W.O (old data)"
 }

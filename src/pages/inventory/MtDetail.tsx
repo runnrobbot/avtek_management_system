@@ -70,7 +70,7 @@ export default function MtDetail() {
     } catch (e) { toast('error', (e as Error).message) }
   })
   const openIssue = () => act.run(async () => {
-    try { const s = await sysAvail(); setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => [i.id, { sys: s[i.id], qty: Math.min(mtBalance(i), s[i.id]), remarks: '' }]))); setPlHead((h) => ({ ...h, wo: h.wo || jo?.wo || '' })) }
+    try { const s = await sysAvail(); setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => [i.id, { sys: s[i.id], qty: Math.min(mtBalance(i), s[i.id]), remarks: '' }]))); setPlHead((h) => ({ ...h, wo: h.wo || jo?.wo || jo?.cust_ro || '' })) }
     catch (e) { toast('error', (e as Error).message) }
   })
   const need = items.reduce((n, i) => n + purchaseNeed(i), 0)

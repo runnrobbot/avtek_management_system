@@ -108,7 +108,7 @@ function JoForm() {
   const rns = useAsync(() => must<RnHead[]>(sb().from('receiving_notices').select('id, no, rn_date, supplier, customer_id, your_ref, your_ref_date').eq('source', 'US').order('created_at', { ascending: false }).limit(300)), [])
   const [rnId, setRnId] = useState(''); const [itemId, setItemId] = useState('')
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
-  const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
+  const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '' })   // isian W.O dihapus (duplikat Customer RO/WO; Firman 18 Des)
   // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.[M|N|I]0001/DD/MM/YY per jenis · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
   const [shop, setShop] = useState<'Workshop' | 'Hangar'>(role === 'ppic_hangar' ? 'Hangar' : 'Workshop')
   const [loc, setLoc] = useState('')
@@ -221,7 +221,6 @@ function JoForm() {
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder="1 EA" />}</Field>
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NIL" />}</Field>
-            <Field label="W.O">{(id) => <input id={id} className="input" value={f.wo} onChange={(e) => setF({ ...f, wo: e.target.value })} />}</Field>
             <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : undefined}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
             <Field label="A/C Hours">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
@@ -261,7 +260,7 @@ function JoDetail() {
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/jo')}>Daftar</Button><PrintButton kind="jo" id={j.id} />
           <CorrectionButton doc="jo" id={j.id} ownerId={j.created_by} title={`JO ${j.jo_no}`} onSaved={reload} values={j as unknown as Record<string, unknown>}
             fields={[{ key: 'cust_ro', label: 'Cust. RO' }, { key: 'amendment', label: 'Amendment' }, { key: 'part_description', label: 'Part Description' }, { key: 'pn', label: 'P/N' }, { key: 'sn', label: 'S/N' },
-              { key: 'qty_text', label: 'Qty' }, { key: 'wo', label: 'WO' }, { key: 'location_code', label: 'Location code' }, { key: 'main_work', label: 'Main Work', type: 'textarea', required: true }, { key: 'additional_work', label: 'Additional Work', type: 'textarea' }]} />
+              { key: 'qty_text', label: 'Qty' }, { key: 'location_code', label: 'Location code' }, { key: 'main_work', label: 'Main Work', type: 'textarea', required: true }, { key: 'additional_work', label: 'Additional Work', type: 'textarea' }]} />
           {canCreateMt(role, pages) && j.status === 'Open' && <Button v="secondary" onClick={() => nav('/mt/new')}>Buat MT</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={CalendarClock} onClick={() => { setEcd(j.ecd ?? ''); setEcdOpen(true) }}>Ubah ECD</Button>}
           {canDo(role, 'jo.create') && j.status === 'Open' && <Button v="ghost" icon={Lock} onClick={() => { setDoneDate(today()); setClose(true) }}>Tutup JO</Button>}</>} />
@@ -271,7 +270,7 @@ function JoDetail() {
             <KV k="1. JO No." v={j.jo_no} mono /><KV k="Jenis JO" v={joTypeLabel(j.jo_type)} /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
             <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={j.amendment} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
             <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={j.additional_work} /><KV k="Date" v={fmtDate(j.jo_date)} />
-            <KV k="Jalur" v={j.shop} /><KV k="W.O" v={j.wo} />{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
+            <KV k="Jalur" v={j.shop} />{j.wo && <KV k="W.O (data lama)" v={j.wo} />}{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
             <KV k="RN" v={rn ? (canRead(role, 'rn') ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link> : <span className="font-mono">{rn.no}</span>) : '-'} />
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>

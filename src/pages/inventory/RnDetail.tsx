@@ -81,7 +81,7 @@ export default function RnDetail() {
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} />
           {/* Koreksi RN satu dialog: seluruh isian AT-008 + lokasi/rack per item + catatan Others (0086) */}
           <CorrectionButton doc="rn" id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
-            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini."
+            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component (dipakai saat menerbitkan JO); JO yang sudah terbit tidak berubah. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini."
             fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
               { key: 'our_ref', label: '(6) Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
               { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number (Master PN)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris; PN wajib terdaftar di Master (Description diambil dari Master). Kosong = NIL pada cetakan.' },

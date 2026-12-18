@@ -1387,6 +1387,12 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(rn2.missing_items).toMatchObject([{ pn: ipn, qty: '2' }]); expect(rn2.missing_items[0].part_number_id).toBeTruthy()
     expect(rn2.docs_received).toEqual({ po: false, dn: true, tag: false, other: false }); expect(rn2.c).toBe(true)
     expect(await t.one(u.store, 'select conform, location, location_rack from public.rn_items where id = $1', [it.id])).toEqual({ conform: false, location: 'Gudang B', location_rack: 'R-9' })
+    // 0091: koreksi RN US ikut memperbarui US Component (sumber autofill form JO); WO customer hanya bila belum diubah PPIC
+    const cu = await t.one<{ rn_item_id: string; customer_wo: string }>(u.store, 'select rn_item_id, customer_wo from public.us_components where id = $1', [id.comp])
+    const oldRef = (await t.one<{ your_ref: string }>(u.store, 'select your_ref from public.receiving_notices where id = $1', [id.rnUs])).your_ref
+    await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO/IN513-R' }, items: [{ id: cu.rn_item_id, sn: 'SN-US-FIX', description: 'BRAKE ASSY (KOREKSI)', location_rack: 'R-US' }] }, 'Salah SN'])
+    expect(await t.one(u.store, 'select sn, description, location_rack, customer_wo from public.us_components where id = $1', [id.comp]))
+      .toEqual({ sn: 'SN-US-FIX', description: 'BRAKE ASSY (KOREKSI)', location_rack: 'R-US', customer_wo: cu.customer_wo === oldRef ? 'WO/IN513-R' : cu.customer_wo })
     // array (RO comments) dan angka (RO harga) ikut tervalidasi tipe kolom
     const ro = await t.one<{ id: string; created_by: string }>(u.purchasing, 'select id, created_by from public.repair_orders where id = $1', [id.ro])
     expect(ro.created_by).toBe(u.purchasing)
