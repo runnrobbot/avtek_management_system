@@ -13,7 +13,7 @@ import type { ProductionProgress, StageMh, UsLegacy } from '@/lib/types'
 import { Alert, Badge, Button, Card, EmptyState, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
-import { PctBar, StageChart, StagePctInputs, stagePct } from '@/components/ProgressChart'
+import { CategorySelect, PctBar, StageChart, StagePctInputs, stagePct, useProgressCategories } from '@/components/ProgressChart'
 
 const KIND = { us: 'US Component', legacy: 'Pekerjaan lama' } as const
 const LEGACY_STATUSES = ['WIP', 'A/S', 'A/P', ...LEGACY_DONE]
@@ -34,7 +34,7 @@ export function ProgressBoard() {
     { key: 'comp', header: 'Komponen', mobile: 'title', cell: (r) => <><b>{r.description || r.pn}</b><span className="block font-mono text-[11.5px] text-ink-500">{r.pn} · SN {r.sn || '-'}</span></> },
     { key: 'cust', header: 'Customer · Job', cell: (r) => <>{r.customer || '-'}<span className="block font-mono text-[11.5px] text-ink-500">{r.job_no || 'Belum ada JO'}</span></> },
     { key: 'st', header: 'Status', cell: (r) => <span className="flex flex-col items-start gap-1"><Badge>{r.status}</Badge><Badge tone={r.kind === 'us' ? 'brand' : 'neutral'}>{KIND[r.kind]}</Badge></span> },
-    { key: 'pct', header: 'Progress', cell: (r) => <div className="min-w-44"><PctBar pct={Number(r.pct)} label={r.description} /></div> },
+    { key: 'pct', header: 'Progress', cell: (r) => <div className="min-w-44"><PctBar pct={Number(r.pct)} label={r.description} /><span className="mt-0.5 block text-[11.5px] text-ink-500">{r.category_name ? `Bobot ${r.category_name}` : 'Rata-rata (jenis belum dipilih)'}</span></div> },
     { key: 'rm', header: 'Remarks PPIC', cell: (r) => <span className="text-[12.5px]">{r.stage_note || '-'}</span> },
     { key: 'tgt', header: 'Target SVC', cell: (r) => fmtDate(r.target_svc) },
   ]
@@ -65,7 +65,7 @@ export function ProgressBoard() {
 
 /** Register pekerjaan lama (import rekap INCOMING US): seluruh baris termasuk yang sudah selesai. */
 export function LegacyRegister() {
-  const { role } = useAuth(); const [st, setSt] = useState('1'); const [open, setOpen] = useState<string | null>(null); const [imp, setImp] = useState(false)
+  const { role } = useAuth(); const [st, setSt] = useState('1'); const [open, setOpen] = useState<string | null>(null); const [imp, setImp] = useState(false); const cats = useProgressCategories()
   const t = useServerTable<UsLegacy>({ table: 'us_legacy', searchCols: ['rn_no', 'job_no', 'mt_no', 'customer', 'description', 'pn', 'sn', 'customer_wo'], eq: { active: st === '' ? '' : st === '1' }, defaultSort: { col: 'date_input', asc: false } })
   const cols: Column<UsLegacy>[] = [
     { key: 'comp', header: 'Komponen', mobile: 'title', cell: (r) => <><b>{r.description || r.pn}</b><span className="block font-mono text-[11.5px] text-ink-500">{r.pn} · SN {r.sn || '-'}</span></> },
@@ -73,7 +73,7 @@ export function LegacyRegister() {
     { key: 'cust', header: 'Customer', cell: (r) => r.customer || '-' },
     { key: 'ref', header: 'RN · MT · Job', cell: (r) => <span className="font-mono text-[11.5px]">{[r.rn_no, r.mt_no, r.job_no].map((x) => x || '-').join(' · ')}</span> },
     { key: 'st', header: 'Status', sortKey: 'status', cell: (r) => <Badge>{r.status}</Badge> },
-    { key: 'pct', header: 'Progress', cell: (r) => <div className="min-w-36"><PctBar pct={stagePct(r.production_stages)} /></div> },
+    { key: 'pct', header: 'Progress', cell: (r) => <div className="min-w-36"><PctBar pct={stagePct(r.production_stages, cats.weightsOf(r.progress_category_id))} /></div> },
     { key: 'rm', header: 'Remarks', cell: (r) => <span className="text-[12.5px]">{r.stage_note || r.remarks || '-'}</span> },
   ]
   return (
@@ -96,14 +96,20 @@ export function LegacyRegister() {
 function LegacyModal({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {
   const { role } = useAuth(); const toast = useToast(); const act = useAction()
   const { data: r, error } = useAsync(async () => (await listAll<UsLegacy>({ table: 'us_legacy', eq: { id }, order: { col: 'id', asc: true } }, 1))[0] ?? null, [id], { live: false })
-  const [f, setF] = useState<{ status: string; stages: Record<string, StageMh>; note: string } | null>(null); const [del, setDel] = useState(false)
-  const canEdit = canDo(role, 'us.progress')
-  if (r && !f) setF({ status: r.status, stages: { ...r.production_stages }, note: r.stage_note })
+  const [f, setF] = useState<{ status: string; stages: Record<string, StageMh>; note: string; cat: string } | null>(null); const [del, setDel] = useState(false)
+  const canEdit = canDo(role, 'us.progress'); const cats = useProgressCategories()
+  if (r && !f) setF({ status: r.status, stages: { ...r.production_stages }, note: r.stage_note, cat: r.progress_category_id ?? '' })
+  const fCat = f?.cat ? cats.byId.get(f.cat) ?? null : null
+  const save = async () => {
+    if (!r || !f) return
+    if ((f.cat || null) !== r.progress_category_id) await rpc('progress_set_category', { p_kind: 'legacy', p_id: id, p_category: f.cat || null })
+    await rpc('us_legacy_progress', { p_id: id, p_status: f.status, p_stages: f.stages, p_note: f.note })
+  }
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); onDone(); onClose() } catch (e) { toast('error', (e as Error).message) } })
   return (
     <Modal open onClose={onClose} size="lg" title={r ? `${r.description || r.pn} · SN ${r.sn || '-'}` : 'Pekerjaan lama'}
       footer={<>{role === 'maintenance_manager' && r && <Button v="ghost" icon={Trash2} onClick={() => setDel(true)}>Hapus</Button>}<Button v="secondary" onClick={onClose}>Tutup</Button>
-        {canEdit && f && <Button icon={Save} busy={act.busy} onClick={() => void run(() => rpc('us_legacy_progress', { p_id: id, p_status: f.status, p_stages: f.stages, p_note: f.note }), 'Progress disimpan.')}>Simpan progress</Button>}</>}>
+        {canEdit && f && <Button icon={Save} busy={act.busy} onClick={() => void run(save, 'Progress disimpan.')}>Simpan progress</Button>}</>}>
       {error && <Alert kind="error">{error.message}</Alert>}
       {r && f && <div className="space-y-4">
         <KVGrid>
@@ -111,13 +117,15 @@ function LegacyModal({ id, onClose, onDone }: { id: string; onClose: () => void;
           <KV k="Shop / Scope" v={[r.shop, r.scope].filter(Boolean).join(' · ')} /><KV k="Cap / No Cap" v={r.capability} /><KV k="Masuk" v={fmtDate(r.date_input)} /><KV k="Estimate (SVC)" v={fmtDate(r.estimate_svc)} />
           <KV k="Man hours plan / act" v={`${r.mh_plan ?? '-'} / ${r.mh_actual ?? '-'}`} /><KV k="Remarks rekap" v={r.remarks} /><KV k="WO customer" v={r.customer_wo} /><KV k="Diperbarui" v={`${fmtDateTime(r.updated_at)} · ${r.updated_by_name}`} />
         </KVGrid>
-        <StageChart stages={f.stages} />
+        <StageChart stages={f.stages} category={fCat} />
         {canEdit ? <>
           <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Jenis komponen" className="sm:col-span-3" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap. Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
+              <CategorySelect id={fid} value={f.cat} onChange={(v) => setF({ ...f, cat: v })} list={cats.list} />}</Field>
             <Field label="Status">{(fid) => <><input id={fid} list="legacy-status" className="input uppercase" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} /><datalist id="legacy-status">{LEGACY_STATUSES.map((s) => <option key={s} value={s} />)}</datalist></>}</Field>
             <Field label="Remarks PPIC (rapat produksi)" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
           </div>
-          <StagePctInputs value={f.stages} onChange={(v) => setF({ ...f, stages: v })} />
+          <StagePctInputs value={f.stages} onChange={(v) => setF({ ...f, stages: v })} weights={fCat?.weights} />
         </> : f.note && <p className="rounded-lg bg-ink-50 p-2.5 text-[13px]"><b>Remarks PPIC:</b> {f.note}</p>}
       </div>}
       <ConfirmDialog open={del} title="Hapus pekerjaan lama" tone="danger" busy={act.busy} onClose={() => setDel(false)} onConfirm={() => void run(() => rpc('us_legacy_delete', { p_id: id }), 'Pekerjaan lama dihapus.')}>

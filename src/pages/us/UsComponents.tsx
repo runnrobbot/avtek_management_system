@@ -18,25 +18,27 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
-import { PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct } from '@/components/ProgressChart'
+import { CategorySelect, PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct, useProgressCategories } from '@/components/ProgressChart'
+import type { ProgressCategory } from '@/lib/types'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
 
 type UsRow = UsComponent & { job_orders: { jo_no: string } | null }
-/** Laporan progress US Component (diperbarui manual oleh PPIC). */
-const REPORT: CsvColumn<UsRow>[] = [
+/** Laporan progress US Component (diperbarui manual oleh PPIC). Progress berbobot sesuai jenis komponen (0090). */
+const report = (cat: (id: string | null) => ProgressCategory | undefined): CsvColumn<UsRow>[] => [
   { header: 'Tanggal masuk', value: (c) => c.received_date }, { header: 'Customer', value: (c) => c.customer_name }, { header: 'Customer WO', value: (c) => c.customer_wo },
   { header: 'Komponen', value: (c) => c.description }, { header: 'P/N', value: (c) => c.pn }, { header: 'S/N', value: (c) => c.sn },
   { header: 'Job No.', value: (c) => c.job_orders?.jo_no ?? '' }, { header: 'Capability', value: (c) => c.capability }, { header: 'Shop', value: (c) => c.shop },
-  { header: 'Status', value: (c) => c.status }, { header: 'Progress %', value: (c) => stagePct(c.production_stages) }, { header: 'Remarks PPIC', value: (c) => c.stage_note }, { header: 'SVC', value: (c) => c.svc },
+  { header: 'Status', value: (c) => c.status }, { header: 'Jenis komponen', value: (c) => cat(c.progress_category_id)?.name ?? '' },
+  { header: 'Progress %', value: (c) => stagePct(c.production_stages, cat(c.progress_category_id)?.weights) }, { header: 'Remarks PPIC', value: (c) => c.stage_note }, { header: 'SVC', value: (c) => c.svc },
   { header: 'Target SVC', value: (c) => c.target_svc }, { header: 'Mhrs plan', value: (c) => c.mh_plan }, { header: 'Mhrs actual', value: (c) => c.mh_actual },
   { header: 'Terakhir diperbarui', value: (c) => c.updated_at?.slice(0, 10) },
 ]
 
 function UsList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const toast = useToast(); const exp = useAction()
-  const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState('')
+  const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState(''); const cats = useProgressCategories()
   const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
   const cols: Column<UsComponent & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'desc', header: 'Komponen', mobile: 'title', cell: (c) => <><b>{c.description}</b><span className="block font-mono text-[11.5px] text-ink-500">{c.pn} · SN {c.sn || '-'}</span></> },
@@ -46,14 +48,14 @@ function UsList() {
     { key: 'cap', header: 'Cap', cell: (c) => <Badge>{c.capability}</Badge> },
     { key: 'tgt', header: 'Target SVC', cell: (c) => <span className={late(c) ? 'font-semibold text-signal-500' : ''}>{fmtDate(c.target_svc)}</span> },
     { key: 'st', header: 'Status', sortKey: 'status', cell: (c) => <Badge>{c.status}</Badge> },
-    { key: 'prog', header: 'Progress', cell: (c) => <div className="min-w-36 text-[12.5px]"><PctBar pct={stagePct(c.production_stages)} />{c.stage_note && <span className="mt-0.5 block text-ink-500">{c.stage_note}</span>}</div> },
+    { key: 'prog', header: 'Progress', cell: (c) => <div className="min-w-36 text-[12.5px]"><PctBar pct={stagePct(c.production_stages, cats.weightsOf(c.progress_category_id))} />{c.stage_note && <span className="mt-0.5 block text-ink-500">{c.stage_note}</span>}</div> },
     { key: 'svc', header: 'SVC', cell: (c) => <Badge>{c.svc}</Badge> },
   ]
   const exportReport = () => exp.run(async () => {
     try {
       const rows = await listAll<UsRow>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', search: t.search, searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, order: { col: 'received_date', asc: true } })
       if (!rows.length) return toast('warning', 'Tidak ada data US Component untuk diunduh.')
-      downloadExcelCsv(`Laporan Progress US Component ${today()}.csv`, toTsv(rows, REPORT))
+      downloadExcelCsv(`Laporan Progress US Component ${today()}.csv`, toTsv(rows, report((id) => (id ? cats.byId.get(id) : undefined))))
       toast('success', `Laporan diunduh (${rows.length} komponen).`)
     } catch (e) { toast('error', (e as Error).message) }
   })
@@ -91,7 +93,8 @@ function UsDetail() {
   }, [id])
   const [review, setReview] = useState(false); const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
   const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', mh_plan: 0, target_svc: '', customer_wo: '' })   // Kode project dihapus dari tampilan (Firman 18 Des); kolom database tetap
-  const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh> }>({ status: 'WIP', mh_actual: 0, note: '', stages: {} })
+  const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh>; cat: string }>({ status: 'WIP', mh_actual: 0, note: '', stages: {}, cat: '' })
+  const cats = useProgressCategories()
   const [sv, setSv] = useState<{ result: SvcResult; note: string; date: string }>({ result: 'SVC', note: '', date: today() })
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Komponen tidak ditemukan.')} retry={reload} /></PageBody>
@@ -106,7 +109,13 @@ function UsDetail() {
     { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: dos[0]?.no },
   ]
   const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
-  const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: c.stage_note ?? '', stages: { ...c.production_stages } }); setProg(true) }
+  const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
+  const cat = c.progress_category_id ? cats.byId.get(c.progress_category_id) ?? null : null
+  const pgCat = pg.cat ? cats.byId.get(pg.cat) ?? null : null
+  const saveProg = async () => {
+    if ((pg.cat || null) !== c.progress_category_id) await rpc('progress_set_category', { p_kind: 'us', p_id: c.id, p_category: pg.cat || null })
+    await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: pg.mh_actual, p_stages: pg.stages, p_note: pg.note })
+  }
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{c.description}<StatusBadge value={c.status} /></span>} crumbs={[{ label: 'US Component', to: '/us' }, { label: `${c.pn} / ${c.sn || '-'}` }]} subtitle={`${c.customer_name} · ${c.civ_mil}`}
@@ -132,8 +141,8 @@ function UsDetail() {
             <KV k="Target SVC" v={fmtDate(c.target_svc)} /><KV k="Man hours plan / act" v={`${c.mh_plan} / ${c.mh_actual}`} /><KV k="Date (SVC)" v={fmtDate(c.svc_date)} /><KV k="Remarks PPIC" v={c.stage_note} />
           </KVGrid>
         </Card>
-        <Card title="Progress produksi per tahap" subtitle="Diisi PPIC lewat “Update progress” (0–100% per tahap). Progress komponen = rata-rata 9 tahap.">
-          <StageChart stages={c.production_stages} />
+        <Card title="Progress produksi per tahap" subtitle="Diisi PPIC lewat “Update progress” (0–100% per tahap). Progress komponen dihitung dengan bobot jenis komponen; tanpa jenis = rata-rata 9 tahap.">
+          <StageChart stages={c.production_stages} category={cat} />
           {c.stage_note && <p className="mt-3 rounded-lg bg-ink-50 p-2.5 text-[13px]"><b>Remarks PPIC:</b> {c.stage_note}</p>}
         </Card>
         {PROD_STAGES.some((s) => c.production_stages[s]?.plan != null || c.production_stages[s]?.actual != null) && <Card title="Production man-hours per tahap" pad={false}>
@@ -163,15 +172,17 @@ function UsDetail() {
         </div>
       </Modal>
       <Modal open={prog} onClose={() => setProg(false)} size="lg" title="Update progress pengerjaan"
-        footer={<><Button v="secondary" onClick={() => setProg(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(() => rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: pg.mh_actual, p_stages: pg.stages, p_note: pg.note }), 'Progress diperbarui.')}>Simpan</Button></>}>
+        footer={<><Button v="secondary" onClick={() => setProg(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(saveProg, 'Progress diperbarui.')}>Simpan</Button></>}>
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'] as UsStatus[]).map((s) => <option key={s}>{s}</option>)}</select>}</Field>
             <Field label="Man hours actual (total)">{(fid) => <input id={fid} type="number" min={0} step="0.5" className="input" value={pg.mh_actual} onChange={(e) => setPg({ ...pg, mh_actual: Number(e.target.value) })} />}</Field>
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
-          <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages)}%`}</p>
-          <StagePctInputs value={pg.stages} onChange={(v) => setPg({ ...pg, stages: v })} />
+          <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
+            <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
+          <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages, pgCat?.weights)}%${pgCat ? ` (bobot ${pgCat.name})` : ' (rata-rata)'}`}</p>
+          <StagePctInputs value={pg.stages} onChange={(v) => setPg({ ...pg, stages: v })} weights={pgCat?.weights} />
           <p className="text-xs font-semibold text-ink-700">Man-hours per tahap (opsional)</p>
           <div className="grid gap-2 sm:grid-cols-3">{PROD_STAGES.map((s) => (
             <div key={s} className="rounded-lg border border-ink-200 p-2"><p className="mb-1 text-[12px] font-medium">{stageLabel(s)}</p><div className="grid grid-cols-2 gap-1">

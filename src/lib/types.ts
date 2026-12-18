@@ -82,12 +82,15 @@ export const JO_TYPES: { value: JoType; label: string }[] = [
 export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM']
 /** Per tahap produksi: man-hours plan/actual dan progress 0–100%. */
 export interface StageMh { plan?: number; actual?: number; pct?: number }
+/** Jenis komponen untuk progress berbobot (0090): bobot % per tahap, total 100; diatur Maintenance Manager. */
+export interface ProgressCategory { id: string; name: string; weights: Record<string, number>; sort_no: number; active: boolean; updated_at: string }
 export interface UsComponent {
   id: string; received_date: string; rn_id: string; rn_item_id: string; customer_id: string | null; customer_name: string; civ_mil: CivMil | null; description: string; pn: string; sn: string
   manufacturer: string; reason: string; docs_attached: string[]; manual_ref: string; capability: 'Review' | 'Capable' | 'No Cap'; shop: string; shop_line: ShopLine; scope: string
   status: UsStatus; svc: SvcResult; svc_date: string | null; svc_note: string; release_docs_by: string | null; release_docs_at: string | null; release_auth_by: string | null
   release_auth_at: string | null; mh_plan: number; mh_actual: number; production_stages: Record<string, StageMh>; target_svc: string | null; project_code: string
   customer_wo: string; quotation_id: string | null; jo_id: string | null; stage_note: string; created_at: string; updated_at: string
+  /** Jenis komponen untuk bobot progress (kosong = rata-rata 9 tahap). */ progress_category_id: string | null
 }
 
 export type MtSource = 'SQ' | 'RQ' | 'PPIC_HANGAR' | 'PPIC_WORKSHOP' | 'PRODUCTION' | 'FLOATING'
@@ -133,12 +136,13 @@ export interface UsLegacy {
   id: string; date_input: string | null; estimate_svc: string | null; rn_no: string; customer: string; description: string; pn: string; sn: string; manufacturer: string
   reason: string; docs_attached: string; mt_no: string; manual_ref: string; capability: string; job_no: string; shop: string; scope: string; status: string
   mh_plan: number | null; mh_actual: number | null; svc_date: string | null; remarks: string; customer_wo: string; production_stages: Record<string, StageMh>; stage_note: string
-  active: boolean; created_at: string; updated_at: string; updated_by_name: string
+  active: boolean; created_at: string; updated_at: string; updated_by_name: string; progress_category_id: string | null
 }
 /** Baris v_production_progress: komponen yang masih dikerjakan (US Component + pekerjaan lama). */
 export interface ProductionProgress {
   kind: 'us' | 'legacy'; id: string; customer: string; description: string; pn: string; sn: string; job_no: string; shop: string; status: string
   production_stages: Record<string, StageMh>; stage_note: string; pct: number; target_svc: string | null; updated_at: string
+  progress_category_id: string | null; category_name: string | null
 }
 
 export interface PurchaseOrder {

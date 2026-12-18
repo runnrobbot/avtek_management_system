@@ -1445,6 +1445,23 @@ describe('Register pekerjaan lama & progress produksi (INCOMING US)', () => {
     expect(await t.one(u.ppic_workshop, `select l.status, l.remarks, l.stage_note, v.pct::text from public.us_legacy l join public.v_production_progress v on v.id = l.id where l.id = $1`, [w.id]))
       .toEqual({ status: 'A/S', remarks: '- Awaiting Stage', stage_note: 'Tunggu bearing', pct: '30.0' })   // (100 + 100 + 70) / 9
     expect(await t.as(u.ppic_workshop, `select pn from public.v_production_progress where kind = 'legacy' order by pn`)).toEqual([{ pn: 'C20626200' }])   // SVC tidak dihitung
+    // 0090: bobot per jenis komponen — Brake: 100×5% + 100×10% + 70×15% = 25.5
+    const brake = (await t.one<{ id: string }>(u.ppic_workshop, `select id from public.progress_categories where name = 'Brake'`)).id
+    await fails(t.rpc(u.store, 'progress_set_category', ['legacy', w.id, brake]), /tidak berwenang/)
+    await t.rpc(u.ppic_workshop, 'progress_set_category', ['legacy', w.id, brake])
+    const pctOf = async () => (await t.one<{ pct: string; category_name: string | null }>(u.ppic_workshop, `select pct::text, category_name from public.v_production_progress where id = $1`, [w.id]))
+    expect(await pctOf()).toEqual({ pct: '25.5', category_name: 'Brake' })
+    // MM mengubah bobot: total wajib 100; perubahan langsung berlaku
+    const W = { 'Preliminary Inspection': 10, Disassembly: 10, Cleaning: 10, Inspection: 10, 'NDT Inspection': 10, Repair: 10, Painting: 10, Assembly: 10, Testing: 10 }
+    await fails(t.rpc(u.maintenance_manager, 'progress_category_save', [brake, 'Brake', W, true, null]), /Total bobot harus 100%/)
+    await fails(t.rpc(u.ppic_workshop, 'progress_category_save', [brake, 'Brake', { ...W, Testing: 20 }, true, null]), /tidak berwenang/)
+    await fails(t.rpc(u.maintenance_manager, 'progress_category_save', [brake, 'Brake', { ...W, Fault: 10 }, true, null]), /tidak dikenal/)
+    await fails(t.rpc(u.maintenance_manager, 'progress_category_save', [null, 'wheel', { ...W, Testing: 20 }, true, null]), /sudah ada/)
+    await t.rpc(u.maintenance_manager, 'progress_category_save', [brake, 'Brake', { ...W, Testing: 20 }, true, null])
+    expect(await pctOf()).toEqual({ pct: '27.0', category_name: 'Brake' })   // (100 + 100 + 70) × 10%
+    await t.rpc(u.maintenance_manager, 'progress_category_save', [brake, 'Brake', { ...W, Testing: 20 }, false, null])
+    await fails(t.rpc(u.ppic_workshop, 'progress_set_category', ['legacy', w.id, null]).then(() => t.rpc(u.ppic_workshop, 'progress_set_category', ['legacy', w.id, brake])), /dinonaktifkan/)
+    expect(await pctOf()).toEqual({ pct: '30.0', category_name: null })   // tanpa jenis = rata-rata 9 tahap
     await fails(t.rpc(u.ppic_workshop, 'us_legacy_delete', [w.id]), /tidak berwenang/)
     await t.rpc(u.maintenance_manager, 'us_legacy_delete', [w.id])
     expect(await t.one(u.maintenance_manager, 'select count(*)::int n from public.us_legacy')).toEqual({ n: 1 })
