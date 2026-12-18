@@ -2666,5 +2666,7 @@
 "Vat (%){0}": "Vat (%){0}",
 "Vat dan Disc (%) harus 0–100.": "Vat and Disc (%) must be 0–100.",
 "Identification/Unserviceable Tag": "Identification/Unserviceable Tag",
-"iii. Identification/Unserviceable Tag": "iii. Identification/Unserviceable Tag"
+"iii. Identification/Unserviceable Tag": "iii. Identification/Unserviceable Tag",
+"Hasil inspeksi per item": "Inspection result per item",
+"Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.": "Required for every item in (8); notes are required for Hold / Reject."
 }

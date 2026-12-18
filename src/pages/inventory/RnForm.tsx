@@ -162,7 +162,6 @@ export default function RnForm() {
                 <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>
                 <Field label="Condition" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} placeholder="mis. U/S, AR" />}</Field>
                 <Field label="Expired Date" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
-                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
               </> : <>
                 <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
                 <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
@@ -186,7 +185,6 @@ export default function RnForm() {
                   <Button v="ghost" size="sm" icon={Copy} title="Pecah baris (mis. beberapa S/N)" onClick={() => setLines([...lines.slice(0, i + 1), { ...l, qty: 0, sn: '' }, ...lines.slice(i + 1)])} aria-label="Pecah baris" />
                   <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />
                 </div>
-                <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
               </>}
             </div>))}</div>}
         </Card>
@@ -206,8 +204,9 @@ export default function RnForm() {
             </div>
             <div>
               <p className="mb-2 text-xs font-semibold text-ink-700">(10) Document Received</p>
-              <div className="grid grid-cols-2 gap-2">{([['po', 'i. PO/RO/WO'], ['dn', 'ii. Delivery Note'], ['tag', 'iii. Identification/Unserviceable Tag'], ['other', 'iv. Other']] as const).map(([k, l]) => (
-                <label key={k} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />{l}</label>))}</div>
+              <div className="grid gap-2">{([['po', 'i.', 'PO/RO/WO'], ['dn', 'ii.', 'Delivery Note'], ['tag', 'iii.', 'Identification/Unserviceable Tag'], ['other', 'iv.', 'Other']] as const).map(([k, n, l]) => (
+                <label key={k} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-ink-200 px-3 py-2 text-[13px] hover:bg-ink-50"><input type="checkbox" className="size-4 shrink-0 accent-brand-500" checked={docs[k]} onChange={(e) => setDocs({ ...docs, [k]: e.target.checked })} />
+                  <span className="w-6 shrink-0 text-ink-500">{n}</span><span className="min-w-0 leading-snug">{l}</span></label>))}</div>
               <div className="mt-3"><Field label="Others — catatan" hint="Tercetak di iv: Others (catatan).">{(id) => <textarea id={id} className="input min-h-16" value={others} onChange={(e) => setOthers(e.target.value)} />}</Field></div>
             </div>
             <Field label="(11) Non-Conformity">{(id) => <textarea id={id} className="input min-h-20" value={h.nonconformity} onChange={(e) => setH({ ...h, nonconformity: e.target.value })} />}</Field>
@@ -218,6 +217,13 @@ export default function RnForm() {
           <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => { const add = Array.from(e.target.files ?? []); e.target.value = ''; setFiles((x) => [...x, ...add]) }} />
           {files.length > 0 && <div className="mt-2"><PendingFiles files={files} maxBytes={10 * 1024 * 1024} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} /></div>}
         </Card>
+        {lines.length > 0 && <Card title="Hasil inspeksi per item" subtitle="Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.">
+          <div className="space-y-3">{lines.map((l, i) => (
+            <div key={i}>
+              <p className="mb-1 text-[13px]"><b>Item {i + 1}</b> · <span className="font-mono">{l.pn || '-'}</span>{l.sn ? ` · S/N ${l.sn}` : ''}{l.description ? <span className="text-ink-500"> · {l.description}</span> : null}</p>
+              <DecisionPicker l={l} src={src} onChange={(p) => setL(i, p)} />
+            </div>))}</div>
+        </Card>}
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Simpan RN</Button></div>
       </PageBody>
