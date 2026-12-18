@@ -990,5 +990,13 @@
 "UNIT PRICE",
 "UNITPRICE",
 "UOM.",
-"translateY(-100%)"
+"translateY(-100%)",
+"JO.0001/DD/MM/YY",
+"JO.I0001/DD/MM/YY",
+"JO.M0001/DD/MM/YY",
+"JO.N0001/DD/MM/YY",
+"JOW-CN",
+"JOW-CS",
+"JOW-INT",
+"JOW-MC"
 ]

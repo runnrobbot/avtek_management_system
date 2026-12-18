@@ -109,7 +109,7 @@ function JoForm() {
   const [rnId, setRnId] = useState(''); const [itemId, setItemId] = useState('')
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
   const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '', wo: '' })
-  // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.0001/MM/YY · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
+  // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.[M|N|I]0001/DD/MM/YY per jenis · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
   const [shop, setShop] = useState<'Workshop' | 'Hangar'>(role === 'ppic_hangar' ? 'Hangar' : 'Workshop')
   const [loc, setLoc] = useState('')
   const isHangar = shop === 'Hangar'
@@ -205,7 +205,7 @@ function JoForm() {
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Jalur JO" hint="Hanya di sistem, tidak tercetak.">{(id) => <select id={id} className="input" value={shop} onChange={(e) => { setShop(e.target.value as 'Workshop' | 'Hangar'); setF({ ...f, jo_type: '' }) }}><option value="Workshop">Workshop</option><option value="Hangar">Hangar</option></select>}</Field>
-            <Field label="1. Jenis JO" required hint={isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis: JO.0001/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
+            <Field label="1. Jenis JO" required hint={isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             {isHangar && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}

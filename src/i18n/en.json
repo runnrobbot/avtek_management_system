@@ -2600,5 +2600,10 @@
 "Supplier wajib diisi.": "Supplier is required.",
 "Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini.": "Corrected by the Store user who created the RN, with a reason, recorded in the audit trail. S/N, Batch/Lot, condition, and expiry are also corrected on the stock lot. Qty, PN, and inspection results are not corrected here.",
 "Koreksi terakhir": "Last correction",
-"Tercetak di iv: Others (catatan).": "Printed in iv: Others (note)."
+"Tercetak di iv: Others (catatan).": "Printed in iv: Others (note).",
+"JO Workshop Civil Caplist (AT-009)": "JO Workshop Civil Caplist (AT-009)",
+"JO Workshop Civil No Cap (AT-009)": "JO Workshop Civil No Cap (AT-009)",
+"JO Workshop Internal (AT-009)": "JO Workshop Internal (AT-009)",
+"JO Workshop Militer Caplist/No Cap (AT-009)": "JO Workshop Military Caplist/No Cap (AT-009)",
+"Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY": "Automatic number per type: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY"
 }

@@ -220,7 +220,7 @@ describe('US Component â†’ JO', () => {
     await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ ecd: '2026-12-31', quotation_id: id.rq, us_component_id: id.comp, main_work: 'Repair' }]), /Jenis JO wajib dipilih/)
     id.jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CS', jo_no: 'DIABAIKAN', ecd: '2026-12-31', quotation_id: id.rq, us_component_id: id.comp, main_work: 'Repair' }])
     const j = await t.one<{ jo_no: string; jo_type: string; rn_id: string; civ_mil: string }>(u.store, 'select jo_no, jo_type, rn_id, civ_mil from public.job_orders where id = $1', [id.jo])
-    expect(j.jo_no).toMatch(/^JO\.0001\/\d\d\/\d\d$/);   // Workshop: JO.0001/MM/YY tanpa kode jenis
+    expect(j.jo_no).toMatch(/^JO\.0001\/\d\d\/\d\d\/\d\d$/);   // Workshop Civil Caplist: JO.0001/DD/MM/YY (0087)
     expect(j).toMatchObject({ jo_type: 'CS', rn_id: id.rnUs, civ_mil: 'Civil' })
     const c = await t.one<{ status: string; jo_id: string }>(u.store, 'select status, jo_id from public.us_components where id = $1', [id.comp])
     expect(c).toEqual({ status: 'WIP', jo_id: id.jo })
@@ -746,7 +746,7 @@ describe('Progres produksi dari RQ/SQ dan JO', () => {
     const all = await t.as<{ id: string; jo_no: string; mt_total: number; mt_closed: number; delivered: boolean; quotation_no: string | null }>(u.ppic_workshop, 'select * from public.production_monitor(null)')
     const me = all.find((x) => x.id === id.jo)!
     expect(me.mt_total).toBeGreaterThanOrEqual(1); expect(me.mt_closed).toBeGreaterThanOrEqual(1); expect(me.delivered).toBe(true); expect(me.quotation_no).toBeTruthy()
-    expect(all.some((x) => /^JO\.\d{4}\//.test(x.jo_no) && x.quotation_no === null)).toBe(true)
+    expect(all.some((x) => /^JO\.[MNI]?\d{4}\//.test(x.jo_no) && x.quotation_no === null)).toBe(true)
     const open = await t.as<{ status: string }>(u.ppic_workshop, `select status from public.production_monitor('Open')`)
     expect(open.every((x) => x.status === 'Open')).toBe(true)
     await fails(t.as(u.sales, 'select * from public.production_monitor(null)'), /Akses ditolak/)
@@ -818,10 +818,16 @@ describe('Skenario demo Pak Donny', () => {
   })
   it('MM dapat melanjutkan nomor JO dan RN/RO', async () => {
     const y = new Date().getFullYear()
-    await t.rpc(u.maintenance_manager, 'admin_set_counter', [`JO:${y}`, 40])
+    await t.rpc(u.maintenance_manager, 'admin_set_counter', [`JOW-INT:${y}`, 40])
     await t.rpc(u.maintenance_manager, 'admin_set_counter', [`RN-RO:${y}`, 5])
     const jo = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', rn_id: id.rnUs, main_work: 'Internal' }])
-    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.0041\//)
+    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [jo])).jo_no).toMatch(/^JO\.I0041\/\d\d\/\d\d\/\d\d$/)
+    // 0087: urutan per jenis JO Workshop — jenis lain tidak ikut naik
+    const mc = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'MC', jo_date: `${y}-11-13`, rn_id: id.rnUs, main_work: 'Militer' }])
+    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [mc])).jo_no).toBe(`JO.M0002/13/11/${String(y).slice(2)}`)   // JO Militer pertama dibuat di tes JO tanpa RQ
+    const cn = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', jo_date: `${y}-12-14`, rn_id: id.rnUs, main_work: 'No Cap' }])
+    expect((await t.one<{ jo_no: string }>(u.ppic_workshop, 'select jo_no from public.job_orders where id = $1', [cn])).jo_no).toBe(`JO.N0001/14/12/${String(y).slice(2)}`)
+    await fails(t.rpc(u.maintenance_manager, 'admin_set_counter', [`JOW-XX:${y}`, 1]), /Kunci counter tidak valid/)
     // ECD opsional, dapat diubah langsung, dan diisi tanggal selesai aktual saat JO ditutup
     await t.rpc(u.ppic_workshop, 'jo_set_ecd', [jo, '2026-12-15'])
     await fails(t.rpc(u.production, 'jo_set_ecd', [jo, '2026-12-16']), /Akses ditolak|tidak berwenang/)
