@@ -1,4 +1,6 @@
-﻿import { beforeAll, describe, expect, it } from 'vitest'
+﻿import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { TestDb, type Role } from './harness'
 
 /* Uji alur AVTEK end-to-end di PostgreSQL (PGlite) memakai migration & RPC asli.
@@ -1393,6 +1395,21 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO/IN513-R' }, items: [{ id: cu.rn_item_id, sn: 'SN-US-FIX', description: 'BRAKE ASSY (KOREKSI)', location_rack: 'R-US' }] }, 'Salah SN'])
     expect(await t.one(u.store, 'select sn, description, location_rack, customer_wo from public.us_components where id = $1', [id.comp]))
       .toEqual({ sn: 'SN-US-FIX', description: 'BRAKE ASSY (KOREKSI)', location_rack: 'R-US', customer_wo: cu.customer_wo === oldRef ? 'WO/IN513-R' : cu.customer_wo })
+    // Customer RO/WO (form JO) mengikuti Your Ref hasil koreksi; WO yang diubah PPIC tidak ditimpa
+    const wo = async () => (await t.one<{ customer_wo: string }>(u.store, 'select customer_wo from public.us_components where id = $1', [id.comp])).customer_wo
+    await t.sql(`update public.us_components set customer_wo = (select your_ref from public.receiving_notices where id = $1) where id = $2`, [id.rnUs, id.comp])
+    await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO-A' } }, 'Ref customer'])
+    expect(await wo()).toBe('WO-A')
+    await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO-B' } }, 'Ref customer'])
+    expect(await wo()).toBe('WO-B')
+    await t.sql(`update public.us_components set customer_wo = 'WO-PPIC' where id = $1`, [id.comp])
+    await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO-C' } }, 'Ref customer'])
+    expect(await wo()).toBe('WO-PPIC')
+    // 0092: WO basi (salah satu Your Ref lama di riwayat koreksi) disinkronkan sekali ke Your Ref terbaru; WO PPIC tetap
+    const resync = readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/20260101009200_us_customer_wo_resync.sql'), 'utf8')
+    await t.sql(resync); expect(await wo()).toBe('WO-PPIC')
+    await t.sql(`update public.us_components set customer_wo = 'WO-A' where id = $1`, [id.comp])
+    await t.sql(resync); expect(await wo()).toBe('WO-C')
     // array (RO comments) dan angka (RO harga) ikut tervalidasi tipe kolom
     const ro = await t.one<{ id: string; created_by: string }>(u.purchasing, 'select id, created_by from public.repair_orders where id = $1', [id.ro])
     expect(ro.created_by).toBe(u.purchasing)
