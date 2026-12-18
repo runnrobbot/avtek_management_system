@@ -2668,5 +2668,9 @@
 "Identification/Unserviceable Tag": "Identification/Unserviceable Tag",
 "iii. Identification/Unserviceable Tag": "iii. Identification/Unserviceable Tag",
 "Hasil inspeksi per item": "Inspection result per item",
-"Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.": "Required for every item in (8); notes are required for Hold / Reject."
+"Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.": "Required for every item in (8); notes are required for Hold / Reject.",
+"Pilih": "Select",
+"Pilih {0}": "Select {0}",
+"Pilih dari daftar atau ketik bila kategori belum ada.": "Pick from the list, or type if the category is not listed.",
+"Tidak ada di daftar; \"{0}\" tetap dipakai sesuai ketikan.": "Not in the list; \"{0}\" is used as typed."
 }

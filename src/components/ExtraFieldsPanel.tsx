@@ -7,6 +7,7 @@ import { fmtDate, fmtMoney } from '@/lib/format'
 import { Alert, Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { ComboInput } from '@/components/ui/ComboInput'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { salesOn } from '@/lib/roles'
 
@@ -32,7 +33,8 @@ export async function quotationNo(type: 'RQ' | 'SQ', qid: string | null): Promis
  *  dapat dilengkapi kapan saja setelah dokumen terbit, dan setiap perubahan tercatat di audit trail. */
 export interface ExtraField {
   key: string; label: string; hint?: string; wide?: boolean
-  type?: 'text' | 'date' | 'number' | 'money' | 'textarea' | 'select' | 'quotation'
+  /** combo = pilih dari options atau ketik bebas */
+  type?: 'text' | 'date' | 'number' | 'money' | 'textarea' | 'select' | 'combo' | 'quotation'
   options?: string[]
   /** untuk type quotation: jenis RQ/SQ dan label (nomor) yang sedang tertaut */
   qtype?: 'RQ' | 'SQ'; qlabel?: string | null
@@ -66,6 +68,7 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', fields: all, values
     switch (f.type) {
       case 'textarea': return <textarea id={id} className="input min-h-20" value={v[f.key]} onChange={(e) => set(e.target.value)} />
       case 'select': return <select id={id} className="input" value={v[f.key]} onChange={(e) => set(e.target.value)}><option value="">—</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select>
+      case 'combo': return <ComboInput id={id} value={v[f.key]} onChange={set} options={f.options ?? []} label={`Pilih ${f.label}`} />
       case 'money': return <MoneyInput id={id} value={Number(v[f.key]) || 0} onChange={(n) => set(String(n))} />
       case 'quotation': return <QuotationRefPicker id={id} type={f.qtype ?? 'SQ'} value={v[f.key] || null} label={qlabels[f.key] ?? f.qlabel ?? undefined}
         onChange={(q) => { set(q?.id ?? ''); setQlabels({ ...qlabels, [f.key]: q?.no }) }} />

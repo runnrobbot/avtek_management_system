@@ -21,6 +21,7 @@ import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
 import { RelatedPdr } from '@/components/RelatedPdr'
+import { ComboInput } from '@/components/ui/ComboInput'
 import { PrintButton } from '@/print/PrintPreview'
 
 /** Pemakaian material per JO: issued − return terverifikasi, dari Pick List yang merujuk JO. */
@@ -89,7 +90,8 @@ type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn
 /** ADD. ISIAN FIELD JO (tidak dicetak). */
 const JO_EXTRA: ExtraField[] = [
   { key: 'capability', label: 'Capability', type: 'select', options: ['Cap Civil', 'Cap Military', 'No Cap'], hint: 'Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.' }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
-  { key: 'shop_name', label: 'Shop' }, { key: 'scope', label: 'Scope' },
+  // Shop: pilihan baku (Firman 19 Des), tetap dapat diketik bila ada kategori baru
+  { key: 'shop_name', label: 'Shop', type: 'combo', options: ['PROPELLER', 'ACCESSORIES', 'INSTRUMENT', 'AVIONIC', 'WHEEL', 'BRAKE'], hint: 'Pilih dari daftar atau ketik bila kategori belum ada.' }, { key: 'scope', label: 'Scope' },
   { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
 ]
 /** Capability otomatis: JO sipil (CS/CN) → Cap Civil, JO militer (MC) → Cap Military, bila PN ditandai di Master PN. */
@@ -231,6 +233,7 @@ function JoForm() {
         <Card title="Isian tambahan" subtitle="Opsional dan tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{JO_EXTRA.map((x) => <Field key={x.key} label={x.label} hint={x.hint} className={x.type === 'textarea' ? 'sm:col-span-2 lg:col-span-4' : undefined}>{(id) =>
             x.type === 'select' ? <select id={id} className="input" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })}><option value="">—</option>{x.options!.map((o) => <option key={o}>{o}</option>)}</select>
+            : x.type === 'combo' ? <ComboInput id={id} value={ex[x.key]} onChange={(v) => setEx({ ...ex, [x.key]: v })} options={x.options ?? []} label={`Pilih ${x.label}`} />
             : x.type === 'textarea' ? <textarea id={id} className="input min-h-16" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })} />
             : <input id={id} type={x.type === 'number' ? 'number' : 'text'} min={0} step="any" className="input" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })} />}</Field>)}</div>
         </Card>
