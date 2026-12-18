@@ -53,7 +53,7 @@ export interface JOPrint { no: string; issuedBy: string; issuedSig?: string | nu
 // fit: No. JO (JO-HR panjang) & Customer dikecilkan / turun 2–3 baris agar tidak merusak tata letak; issuedSig: tanda tangan digital penerbit
 export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4'], images: { issuedSig: { from: 'C13', to: 'F13' } },
   // Issued by / nama / PPIC rata tengah dengan patokan "Date : 18 Dec 2026" di atasnya (Firman 18 Des); nama penerbit menempel ke bawah barisnya
-  merge: { B13: 'B13:E13', B14: 'B14:E14', B15: 'B15:E15' }, center: ['B13', 'B14', 'B15'], padLeft: { B13: 19, B14: 19, B15: 19 }, valign: { B14: 'bottom' } }
+  merge: { B13: 'B13:E13', B14: 'B14:E14', B15: 'B15:E15' }, center: ['B13', 'B14', 'B15'], padLeft: { B13: 19, B14: 19, B15: 19 }, valign: { B14: 'bottom' }, nudge: { B14: 9 } }
 export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, D5: p.custRo, D6: p.amend, I5: p.part, I6: p.pn, F7: p.main, F9: p.add, D12: fdate(p.date, 'd mmm yyyy') }, images: { issuedSig: p.issuedSig } } })
 
 // ---------- PO · AT-069 (format sheet PO pada "ISIAN FIELD SESUAI DENGAN FORM.xlsx"; dirender oleh src/print/PoDoc.tsx)

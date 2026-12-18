@@ -22,6 +22,7 @@ export interface Spec {
   center?: string[]                    // sel yang dipaksa rata tengah (spasi di awal/akhir teks dibuang)
   padLeft?: Record<string, number>     // px tambahan padding kiri sel (mis. menggeser titik tengah teks rata tengah)
   valign?: Record<string, 'top' | 'bottom'>   // perataan vertikal sel (bawaan: tengah)
+  nudge?: Record<string, number>       // px: geser teks sel ke bawah (+) / atas (−) tanpa mengubah tinggi baris & garis
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
 }
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
@@ -206,7 +207,8 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
           const fsz = parseFloat(String(st.fontSize)) || 14; const need = (txt.length + 1) * fsz * (st.fontWeight === 700 ? 0.6 : 0.55)
           if (need > w) st.fontSize = `${Math.max(fsz * 0.7, (fsz * w) / need).toFixed(1)}px`
         }
-        return <td key={c.a} rowSpan={c.rs > 1 ? c.rs : undefined} colSpan={c.cs > 1 ? c.cs : undefined} style={st}>{renderText(txt)}</td>
+        const dy = itemIdx === undefined ? spec.nudge?.[c.a] : undefined
+        return <td key={c.a} rowSpan={c.rs > 1 ? c.rs : undefined} colSpan={c.cs > 1 ? c.cs : undefined} style={st}>{dy ? <span style={{ position: 'relative', top: dy }}>{renderText(txt)}</span> : renderText(txt)}</td>
       })}
     </tr>
   )
