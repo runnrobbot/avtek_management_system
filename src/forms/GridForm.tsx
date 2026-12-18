@@ -20,6 +20,8 @@ export interface Spec {
   merge?: Record<string, string>       // gabung sel kiri ke kanan (sel → range sebaris, mis. B46 → 'B46:D46'); garis kanan diambil dari sel terakhir
   add?: Record<string, { like: string; to: string; t?: string }>   // sel baru di area yang tertutup merge template (setelah merge dipersempit): gaya disalin dari sel `like`, rentang sampai `to`
   center?: string[]                    // sel yang dipaksa rata tengah (spasi di awal/akhir teks dibuang)
+  padLeft?: Record<string, number>     // px tambahan padding kiri sel (mis. menggeser titik tengah teks rata tengah)
+  valign?: Record<string, 'top' | 'bottom'>   // perataan vertikal sel (bawaan: tengah)
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
 }
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
@@ -184,6 +186,8 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         const txt = centered ? cellText(c, itemIdx).trim() : cellText(c, itemIdx)
         const st = { ...sty(c.s) }
         if (centered) st.textAlign = 'center'
+        if (itemIdx === undefined && spec.padLeft?.[c.a]) st.paddingLeft = 3 + spec.padLeft[c.a]
+        if (itemIdx === undefined && spec.valign?.[c.a]) { st.verticalAlign = spec.valign[c.a]; if (spec.valign[c.a] === 'bottom') st.paddingBottom = 2 }
         if (itemIdx !== undefined) { st.whiteSpace = 'pre-wrap'; st.wordBreak = 'break-word'; st.overflow = 'hidden' }
         if (spec.fit?.includes(c.a) && txt) {
           // teks panjang (mis. JO-HR.0001/CGK/HR3604360/12/26, nama customer panjang): turun baris lalu dikecilkan bila perlu
