@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, FileWarning } from 'lucide-react'
+import { ArrowLeft, ClipboardList, FileWarning } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
-import type { InspectionStatus, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import type { InspectionStatus, PickList, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import { PL_CATEGORIES } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
@@ -28,6 +29,9 @@ const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
   Rejected: 'Barang tidak masuk stok tersedia. Qty dibebaskan dari outstanding PO sehingga dapat dikirim ulang vendor.',
 }
 
+/** Sisa stok sementara per item RN RO (rpc rn_temp_stock, 0094). */
+interface TempRow { rn_item_id: string; line_no: number; part_number_id: string; pn: string; description: string; sn: string; uom: string; qty_in_stock: number }
+
 export default function RnDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, pages } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
@@ -36,13 +40,23 @@ export default function RnDetail() {
     const comps = r.source === 'US' ? await must<UsComponent[]>(sb().from('us_components').select('*').eq('rn_id', id)) : []
     // PDR aktif per item (hanya bila divisi memiliki akses halaman PDR)
     const pdrs = canRead(role, 'pdr', pages) && items.length ? await must<{ id: string; no: string; rn_item_id: string; status: string }[]>(sb().from('pdrs').select('id, no, rn_item_id, status').eq('rn_id', id).neq('status', 'Cancelled')) : []
-    return { r, items, comps, pdrs }
+    // RN RO: sisa stok sementara (lot hasil RN ini) dan Pick List lanjutan yang sudah terbit (0094)
+    const temp = r.source === 'RO' ? await rpc<TempRow[]>('rn_temp_stock', { p_rn: id }) : []
+    const pls = r.source === 'RO' ? await must<Pick<PickList, 'id' | 'no' | 'pl_date' | 'name'>[]>(sb().from('pick_lists').select('id, no, pl_date, name').eq('rn_id', id).order('created_at')).catch(() => []) : []
+    return { r, items, comps, pdrs, temp, pls }
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
+  const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; borrow_reason: string; qty: Record<string, number> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
-  const { r, items, comps, pdrs } = data
+  const { r, items, comps, pdrs, temp, pls } = data
+  const issueRn = () => pl && act.run(async () => {
+    const lines = temp.filter((t) => (pl.qty[t.rn_item_id] ?? 0) > 0).map((t) => ({ rn_item_id: t.rn_item_id, qty: pl.qty[t.rn_item_id] }))
+    if (!lines.length) { toast('error', 'Isi qty minimal satu item.'); return }
+    try { const plId = await rpc<string>('pl_issue_rn', { p_rn_id: r.id, p: { name: pl.name, wo: pl.wo, categories: pl.categories, borrow_reason: pl.borrow_reason }, p_lines: lines }); toast('success', 'Pick List lanjutan diterbitkan; stok sementara berkurang.'); nav(`/picklists/${plId}`) }
+    catch (e) { toast('error', (e as Error).message) }
+  })
   const pdrOf = (i: RnItem) => pdrs.find((p) => p.rn_item_id === i.id)
   // semua sumber RN (PO, RO, US) diinspeksi Store / Material Inspector
   const can = canDo(role, 'rn.inspect') && r.status !== 'Recorded'
@@ -106,10 +120,32 @@ export default function RnDetail() {
           </KVGrid>
         </Card>
         <Card title="(8) Item & inspeksi" pad={false}><DataTable columns={cols} rows={items} /></Card>
+        {r.source === 'RO' && (temp.length > 0 || pls.length > 0) && <Card title="Stok sementara RO (Pick List lanjutan)" subtitle="Barang yang masuk stok kembali lewat RN RO ini. Untuk barang customer (stok sementara), keluarkan lewat Pick List lanjutan agar stok kembali 0. Barang milik AVTEK cukup dibiarkan di stok."
+          actions={canDo(role, 'pl.rn') && temp.length > 0 ? <Button icon={ClipboardList} onClick={() => setPl({ name: '', wo: '', categories: [], borrow_reason: '', qty: Object.fromEntries(temp.map((t) => [t.rn_item_id, Number(t.qty_in_stock)])) })}>Buat Pick List lanjutan</Button> : undefined}>
+          {temp.length > 0 ? <ul className="divide-y divide-ink-100 text-[13px]">{temp.map((t) => <li key={t.rn_item_id} className="flex flex-wrap items-center gap-x-3 py-2"><span className="text-ink-500">{t.line_no}.</span><span className="font-mono">{t.pn}</span><span className="text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''}</span><span className="ml-auto">Sisa di stok <b className="tabular">{fmtQty(Number(t.qty_in_stock))} {t.uom}</b></span></li>)}</ul>
+            : <p className="text-[13px] text-ink-500">Stok dari RN ini sudah 0.</p>}
+          {pls.length > 0 && <p className="mt-3 text-[13px]">Pick List lanjutan: {pls.map((x, k) => <span key={x.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/picklists/${x.id}`}>{x.no}</Link></span>)}</p>}
+        </Card>}
         {comps.length > 0 && <Card title="US Component tercatat" pad={false}><ul className="divide-y divide-ink-100">{comps.map((c) => <li key={c.id}><Link to={`/us/${c.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-medium">{c.description}</span><span className="font-mono text-xs">{c.pn} · SN {c.sn || '-'}</span><Badge className="ml-auto">{c.status}</Badge></Link></li>)}</ul></Card>}
         <AttachmentsPanel docType="rn" docId={r.id} canUpload={canDo(role, 'rn.create')} />
         <AuditTrail docType="rn" docId={r.id} />
       </PageBody>
+      <Modal open={!!pl} onClose={() => setPl(null)} size="lg" title={`Pick List lanjutan (AT-074) — RN ${r.no}`}
+        footer={<><Button v="secondary" onClick={() => setPl(null)}>Batal</Button><Button busy={act.busy} disabled={!pl?.name.trim()} onClick={() => void issueRn()}>Keluarkan dari stok</Button></>}>
+        {pl && <div className="space-y-4">
+          <Alert kind="info">Hanya mengeluarkan barang yang masuk stok lewat RN ini (lot RN), maks. sisa stoknya. Tidak dapat dibuatkan Material Return.</Alert>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="NAME (pengambil)" required>{(fid) => <input id={fid} className="input" value={pl.name} onChange={(e) => setPl({ ...pl, name: e.target.value })} />}</Field>
+            <Field label="W.O">{(fid) => <input id={fid} className="input" value={pl.wo} onChange={(e) => setPl({ ...pl, wo: e.target.value })} />}</Field>
+          </div>
+          <div className="flex flex-wrap gap-2">{PL_CATEGORIES.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={pl.categories.includes(c)} onChange={(e) => setPl({ ...pl, categories: e.target.checked ? [...pl.categories, c] : pl.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
+          {temp.map((t) => <div key={t.rn_item_id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2"><p className="font-mono text-[13px]">{t.pn}</p><p className="text-xs text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''} · sisa {fmtQty(Number(t.qty_in_stock))} {t.uom}</p></div>
+            <Field label="Qty keluar">{(fid) => <input id={fid} type="number" min={0} max={Number(t.qty_in_stock)} step="any" className="input" value={pl.qty[t.rn_item_id] ?? 0} onChange={(e) => setPl({ ...pl, qty: { ...pl.qty, [t.rn_item_id]: Number(e.target.value) } })} />}</Field>
+          </div>)}
+          <Field label="Alasan pinjam stok cadangan (hanya bila diminta sistem)">{(fid) => <input id={fid} className="input" value={pl.borrow_reason} onChange={(e) => setPl({ ...pl, borrow_reason: e.target.value })} />}</Field>
+        </div>}
+      </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}
         footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
         {ins && <div className="space-y-3">

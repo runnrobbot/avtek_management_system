@@ -2672,5 +2672,22 @@
 "Pilih": "Select",
 "Pilih {0}": "Select {0}",
 "Pilih dari daftar atau ketik bila kategori belum ada.": "Pick from the list, or type if the category is not listed.",
-"Tidak ada di daftar; \"{0}\" tetap dipakai sesuai ketikan.": "Not in the list; \"{0}\" is used as typed."
+"Tidak ada di daftar; \"{0}\" tetap dipakai sesuai ketikan.": "Not in the list; \"{0}\" is used as typed.",
+"Alasan pinjam stok cadangan (hanya bila diminta sistem)": "Reason for borrowing reserved stock (only when the system asks)",
+"Barang yang masuk stok kembali lewat RN RO ini. Untuk barang customer (stok sementara), keluarkan lewat Pick List lanjutan agar stok kembali 0. Barang milik AVTEK cukup dibiarkan di stok.": "Items returned to stock through this RO RN. For customer items (temporary stock), issue them with a follow-up Pick List so stock returns to 0. AVTEK-owned items can stay in stock.",
+"Buat Pick List lanjutan": "Create follow-up Pick List",
+"Hanya mengeluarkan barang yang masuk stok lewat RN ini (lot RN), maks. sisa stoknya. Tidak dapat dibuatkan Material Return.": "Only issues items that entered stock through this RN (RN lot), up to their remaining stock. No Material Return is allowed.",
+"Keluarkan dari stok": "Issue from stock",
+"Lanjutan RN RO {0} (stok sementara)": "Follow-up to RO RN {0} (temporary stock)",
+"MT / RN": "MT / RN",
+"Pick List lanjutan (AT-074) — RN {0}": "Follow-up Pick List (AT-074) — RN {0}",
+"Pick List lanjutan diterbitkan; stok sementara berkurang.": "Follow-up Pick List issued; temporary stock reduced.",
+"Pick List lanjutan hanya untuk RN dari RO.": "A follow-up Pick List is only for an RN from an RO.",
+"Pick List lanjutan RN RO (stok sementara) tidak dapat dibuatkan Material Return.": "A follow-up Pick List for an RO RN (temporary stock) cannot have a Material Return.",
+"Pick List lanjutan:": "Follow-up Pick List:",
+"Qty {0} ({1}) melebihi sisa stok dari {2} ({3}).": "Qty {0} ({1}) exceeds the remaining stock from {2} ({3}).",
+"RN RO (stok sementara)": "RO RN (temporary stock)",
+"Sisa di stok": "Remaining in stock",
+"Stok dari RN ini sudah 0.": "Stock from this RN is already 0.",
+"Stok sementara RO (Pick List lanjutan)": "RO temporary stock (follow-up Pick List)"
 }

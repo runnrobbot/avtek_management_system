@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { returnable } from '@/lib/rules'
-import type { JobOrder, LedgerRow, MaterialTicket, PickList, PickListItem } from '@/lib/types'
+import type { JobOrder, LedgerRow, MaterialTicket, PickList, PickListItem, ReceivingNotice } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge, Tabs } from '@/components/ui/primitives'
@@ -18,15 +18,15 @@ import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 
-type Row = PickList & { material_tickets: { no: string } | null; job_orders: { jo_no: string } | null }
+type Row = PickList & { material_tickets: { no: string } | null; job_orders: { jo_no: string } | null; receiving_notices: { no: string } | null }
 function PlList() {
   const nav = useNavigate(); const [sp] = useSearchParams()
   const [kind, setKind] = useState<'ISSUE' | 'RETURN'>(sp.get('kind') === 'RETURN' ? 'RETURN' : 'ISSUE')
-  const t = useServerTable<Row>({ table: 'pick_lists', select: '*, material_tickets(no), job_orders(jo_no)', searchCols: ['no', 'name', 'wo'], eq: { kind }, defaultSort: { col: 'created_at', asc: false } })
+  const t = useServerTable<Row>({ table: 'pick_lists', select: '*, material_tickets(no), job_orders(jo_no), receiving_notices(no)', searchCols: ['no', 'name', 'wo'], eq: { kind }, defaultSort: { col: 'created_at', asc: false } })
   const cols: Column<Row>[] = [
     { key: 'no', header: 'No', sortKey: 'no', mobile: 'title', cell: (p) => <DocNo>{p.no}</DocNo> },
     { key: 'date', header: 'Tanggal', sortKey: 'pl_date', cell: (p) => fmtDate(p.pl_date) },
-    { key: 'mt', header: 'MT', cell: (p) => <span className="font-mono text-[12px]">{p.material_tickets?.no ?? '-'}</span> },
+    { key: 'mt', header: 'MT / RN', cell: (p) => <span className="font-mono text-[12px]">{p.material_tickets?.no ?? (p.receiving_notices ? `RN ${p.receiving_notices.no}` : '-')}</span> },
     { key: 'jo', header: 'J.O', cell: (p) => p.job_orders?.jo_no ?? '-' },
     { key: 'name', header: kind === 'ISSUE' ? 'Diambil oleh' : 'Dikembalikan oleh', cell: (p) => p.name },
     { key: 'duty', header: 'Person on duty', cell: (p) => p.on_duty_name || '-' },
@@ -52,22 +52,23 @@ function PlDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
     const p = await must<PickList>(sb().from('pick_lists').select('*').eq('id', id).single())
-    const [items, mt, jo, ref, returns, ledger] = await Promise.all([
+    const [items, mt, rn, jo, ref, returns, ledger] = await Promise.all([
       must<PickListItem[]>(sb().from('pick_list_items').select('*').eq('pick_list_id', id).order('line_no')),
-      must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', p.mt_id).single()),
+      p.mt_id ? must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', p.mt_id).single()) : null,
+      p.rn_id ? must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', p.rn_id).single()) : null,
       p.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', p.jo_id).single()) : null,
       p.ref_issue_id ? must<PickList>(sb().from('pick_lists').select('*').eq('id', p.ref_issue_id).single()) : null,
       p.kind === 'ISSUE' ? must<PickList[]>(sb().from('pick_lists').select('*').eq('ref_issue_id', id).order('created_at')) : [],
       must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_id', id).order('id')).catch(() => [] as LedgerRow[]),
     ])
     const retItems = returns.length ? await must<PickListItem[]>(sb().from('pick_list_items').select('*').in('pick_list_id', returns.map((r) => r.id))) : []
-    return { p, items, mt, jo, ref, returns, retItems, ledger }
+    return { p, items, mt, rn, jo, ref, returns, retItems, ledger }
   }, [id])
   const [ret, setRet] = useState<Record<string, { qty: number; remarks: string }> | null>(null); const [retNote, setRetNote] = useState('')
   const [verify, setVerify] = useState<'Available' | 'Hold' | null>(null); const [vNote, setVNote] = useState('')
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Dokumen tidak ditemukan.')} retry={reload} /></PageBody>
-  const { p, items, mt, jo, ref, returns, retItems, ledger } = data
+  const { p, items, mt, rn, jo, ref, returns, retItems, ledger } = data
   const returnedBefore = (itemId: string) => retItems.filter((r) => r.ref_item_id === itemId).reduce((n, r) => n + r.qty, 0)
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setRet(null); setVerify(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const cols: Column<PickListItem>[] = [
@@ -82,7 +83,7 @@ function PlDetail() {
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} {p.no}<StatusBadge value={p.status} /></span>}
-        crumbs={[{ label: 'Inventory' }, { label: 'Pick List', to: '/picklists' }, { label: p.no }]} subtitle={`MT ${mt.no}${jo ? ` · JO ${jo.jo_no}` : ''}`}
+        crumbs={[{ label: 'Inventory' }, { label: 'Pick List', to: '/picklists' }, { label: p.no }]} subtitle={`${mt ? `MT ${mt.no}` : rn ? `Lanjutan RN RO ${rn.no} (stok sementara)` : ''}${jo ? ` · JO ${jo.jo_no}` : ''}`}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/picklists')}>Daftar</Button>
           <PrintButton kind="pl" id={p.id} />
@@ -90,7 +91,7 @@ function PlDetail() {
             fields={[{ key: 'name', label: 'Name', required: true }, { key: 'wo', label: 'WO' }, ...(p.kind === 'ISSUE' ? [{ key: 'take_at', label: 'Take at' }] : [{ key: 'return_at', label: 'Return at' }]),
               { key: 'received_by_name', label: 'Received by' }, { key: 'on_duty_name', label: 'On duty' }, { key: 'note', label: 'Catatan', type: 'textarea' }]}
             itemFields={[{ key: 'remarks', label: 'Remaks' }]} items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />
-          {p.kind === 'ISSUE' && canDo(role, 'pl.return') && anyReturnable && <Button icon={Undo2} onClick={() => { setRet(Object.fromEntries(items.map((i) => [i.id, { qty: 0, remarks: '' }]))); setRetNote('') }}>Kembalikan material berlebih</Button>}
+          {p.kind === 'ISSUE' && !p.rn_id && canDo(role, 'pl.return') && anyReturnable && <Button icon={Undo2} onClick={() => { setRet(Object.fromEntries(items.map((i) => [i.id, { qty: 0, remarks: '' }]))); setRetNote('') }}>Kembalikan material berlebih</Button>}
           {p.kind === 'RETURN' && p.status === 'Pending Verification' && canDo(role, 'pl.verify') && <><Button v="secondary" onClick={() => { setVerify('Hold'); setVNote('') }}>Verifikasi → Hold</Button><Button v="success" icon={ShieldCheck} onClick={() => { setVerify('Available'); setVNote('') }}>Verifikasi → Available</Button></>}
         </>} />
       <PageBody>
@@ -98,7 +99,8 @@ function PlDetail() {
         <Card title="Header (AT-074)">
           <KVGrid>
             <KV k="NAME" v={p.name} /><KV k="J.O" v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="DATE" v={fmtDate(p.pl_date)} /><KV k="W.O" v={p.wo} />
-            <KV k="TAKE AT" v={p.take_at} /><KV k="RETURN AT" v={p.return_at} /><KV k="Kategori" v={p.categories.join(', ')} /><KV k="MT" v={<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${mt.id}`}>{mt.no}</Link>} />
+            <KV k="TAKE AT" v={p.take_at} /><KV k="RETURN AT" v={p.return_at} /><KV k="Kategori" v={p.categories.join(', ')} />{mt && <KV k="MT" v={<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${mt.id}`}>{mt.no}</Link>} />}
+            {rn && <KV k="RN RO (stok sementara)" v={<Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link>} />}
             <KV k="Received by" v={p.received_by_name} /><KV k="Person on duty" v={p.on_duty_name} />
             {ref && <KV k="Pick List asal" v={<Link className="font-mono text-brand-600 hover:underline" to={`/picklists/${ref.id}`}>{ref.no}</Link>} />}
             {p.verified_at && <KV k="Diverifikasi" v={`${p.verified_condition} · ${fmtDateTime(p.verified_at)}`} />}

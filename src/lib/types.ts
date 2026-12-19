@@ -234,11 +234,11 @@ export interface StockReservation { part_number_id: string; pn: string; uom: str
 export interface StockBorrow { id: string; at: string; part_number_id: string; uom: string; qty: number; qty_open: number; borrower_quotation_id: string | null; lenders: string; doc_type: string; doc_id: string; doc_no: string; reason: string; created_by_name: string; repaid_at: string | null }
 
 export interface PickList {
-  id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
+  id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string | null; rn_id?: string | null; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
   return_at: string; categories: string[]; received_by_name: string; on_duty_name: string; status: 'Issued' | 'Pending Verification' | 'Verified'
   verified_condition: 'Available' | 'Hold' | null; note: string; created_at: string; verified_at: string | null; created_by?: string
 }
-export interface PickListItem { id: string; pick_list_id: string; line_no: number; mt_item_id: string; ref_item_id: string | null; part_number_id: string; pn: string; description: string; qty: number; uom: string; remarks: string }
+export interface PickListItem { id: string; pick_list_id: string; line_no: number; mt_item_id: string | null; rn_item_id?: string | null; ref_item_id: string | null; part_number_id: string; pn: string; description: string; qty: number; uom: string; remarks: string }
 
 export interface DeliveryOrder {
   id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>

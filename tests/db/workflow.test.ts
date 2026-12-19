@@ -1117,6 +1117,20 @@ describe('Delivery Order mengurangi stok', () => {
     expect(await t.one(u.store, `select condition, sn, store_location from public.stock_lots where rn_item_id = (select id from public.rn_items where rn_id = $1)`, [rn])).toEqual({ condition: 'OH', sn: 'TW-7', store_location: 'TOOL ROOM' })
     expect(await stage()).toBe('Closed')
     expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+    // 0094: Pick List lanjutan RN RO — mengeluarkan lot dari RN itu sehingga stok sementara kembali 0
+    const rnItem = (await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn])).id
+    expect(await t.as(u.store, 'select rn_item_id, qty_in_stock::int q from public.rn_temp_stock($1)', [rn])).toEqual([{ rn_item_id: rnItem, q: 1 }])
+    await fails(t.rpc(u.production, 'pl_issue_rn', [rn, { name: 'Budi' }, [{ rn_item_id: rnItem, qty: 1 }]]), /Akses ditolak|tidak berwenang/)
+    await fails(t.rpc(u.store, 'pl_issue_rn', [rn, { name: '' }, [{ rn_item_id: rnItem, qty: 1 }]]), /NAME/)
+    await fails(t.rpc(u.store, 'pl_issue_rn', [rn, { name: 'Budi' }, [{ rn_item_id: rnItem, qty: 2 }]]), /melebihi sisa stok/)
+    const pl = await t.rpc<string>(u.store, 'pl_issue_rn', [rn, { name: 'Budi', categories: ['TOOLS'] }, [{ rn_item_id: rnItem, qty: 1 }]])
+    expect(await avail()).toBe(0)
+    expect(await t.one(u.store, 'select kind, rn_id, mt_id, status from public.pick_lists where id = $1', [pl])).toEqual({ kind: 'ISSUE', rn_id: rn, mt_id: null, status: 'Issued' })
+    expect(await t.as(u.store, 'select * from public.rn_temp_stock($1)', [rn])).toEqual([])
+    await fails(t.rpc(u.store, 'pl_issue_rn', [rn, { name: 'Budi' }, [{ rn_item_id: rnItem, qty: 1 }]]), /melebihi sisa stok/)
+    const pli = (await t.one<{ id: string }>(u.store, 'select id from public.pick_list_items where pick_list_id = $1', [pl])).id
+    await fails(t.rpc(u.production, 'pl_return_create', [pl, { name: 'Budi' }, [{ ref_item_id: pli, qty: 1 }]]), /tidak dapat dibuatkan Material Return/)
+    expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
   })
   it('RN dibuat sekaligus dengan hasil inspeksi Accept / Hold / Reject (Pak Donny, item 13)', async () => {
     const po = await t.one<{ id: string; po_id: string; qty: string }>(u.store, `select i.id, i.po_id, (i.qty - i.qty_received)::text qty from public.po_items i join public.purchase_orders o on o.id = i.po_id

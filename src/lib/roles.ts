@@ -38,7 +38,7 @@ export const ACT = {
   'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
   'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
-  'pl.issue': ['store', 'production'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
+  'pl.issue': ['store', 'production'], 'pl.rn': ['store'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],
   'us.review': ['engineering', 'ppic_workshop', 'ppic_hangar'], 'us.progress': ['ppic_workshop', 'ppic_hangar', 'production'],
   'us.svc': ['engineering', 'ppic_workshop', 'ppic_hangar', 'production'],
   'admin.users': ['maintenance_manager'], 'qs.manage': ['quality', 'maintenance_manager'],
