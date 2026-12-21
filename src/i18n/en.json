@@ -2712,5 +2712,22 @@
 "Tgl PIB": "PIB Date",
 "Ubah Export": "Edit Export",
 "Ubah Import": "Edit Import",
-"Ubah lewat tombol Edit PO.": "Change it via the Edit PO button."
+"Ubah lewat tombol Edit PO.": "Change it via the Edit PO button.",
+"(PN menunggu Engineering)": "(PN awaiting Engineering)",
+"{0}: Part Number tidak ditemukan di Master Part Number.": "{0}: Part Number not found in Master Part Number.",
+"{0}: Part Number wajib diisi.": "{0}: Part Number is required.",
+"{0}: PN {1} belum ada di Master; isi Description untuk mengajukannya ke Engineering.": "{0}: PN {1} is not in Master yet; fill in Description to request it from Engineering.",
+"Description (PN baru)": "Description (new PN)",
+"Isian JO tidak dikenal.": "Unknown JO field.",
+"Komponen {0}: pilih Part Number dari Master, atau ajukan PN baru dengan Description.": "Component {0}: select a Part Number from Master, or request a new PN with a Description.",
+"Maks. 6 baris. PN dari Master (Description diambil dari Master); PN yang belum ada di Master diajukan ke Engineering dan wajib diisi Description. Kosong = NIL pada cetakan.": "Max. 6 rows. PN from Master (Description taken from Master); a PN not yet in Master is requested from Engineering and needs a Description. Empty = NIL on the print.",
+"Missing item {0}: Part Number wajib diisi.": "Missing item {0}: Part Number is required.",
+"Missing item {0}: pilih Part Number dari Master (atau ajukan PN baru dengan Description) dan isi Qty, atau hapus barisnya.": "Missing item {0}: select a Part Number from Master (or request a new PN with a Description) and fill in Qty, or delete the row.",
+"Missing item {0}: PN {1} belum ada di Master; isi Description untuk mengajukannya ke Engineering.": "Missing item {0}: PN {1} is not in Master yet; fill in Description to request it from Engineering.",
+"Part Number (PN baru)": "Part Number (new PN)",
+"PN baru yang diajukan requester Material Ticket, Store (Receiving Notice), atau berasal dari quotation. Engineering mereview, menetapkan kategori/type, lalu mendaftarkannya di Master Part Number.": "New PNs requested by Material Ticket requesters, Store (Receiving Notice), or coming from quotations. Engineering reviews them, sets the category/type, then registers them in Master Part Number.",
+"PN belum ada di Master: diajukan ke Engineering (menu Pengajuan PN) saat RN disimpan, lalu tertaut otomatis setelah didaftarkan.": "PN not in Master yet: it is requested from Engineering (PN Requests menu) when the RN is saved, and linked automatically once registered.",
+"PN menunggu Engineering": "PN awaiting Engineering",
+"Wajib untuk PN baru": "Required for a new PN",
+"Boleh dikosongkan: otomatis terisi nomor JO setelah JO diterbitkan dari RN ini.": "May be left empty: filled automatically with the JO number once a JO is issued from this RN."
 }

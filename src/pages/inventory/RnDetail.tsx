@@ -72,7 +72,7 @@ export default function RnDetail() {
   }
   const cols: Column<RnItem>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
-    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span>{i.pn_status === 'Pending' ? <Badge tone="amber" className="ml-1">PN menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red" className="ml-1">PN ditolak Engineering</Badge> : null}<span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },
@@ -98,7 +98,7 @@ export default function RnDetail() {
             note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component (dipakai saat menerbitkan JO); JO yang sudah terbit tidak berubah. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini."
             fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
               { key: 'our_ref', label: '(6) Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
-              { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number (Master PN)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris; PN wajib terdaftar di Master (Description diambil dari Master). Kosong = NIL pada cetakan.' },
+              { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number' }, { key: 'desc', label: 'Description (PN baru)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris. PN dari Master (Description diambil dari Master); PN yang belum ada di Master diajukan ke Engineering dan wajib diisi Description. Kosong = NIL pada cetakan.' },
               { key: 'docs_received', label: '(10) Document Received', type: 'checks', options: ['po', 'dn', 'tag', 'other'], labels: { po: 'PO/RO/WO', dn: 'Delivery Note', tag: 'Identification/Unserviceable Tag', other: 'Other' } },
               { key: 'nonconformity', label: '(11) Non-Conformity', type: 'textarea' }, { key: 'suggestion', label: '(12) Suggestion', type: 'textarea' }, { key: 'others_note', label: 'Others — catatan', type: 'textarea', hint: 'Tercetak di iv: Others (catatan).' }]}
             itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'S/N' }, { key: 'conform', label: 'Conform', type: 'bool' }, { key: 'batch_lot', label: 'Batch/Lot' }, { key: 'condition', label: 'Kondisi' },
@@ -114,7 +114,7 @@ export default function RnDetail() {
             <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Date RN" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Identification/Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
             <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={<span className="flex items-center gap-3">{r.received_by_name}{r.received_by_signature && <img src={r.received_by_signature} alt="" className="h-10" />}</span>} />
-            <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}`).join('; ') : 'NIL'} />
+            <KV k="(9) Missing Item" v={r.missing_items.length ? r.missing_items.map((m) => `${m.desc} ${m.pn} ${m.qty}${m.pn_request_id ? ' (PN menunggu Engineering)' : ''}`).join('; ') : 'NIL'} />
             {r.others_note && <KV k="Others — catatan" v={<span className="whitespace-pre-line">{r.others_note}</span>} />}
             {r.corrected_at && <KV k="Koreksi terakhir" v={fmtDateTime(r.corrected_at)} />}
           </KVGrid>

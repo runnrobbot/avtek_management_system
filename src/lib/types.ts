@@ -44,7 +44,7 @@ export interface QuotationItem { id: string; quotation_id: string; line_no: numb
 export interface PnRequest {
   id: string; quotation_id: string | null; quotation_item_id: string | null; pn: string; description: string; uom: string; status: 'Open' | 'Registered' | 'Rejected'
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
-  source: 'quotation' | 'mt'; category: MatCategory | null; manufacturer: string; requested_by_name: string
+  source: 'quotation' | 'mt' | 'rn'; category: MatCategory | null; manufacturer: string; requested_by_name: string
 }
 export interface QuotationForward { id: string; quotation_id: string; target_role: Role; status: 'Pending' | 'Accepted' | 'Returned'; note: string; response_note: string; forwarded_at: string; responded_at: string | null }
 
@@ -190,12 +190,12 @@ export interface RepairOrder {
 export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number; mt_id?: string | null; mt_item_id?: string | null }
 
 export type InspectionStatus = 'Pending' | 'Hold' | 'Accepted' | 'Rejected' | 'N/A'
-export interface MissingItem { desc: string; pn: string; qty: string; part_number_id?: string | null }
+export interface MissingItem { desc: string; pn: string; qty: string; part_number_id?: string | null; /** PN baru yang menunggu Engineering (0096) */ pn_request_id?: string | null }
 export interface DocsReceived { po: boolean; dn: boolean; tag: boolean; other: boolean }
 export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
-  suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded'; received_by_name: string; created_at: string
+  suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded' | 'Closed'; received_by_name: string; created_at: string
   received_by_signature?: string | null; others_note?: string; received_by?: string
   /** Waktu Koreksi terakhir (0086); hanya informasi, tidak dicetak (kode form RN tetap "AT-008-R2 (Dec 16,2026)"). */ corrected_at?: string | null
 }
@@ -203,6 +203,7 @@ export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean
   po_item_id: string | null; ro_item_id: string | null; batch_lot: string; condition: string; shelf_life: string; expiry_date: string | null
   inspection_status: InspectionStatus; inspection_note: string; inspected_at: string | null
+  /** PN baru dari RN US yang diajukan ke Engineering (0096) */ pn_request_id?: string | null; pn_status?: 'OK' | 'Pending' | 'Rejected'
   /** Isian tambahan (tidak dicetak). */ location: string; location_rack: string; project_name: string
 }
 

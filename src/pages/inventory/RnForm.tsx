@@ -20,7 +20,10 @@ import { ItemImportButton, mergeImported, type ImportedItem } from '@/components
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
-interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string }
+/** isNew: PN belum ada di Master — diajukan ke Engineering saat RN disimpan (0096). */
+interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string }
+type Missing = MissingItem & { isNew?: boolean }
+const NEW_PN_HINT = 'PN belum ada di Master: diajukan ke Engineering (menu Pengajuan PN) saat RN disimpan, lalu tertaut otomatis setelah didaftarkan.'
 const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
 
 /** Hasil inspeksi per item, wajib saat RN dibuat (Pak Donny): Accept / Hold / Reject; catatan wajib untuk Hold & Reject. */
@@ -51,7 +54,7 @@ export default function RnForm() {
   const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [others, setOthers] = useState('')
-  const [missing, setMissing] = useState<MissingItem[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
+  const [missing, setMissing] = useState<Missing[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
 
   const loadPo = useCallback(async (id: string) => {
     const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('id, no, po_date, vendor_name, status').eq('id', id).single())   // tanpa harga (Store)
@@ -81,7 +84,7 @@ export default function RnForm() {
     const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,vendor_name.ilike.*${s}*`)
     return (await must<Pick<RepairOrder, 'id' | 'no' | 'vendor_name' | 'status'>[]>(r)).map((o) => ({ value: o.id, label: o.no, sub: `${o.vendor_name} · ${o.status}` }))
   }, [])
-  const setM = (i: number, p: Partial<MissingItem>) => setMissing((x) => x.map((m, k) => (k === i ? { ...m, ...p } : m)))
+  const setM = (i: number, p: Partial<Missing>) => setMissing((x) => x.map((m, k) => (k === i ? { ...m, ...p } : m)))
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   const submit = () => act.run(async () => {
     setErr(null)
@@ -90,10 +93,10 @@ export default function RnForm() {
     if (src === 'US' && !cust) return setErr('Pilih customer pemilik komponen.')
     const used = lines.filter((l) => l.qty > 0)
     if (!used.length) return setErr('Isi qty diterima minimal satu item.')
-    const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id) : -1
-    if (badUs >= 0) return setErr(`Komponen ${badUs + 1}: pilih Part Number dari Master Part Number.`)
-    const badM = missing.findIndex((m) => !m.part_number_id || !m.qty.trim())
-    if (badM >= 0) return setErr(`Missing item ${badM + 1}: pilih Part Number dari Master dan isi Qty, atau hapus barisnya.`)
+    const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id && !(l.isNew && l.pn.trim() && l.description.trim())) : -1
+    if (badUs >= 0) return setErr(`Komponen ${badUs + 1}: pilih Part Number dari Master, atau ajukan PN baru dengan Description.`)
+    const badM = missing.findIndex((m) => (!m.part_number_id && !(m.isNew && m.pn.trim() && m.desc.trim())) || !m.qty.trim())
+    if (badM >= 0) return setErr(`Missing item ${badM + 1}: pilih Part Number dari Master (atau ajukan PN baru dengan Description) dan isi Qty, atau hapus barisnya.`)
     const sum: Record<string, number> = {}; used.forEach((l) => { sum[l.ref] = (sum[l.ref] ?? 0) + l.qty })
     const over = used.find((l) => src !== 'US' && sum[l.ref] > l.max)
     if (over) return setErr(`Total qty ${over.pn} (${fmtQty(sum[over.ref])}) melebihi outstanding (${fmtQty(over.max)}).`)
@@ -104,10 +107,10 @@ export default function RnForm() {
     try {
       const insp = (l: Line) => ({ decision: l.decision, inspection_note: l.inspection_note.trim(), location: l.location, location_rack: l.location_rack })
       const id = await rpc<string>('rn_create_inspected', {
-        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id).map((m) => ({ desc: m.desc, pn: m.pn, qty: m.qty, part_number_id: m.part_number_id })) },
+        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id || m.isNew).map((m) => ({ desc: m.desc.trim(), pn: m.pn.trim(), qty: m.qty, part_number_id: m.part_number_id || null })) },
         p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, condition: l.condition }
-            : { part_number_id: l.part_number_id, uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
+            : { part_number_id: l.part_number_id, ...(l.isNew ? { pn: l.pn.trim(), description: l.description.trim() } : {}), uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
       })
       // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
@@ -136,7 +139,7 @@ export default function RnForm() {
               <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field></>}
             <Field label="(4) Your Ref">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
             <Field label="(5) Date — dokumen Your Ref" hint="Tanggal dokumen referensi (4) / (3), mis. tanggal Delivery Note atau WO customer.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
-            <Field label="(6) Our Ref">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+            <Field label="(6) Our Ref" hint={src === 'US' ? 'Boleh dikosongkan: otomatis terisi nomor JO setelah JO diterbitkan dari RN ini.' : undefined}>{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
             <Field label="Received by" hint={profile?.signature ? 'Tanda tangan digital Anda ikut tercetak.' : 'Belum ada tanda tangan digital — atur di halaman Profil.'}>{(id) => <input id={id} className="input" value={profile?.full_name ?? ''} disabled readOnly />}</Field>
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
@@ -150,13 +153,21 @@ export default function RnForm() {
           {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               {src === 'US' ? <>
-                <Field label="Part Number (Master PN)" required className="sm:col-span-3 lg:col-span-3">{(id) => <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom, manufacturer: p.manufacturer || l.manufacturer } : { part_number_id: null, pn: '', description: '', uom: undefined })} />}</Field>
-                <Field label="Description" className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled readOnly placeholder="Otomatis dari Master PN" />}</Field>
+                <Field label={l.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} required className="sm:col-span-3 lg:col-span-3">{(id) => l.isNew
+                  ? <div className="flex gap-1"><input id={id} className="input font-mono uppercase" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value.toUpperCase() })} />
+                    <Button v="ghost" size="sm" onClick={() => setL(i, { isNew: false, pn: '', description: '', uom: undefined })}>Batal</Button></div>
+                  : <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom, manufacturer: p.manufacturer || l.manufacturer } : { part_number_id: null, pn: '', description: '', uom: undefined })}
+                    onRequestNew={(q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: '', uom: 'Each' })} />}</Field>
+                <Field label="Description" required={l.isNew} className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled={!l.isNew} readOnly={!l.isNew} onChange={(e) => setL(i, { description: e.target.value })} placeholder={l.isNew ? 'Wajib untuk PN baru' : 'Otomatis dari Master PN'} />}</Field>
                 <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                 <Field label="Manufacture" className="sm:col-span-2 lg:col-span-2" hint="Otomatis dari Master PN; dapat diubah.">{(id) => <input id={id} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
                 <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
+                {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
+                  <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
+                  <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT}</p>
+                </div>}
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
                 <Field label="Location Rack" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location_rack} onChange={(e) => setL(i, { location_rack: e.target.value })} placeholder="mis. R-03" />}</Field>
@@ -194,8 +205,13 @@ export default function RnForm() {
               <p className="text-xs font-semibold text-ink-700">(9) Missing Item (maks. 6)</p>
               {missing.map((m, i) => (
                 <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-xl border border-ink-200 p-2">
-                  <Field label="Part Number (Master PN)" className="col-span-12 sm:col-span-5">{(id) => <PnPicker id={id} value={m.part_number_id ?? null} label={m.pn || undefined} onChange={(p) => setM(i, p ? { part_number_id: p.id, pn: p.pn, desc: p.description } : { part_number_id: null, pn: '', desc: '' })} />}</Field>
-                  <Field label="Description" className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled readOnly />}</Field>
+                  <Field label={m.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} className="col-span-12 sm:col-span-5">{(id) => m.isNew
+                    ? <div className="flex gap-1"><input id={id} className="input font-mono uppercase" value={m.pn} onChange={(e) => setM(i, { pn: e.target.value.toUpperCase() })} />
+                      <Button v="ghost" size="sm" onClick={() => setM(i, { isNew: false, pn: '', desc: '' })}>Batal</Button></div>
+                    : <PnPicker id={id} value={m.part_number_id ?? null} label={m.pn || undefined} onChange={(p) => setM(i, p ? { part_number_id: p.id, pn: p.pn, desc: p.description } : { part_number_id: null, pn: '', desc: '' })}
+                      onRequestNew={(q) => setM(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), desc: '' })} />}</Field>
+                  <Field label="Description" required={m.isNew} className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled={!m.isNew} readOnly={!m.isNew} onChange={(e) => setM(i, { desc: e.target.value })} placeholder={m.isNew ? 'Wajib untuk PN baru' : undefined} />}</Field>
+                  {m.isNew && <p className="col-span-12 text-[12px] text-amber-800">{NEW_PN_HINT}</p>}
                   <Field label="Qty" className="col-span-9 sm:col-span-2">{(id) => <input id={id} className="input" inputMode="decimal" value={m.qty} onChange={(e) => setM(i, { qty: e.target.value })} />}</Field>
                   <div className="col-span-3 flex justify-end sm:col-span-1"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setMissing(missing.filter((_, k) => k !== i))} aria-label={`Hapus missing item ${i + 1}`} title="Hapus" /></div>
                 </div>))}

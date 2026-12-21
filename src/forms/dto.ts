@@ -13,7 +13,7 @@ export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23
   // Kolom Qty disisipkan di dalam area Serial No. (K–N): Serial No. jadi K–L, Qty (qty + satuan) M–N; kolom lain tidak berubah. SN panjang dibungkus/dikecilkan.
   merge: Object.fromEntries([14, 16, 17, 18, 19, 20].map((r) => [`K${r}`, `K${r}:L${r}`])),
   add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
-  fit: [...[16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]), 'J30'],
+  fit: [...[16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]), 'J30', 'L8', 'L9', 'L11'],
   codeUp: 40 }   // "Form AT-008-R2 (Dec 16,2026)" menempel tepat di bawah garis kotak form (Firman 18 Des)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   // (7) label "Date" menjadi "Date RN" (tanggal RN diterbitkan)

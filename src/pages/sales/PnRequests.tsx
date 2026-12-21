@@ -16,7 +16,7 @@ import { DocNo, PnPicker } from '@/components/shared'
 import { UomSelect } from '@/components/Uom'
 import { knownUoms, matchUom } from '@/lib/uom'
 
-type Row = PnRequest & { quotations: { no: string; type: string } | null }
+type Row = PnRequest & { quotations: { no: string; type: string } | null; rn_id?: string | null; receiving_notices?: { no: string } | null }
 
 function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const act = useAction()
@@ -63,12 +63,12 @@ function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: 
 export default function PnRequests() {
   const { role } = useAuth()
   const [status, setStatus] = useState<'Open' | 'Registered' | 'Rejected'>('Open'); const [sel, setSel] = useState<Row | null>(null)
-  const t = useServerTable<Row>({ table: 'pn_requests', select: '*, quotations(no, type)', searchCols: ['pn', 'description'], eq: { status }, defaultSort: { col: 'requested_at', asc: false } })
+  const t = useServerTable<Row>({ table: 'pn_requests', select: '*, quotations(no, type), receiving_notices(no)', searchCols: ['pn', 'description'], eq: { status }, defaultSort: { col: 'requested_at', asc: false } })
   const can = canDo(role, 'pn.request.resolve')
   const cols: Column<Row>[] = [
     { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
-    { key: 'q', header: 'Sumber', cell: (r) => r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
+    { key: 'q', header: 'Sumber', cell: (r) => r.source === 'rn' ? <span><Badge tone="gold">RN</Badge> {r.receiving_notices ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${r.rn_id}`} onClick={(e) => e.stopPropagation()}>{r.receiving_notices.no}</Link> : <span className="text-xs text-ink-500">{r.requested_by_name}</span>}</span> : r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
     { key: 'note', header: 'Catatan pemohon', cell: (r) => <span className="text-xs">{[r.category && `Usulan: ${r.category}`, r.manufacturer, r.request_note].filter(Boolean).join(' · ') || '-'}</span> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
@@ -76,7 +76,7 @@ export default function PnRequests() {
   ]
   return (
     <>
-      <PageHeader title="Pengajuan PN Baru" crumbs={[{ label: 'Master Data' }, { label: 'Pengajuan PN' }]} subtitle="PN baru yang diajukan requester Material Ticket atau berasal dari quotation. Engineering mereview, menetapkan kategori/type, lalu mendaftarkannya di Master Part Number." />
+      <PageHeader title="Pengajuan PN Baru" crumbs={[{ label: 'Master Data' }, { label: 'Pengajuan PN' }]} subtitle="PN baru yang diajukan requester Material Ticket, Store (Receiving Notice), atau berasal dari quotation. Engineering mereview, menetapkan kategori/type, lalu mendaftarkannya di Master Part Number." />
       <PageBody>
         <Card pad={false}>
           <Toolbar><Tabs value={status} onChange={setStatus} tabs={[{ value: 'Open', label: 'Open' }, { value: 'Registered', label: 'Registered' }, { value: 'Rejected', label: 'Rejected' }]} /><SearchInput value={t.search} onChange={t.setSearch} placeholder="Cari PN / description" /></Toolbar>

@@ -34,7 +34,7 @@ export default function RnList() {
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="RN No, supplier, referensi" />
             <FilterSelect label="Sumber" value={src} onChange={setSrc} options={['PO', 'RO', 'US']} />
-            <FilterSelect label="Status" value={status} onChange={setStatus} options={['Pending Inspection', 'Hold', 'Completed', 'Recorded']} />
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={['Pending Inspection', 'Hold', 'Completed', 'Recorded', 'Closed']} />
             <input type="date" className="input w-auto" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Dari tanggal" />
             <input type="date" className="input w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Sampai tanggal" />
           </Toolbar>

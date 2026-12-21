@@ -214,8 +214,8 @@ describe('US Component â†’ JO', () => {
     expect(await t.one(u.ppic_workshop, 'select location, location_rack from public.us_components where rn_id = $1', [rn])).toEqual({ location: 'Gudang US', location_rack: 'R-1' })
     expect((await t.sql('select count(*)::int n from public.stock_lots'))[0].n).toBe(0)   // barang customer bukan stok
   })
-  it('RN US Component menolak PN yang diketik manual (wajib dari Master PN)', async () => {
-    await fails(t.rpc(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ pn: 'TYPED-1', description: 'X', qty: 1 }]]), /Master Part Number/)
+  it('RN US Component: PN baru tanpa Description ditolak (PN baru diajukan ke Engineering, 0096)', async () => {
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'US', customer_id: id.cust }, [{ pn: 'TYPED-1', qty: 1 }]]), /isi Description untuk mengajukannya ke Engineering/)
   })
   it('JO hanya dari RQ yang diteruskan ke jalur PPIC yang benar; nomor JO otomatis per jenis', async () => {
     await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ shop: 'Workshop', jo_type: 'CS', ecd: '2026-12-31', quotation_id: id.rq, rn_id: id.rnUs, main_work: 'Repair' }]), /jalur lain/)
@@ -505,7 +505,7 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po }, [{ po_item_id: id.pi1, qty: 2 }]]), /melebihi outstanding PO \(1\)/)
     const mi = await t.one<{ m: { pn: string; desc: string; qty: string }[] }>(u.store, 'select missing_items as m from public.receiving_notices where id = $1', [id.rn1])
     expect(mi.m[0]).toMatchObject({ pn: 'M83248/1-012', desc: 'O-RING', qty: '1' })
-    await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po, missing_items: [{ desc: 'manual', pn: 'X-1', qty: '1' }] }, [{ po_item_id: id.pi2, qty: 1 }]]), /Master Part Number/)
+    await fails(t.rpc(u.store, 'rn_create', [{ source: 'PO', po_id: id.po, missing_items: [{ pn: 'X-1', qty: '1' }] }, [{ po_item_id: id.pi2, qty: 1 }]]), /isi Description untuk mengajukannya/)
   })
   it('Hold tidak dihitung available; Accepted menambah stok & ledger; tidak dapat diinspeksi ganda', async () => {
     const its = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1 order by line_no', [id.rn1])
@@ -1420,7 +1420,7 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(await t.one(u.store, 'select sn, expiry_date::text from public.stock_lots where rn_item_id = $1', [it.id])).toEqual({ sn: 'SN-FIX', expiry_date: '2099-12-31' })
     // 0086: Koreksi RN satu dialog — Missing Item (PN Master), Document Received, Conform, Location/Rack; corrected_at = tanggal revisi cetak
     const ipn = (await t.one<{ pn: string }>(u.store, 'select pn from public.rn_items where id = $1', [it.id])).pn
-    await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { missing_items: [{ pn: 'TIDAK-ADA-XX', qty: '1' }] } }, 'x']), /belum terdaftar di Master/)
+    await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { missing_items: [{ pn: 'TIDAK-ADA-XX', qty: '1' }] } }, 'x']), /isi Description untuk mengajukannya/)
     await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { docs_received: { foo: true } } }, 'x']), /Document Received tidak dikenal/)
     await fails(t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { supplier: ' ' } }, 'x']), /Supplier wajib/)
     await t.rpc(u.store, 'doc_correct', ['rn', it.rn_id, { header: { missing_items: [{ pn: ipn.toLowerCase(), qty: '2' }], docs_received: { dn: true } },
@@ -1443,9 +1443,14 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(await wo()).toBe('WO-A')
     await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO-B' } }, 'Ref customer'])
     expect(await wo()).toBe('WO-B')
+    // 0096: data RN terbaru selalu menang — WO yang diubah PPIC pun ditimpa; JO yang sudah terbit ikut (Customer RO/WO, S/N, Description)
     await t.sql(`update public.us_components set customer_wo = 'WO-PPIC' where id = $1`, [id.comp])
     await t.rpc(u.store, 'doc_correct', ['rn', id.rnUs, { header: { your_ref: 'WO-C' } }, 'Ref customer'])
-    expect(await wo()).toBe('WO-PPIC')
+    expect(await wo()).toBe('WO-C')
+    expect(await t.one(u.store, 'select cust_ro, sn, part_description from public.job_orders where id = $1', [id.jo])).toEqual({ cust_ro: 'WO-C', sn: 'SN-US-FIX', part_description: 'BRAKE ASSY (KOREKSI)' })
+    const ja = await t.as<{ related: string }>(u.maintenance_manager, `select related from public.audit_log where doc_type = 'jo' and doc_id = $1 and action = 'Koreksi'`, [id.jo])
+    expect(ja.length).toBeGreaterThanOrEqual(3); expect(ja[0].related).toMatch(/^Mengikuti RN\./)
+    await t.sql(`update public.us_components set customer_wo = 'WO-PPIC' where id = $1`, [id.comp])
     // 0092: WO basi (salah satu Your Ref lama di riwayat koreksi) disinkronkan sekali ke Your Ref terbaru; WO PPIC tetap
     const resync = readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/20260101009200_us_customer_wo_resync.sql'), 'utf8')
     await t.sql(resync); expect(await wo()).toBe('WO-PPIC')
@@ -1647,5 +1652,44 @@ describe('Master UOM & stok per PN + UOM (0074)', () => {
     expect(await t.as(u.sales, 'select uom, reserved::text, shortage::text from public.quotation_stock($1) order by uom', [q]))
       .toEqual([{ uom: 'Each', reserved: '2.000', shortage: '0' }, { uom: 'Liter', reserved: '0', shortage: '1.000' }])
     expect(await t.as(u.store, 'select uom, qty::text from public.stock_reservation_list($1) where quotation_id = $2', [id[PN], q])).toEqual([{ uom: 'Each', qty: '2.000' }])
+  })
+})
+
+describe('RN ↔ JO (0096): PN baru dari RN, Our Ref = nomor JO, RN Closed otomatis', () => {
+  it('PN baru di RN US & Missing Item diajukan ke Engineering lalu tertaut; JO terbit → Our Ref & Closed', async () => {
+    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust, your_ref: 'WO-NEW-1', missing_items: [{ pn: 'miss-new-1', desc: 'Washer', qty: '2' }] }, [
+      { pn: 'rn-new-pn-1', description: 'Starter Generator', uom: 'Each', sn: 'SG-1', qty: 1, decision: 'Accepted' },
+      { part_number_id: id['2606672-4'], sn: 'SG-2', qty: 1, decision: 'Accepted' },
+      { part_number_id: id['2606672-4'], sn: 'SG-3', qty: 1, decision: 'Rejected', inspection_note: 'Bukan milik customer' }]])
+    const items = await t.as<{ id: string; pn: string; part_number_id: string | null; pn_status: string; pn_request_id: string | null }>(u.store,
+      'select id, pn, part_number_id, pn_status, pn_request_id from public.rn_items where rn_id = $1 order by line_no', [rn])
+    expect(items[0]).toMatchObject({ pn: 'RN-NEW-PN-1', part_number_id: null, pn_status: 'Pending' }); expect(items[1].pn_status).toBe('OK')
+    const req = await t.one<{ id: string; source: string; rn_id: string; status: string }>(u.engineering, 'select id, source, rn_id, status from public.pn_requests where id = $1', [items[0].pn_request_id])
+    expect(req).toMatchObject({ source: 'rn', rn_id: rn, status: 'Open' })
+    const head = async () => t.one<{ status: string; our_ref: string; missing_items: { pn: string; part_number_id?: string; pn_request_id?: string }[] }>(u.store, 'select status, our_ref, missing_items from public.receiving_notices where id = $1', [rn])
+    const h0 = await head(); expect(h0.status).toBe('Completed'); expect(h0.missing_items[0]).toMatchObject({ pn: 'MISS-NEW-1' }); expect(h0.missing_items[0].pn_request_id).toBeTruthy()
+    // JO komponen 1 → Our Ref = nomor JO, RN masih Completed (komponen 2 belum ber-JO; item Rejected tidak dihitung)
+    const comps = await t.as<{ id: string; rn_item_id: string }>(u.ppic_workshop, 'select c.id, c.rn_item_id from public.us_components c join public.rn_items i on i.id = c.rn_item_id where c.rn_id = $1 order by i.line_no', [rn])
+    const j1 = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: comps[0].id, main_work: 'Overhaul' }])
+    const n1 = (await t.one<{ jo_no: string; pn: string }>(u.store, 'select jo_no, pn from public.job_orders where id = $1', [j1]))
+    expect(n1.pn).toBe('RN-NEW-PN-1')
+    expect(await head()).toMatchObject({ status: 'Completed', our_ref: n1.jo_no })
+    const j2 = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: comps[1].id, main_work: 'Repair' }])
+    const n2 = (await t.one<{ jo_no: string }>(u.store, 'select jo_no from public.job_orders where id = $1', [j2])).jo_no
+    expect(await head()).toMatchObject({ status: 'Closed', our_ref: `${n1.jo_no}, ${n2}` })
+    // Engineering mendaftarkan PN → item RN, komponen, JO, dan Missing Item tertaut ke Master
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('RN-NEW-PN-1', 'STARTER GENERATOR', 'Each', 'ROTABLE') returning id`)
+    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
+    expect(await t.one(u.store, 'select part_number_id, description, pn_status from public.rn_items where id = $1', [items[0].id])).toEqual({ part_number_id: pn.id, description: 'STARTER GENERATOR', pn_status: 'OK' })
+    expect(await t.one(u.store, 'select part_description from public.job_orders where id = $1', [j1])).toEqual({ part_description: 'STARTER GENERATOR' })
+    expect(await t.one(u.ppic_workshop, 'select description from public.us_components where id = $1', [comps[0].id])).toEqual({ description: 'STARTER GENERATOR' })
+    const mreq = (await head()).missing_items[0].pn_request_id!
+    const mpn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('MISS-NEW-1', 'WASHER', 'Each', 'CONSUMABLE') returning id`)
+    await t.rpc(u.engineering, 'pn_request_resolve', [mreq, 'register', mpn.id, 'OK'])
+    expect((await head()).missing_items).toEqual([{ part_number_id: mpn.id, pn: 'MISS-NEW-1', desc: 'WASHER', qty: '2' }])
+    // Our Ref yang diketik manual tidak ditimpa JO berikutnya
+    await t.rpc(u.store, 'doc_correct', ['rn', rn, { header: { our_ref: 'MANUAL-REF' } }, 'Ref internal'])
+    await t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', location_code: 'CGK', ac_reg: 'PK-XYZ', rn_id: rn, main_work: 'Inspection' }])
+    expect((await head()).our_ref).toBe('MANUAL-REF')
   })
 })
