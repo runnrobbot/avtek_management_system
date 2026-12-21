@@ -92,7 +92,7 @@ export function Paper({ page, preview, idx, total, draft, code }: { page: DocPag
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
       {/* isi form di tengah area cetak (lebar sisa dibagi rata kiri-kanan) */}
       <div style={{ zoom: page.zoom, width: 'fit-content', margin: '0 auto' }}>{page.node}
-        {code && page.codeAtBox && <div style={{ fontFamily: F, fontSize: `${8 / page.zoom}pt`, color: '#000', marginTop: 4, textAlign: 'left' }}>Form {code}</div>}</div>
+        {code && page.codeAtBox && <div style={{ fontFamily: F, fontSize: `${8 / page.zoom}pt`, color: '#000', marginTop: 4 - (page.codeUp ?? 0) / page.zoom, textAlign: 'left' }}>Form {code}</div>}</div>
       {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
       {code && !page.codeAtBox && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
       {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}

@@ -18,6 +18,10 @@ export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011R1', pl: 'AT-074'
 export const RN_REV = '(Dec 16,2026)'
 /** Tanggal revisi template MT, dicetak permanen di samping kode form. */
 export const MT_REV = '(04 Dec 2026)'
+/** Revisi template JO, PDR, dan Pick List; dicetak permanen di samping kode form (Firman 21 Des). */
+export const JO_REV = '(23 Oct 2026)'
+export const PDR_REV = '(05 Jun 2024)'
+export const PL_REV = 'R1 (04 Dec 2026)'
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
@@ -56,7 +60,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const j = await one<JobOrder>('job_orders', id)
       const issuedBy = await personName(j.created_by)
       const { bound, pages } = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, main: j.main_work, add: j.additional_work, date: j.jo_date })
-      return { title: `Job Order ${j.jo_no}`, code: FORM_CODE.jo, fileName: file('AT-009', j.jo_no), pages: gridPages(JO_SPEC, bound, pages) }
+      return { title: `Job Order ${j.jo_no}`, code: `${FORM_CODE.jo} ${JO_REV}`, fileName: file('AT-009', j.jo_no), pages: gridPages(JO_SPEC, bound, pages).map((p) => ({ ...p, codeAtBox: true })) }
     }
     case 'po': {
       const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
@@ -118,13 +122,13 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const d: PLPrint = { no: p.no, name: p.name, jo: jo?.jo_no ?? '', date: p.pl_date, wo: p.wo, takeAt: p.take_at, returnAt: p.return_at, cats: p.categories, receivedBy: p.received_by_name, onDuty: p.on_duty_name, ret: p.kind !== 'ISSUE',
         items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / PL_ROWS))
-      return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: FORM_CODE.pl, fileName: file('AT-074', p.no),
+      return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: `${FORM_CODE.pl} ${PL_REV}`, fileName: file('AT-074', p.no),
         pages: Array.from({ length: n }, (_, k) => ({ ...plainPage('PL', createElement(PLDoc, { d, page: k, pages: n })), codeAtBox: true })) }
     }
     case 'pdr': {
       const d = await one<Pdr>('pdrs', id)
-      return { title: `Product Discrepancy Report ${d.no}`, code: FORM_CODE.pdr, fileName: file('AT-059R1', d.no), draft: d.status === 'Cancelled',
-        pages: [plainPage('PDR', createElement(PDRDoc, { d }))] }
+      return { title: `Product Discrepancy Report ${d.no}`, code: `${FORM_CODE.pdr} ${PDR_REV}`, fileName: file('AT-059R1', d.no), draft: d.status === 'Cancelled',
+        pages: [{ ...plainPage('PDR', createElement(PDRDoc, { d })), codeAtBox: true }] }
     }
   }
 }
