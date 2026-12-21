@@ -152,6 +152,8 @@ export interface PurchaseOrder {
   freight_cost: number; duty_tax: number; exim_currency: string
   /** Data Exim (diisi Purchasing, tidak dicetak). */
   imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
+  /** Exim 0095: Export PO + isian Import baru (IDR). */ exp_shipper?: string; exp_awb?: string; exp_ship_date?: string | null; exp_freight_cost?: number
+  imp_pib_no?: string; imp_pib_date?: string | null; imp_fob_pib?: number; imp_bm?: number; imp_ppn?: number; imp_pph?: number
   ship_attn: string; signer_name: string; signer_title: string
   /** AT-069: biaya tambahan (masuk Grand Total), Bill To / Ship To, External Ref, tick box dokumen yang wajib disertakan vendor. */
   shipping_cost: number; bank_fee: number; misc_charges: number; bill_lines: string[]; ship_lines: string[]; external_ref: string; delivery_docs: string[]
@@ -162,7 +164,7 @@ export interface OtherCost { label: string; amount: number }
 /** Rincian biaya PO/RO dalam IDR (po_ro_cost). */
 export interface DocCost {
   currency: string; sub: number; less: number; vat: number; /** PO: Shipping Cost + Bank fee + Misc/Hazmat. */ charges?: number; total: number; rate: number | null; rate_source: 'IDR' | 'cost' | 'print' | null; goods_idr: number | null
-  freight: number; duty: number; exp_freight: number; ph_storage: number; other_costs: OtherCost[]; other: number; total_idr: number | null; factor: number | null
+  freight: number; duty: number; exp_freight: number; ph_storage: number; /** BM + PPN + PPH (0095) */ import_tax?: number; other_costs: OtherCost[]; other: number; total_idr: number | null; factor: number | null
 }
 export interface PoItem {
   id: string; po_id: string; line_no: number; part_number_id: string; pn: string; description: string; qty: number; uom: string; condition: string; lead_time: string
@@ -180,6 +182,7 @@ export interface RepairOrder {
   status: 'Issued' | 'Partially Received' | 'Received' | 'Cancelled'; created_at: string
   /** Data Exim (diisi Purchasing, tidak dicetak). exp_* = kirim ke vendor, imp_* = kembali dari vendor. */
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
+  /** Exim 0095 (IDR). */ imp_pib_no?: string; imp_pib_date?: string | null; imp_fob_pib?: number; imp_bm?: number; imp_ppn?: number; imp_pph?: number
   signer_name: string; signer_title: string
   /** Isian tambahan (tidak dicetak). */ rq_id: string | null; pib_cn: string; ph_storage_cost: number
   cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string

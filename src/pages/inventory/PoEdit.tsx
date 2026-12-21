@@ -18,10 +18,11 @@ import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
+import { EximFields, eximPayload, type EximData } from '@/components/EximPanel'
 import { CURRENCIES } from '@/lib/currency'
 import { salesOn } from '@/lib/roles'
 
-/* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Impor, kurs & biaya IDR.
+/* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Export/Import, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
 type PoLine = PoItem & { material_tickets: { no: string } | null }
 interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; uom: string; qty: number; unit_price: number; condition: string; lead_time: string; remarks: string; moq_note: string; need?: number }
@@ -42,8 +43,8 @@ export default function PoEdit() {
   const [vendor, setVendor] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
   const [lines, setLines] = useState<Line[]>([])
   const [pr, setPr] = useState({ bill_lines: '', ship_lines: '', ship_attn: '', external_ref: '', delivery_docs: [] as string[], signer_name: '', signer_title: '' })
-  const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined, ph_storage_cost: 0 })
-  const [ei, setEi] = useState({ pib_cn: '', imp_shipper: '', imp_awb: '', imp_ship_date: '', freight_cost: 0, duty_tax: 0, exim_note: '' })
+  const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined })
+  const [ei, setEi] = useState<EximData>({ imp_awb: '', imp_ship_date: null, imp_shipper: '', exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [pc, setPc] = useState<PoCost>({ disc_pct: null, other_amount: 0, vat_rate: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0 })
@@ -58,8 +59,8 @@ export default function PoEdit() {
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, uom: i.uom, qty: Number(i.qty), unit_price: Number(i.unit_price),
       condition: i.condition, lead_time: i.lead_time, remarks: i.remarks ?? '', moq_note: i.moq_note ?? '' })))
     setPr({ bill_lines: (o.bill_lines ?? []).join('\n'), ship_lines: (o.ship_lines ?? []).join('\n'), ship_attn: o.ship_attn ?? '', external_ref: o.external_ref ?? '', delivery_docs: o.delivery_docs ?? [], signer_name: o.signer_name, signer_title: o.signer_title })
-    setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined, ph_storage_cost: Number(o.ph_storage_cost ?? 0) })
-    setEi({ pib_cn: o.pib_cn ?? '', imp_shipper: o.imp_shipper, imp_awb: o.imp_awb, imp_ship_date: o.imp_ship_date ?? '', freight_cost: Number(o.freight_cost ?? 0), duty_tax: Number(o.duty_tax ?? 0), exim_note: o.exim_note })
+    setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined })
+    setEi({ ...o, imp_ship_date: o.imp_ship_date ?? '', exp_ship_date: o.exp_ship_date ?? '', imp_pib_date: o.imp_pib_date ?? '' })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
     setCv(currencyState(o))
     setPc({ disc_pct: o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct), other_amount: Number(o.other_amount), vat_rate: Number(o.vat_rate),
@@ -103,8 +104,8 @@ export default function PoEdit() {
     try {
       await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
         p: { header, currency: currencyPayload(cv, cur), print: { ...pr, bill_lines: split(pr.bill_lines), ship_lines: split(pr.ship_lines) },
-          extra: { sq_id: ex.sq_id ?? '', ph_storage_cost: ex.ph_storage_cost },   // Project Name / Kode Project dihapus dari tampilan (Firman 18 Des); nilai lama tetap
-          exim: ei, costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
+          extra: { sq_id: ex.sq_id ?? '' },   // Biaya PH & Storage pindah ke isian Exim (0095);   // Project Name / Kode Project dihapus dari tampilan (Firman 18 Des); nilai lama tetap
+          exim: eximPayload(ei), costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
       // cara isi Disc (nominal / persen): persen dihitung ulang database dari Sub Total
       const was = o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct)
       if (was !== disc_pct) await rpc('po_set_disc_pct', { p_id: o.id, p_pct: disc_pct, p_amount: disc_pct === null ? pc.other_amount : null })
@@ -177,19 +178,20 @@ export default function PoEdit() {
         <Card title="Isian tambahan (tidak dicetak)">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {salesOn() && <Field label="SQ No." hint="Hanya SQ yang sudah Approved." className="sm:col-span-2">{(fid) => <QuotationRefPicker id={fid} type="SQ" value={ex.sq_id} label={ex.sqLabel} onChange={(q) => setEx({ ...ex, sq_id: q?.id ?? null, sqLabel: q?.no })} />}</Field>}
-            <Field label="Biaya PH & Storage (IDR)">{(fid) => <MoneyInput id={fid} value={ex.ph_storage_cost} onChange={(n) => setEx({ ...ex, ph_storage_cost: n })} />}</Field>
           </div>
         </Card>
 
-        <Card title="Exim Impor & biaya IDR (tidak dicetak)">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="PIB / CN">{(fid) => <input id={fid} className="input" value={ei.pib_cn} onChange={(e) => setEi({ ...ei, pib_cn: e.target.value })} />}</Field>
-            <Field label="Shipper">{(fid) => <input id={fid} className="input" value={ei.imp_shipper} onChange={(e) => setEi({ ...ei, imp_shipper: e.target.value })} />}</Field>
-            <Field label="Date of Shipment">{(fid) => <input id={fid} type="date" className="input" value={ei.imp_ship_date} onChange={(e) => setEi({ ...ei, imp_ship_date: e.target.value })} />}</Field>
-            <Field label="No. AWB">{(fid) => <input id={fid} className="input" value={ei.imp_awb} onChange={(e) => setEi({ ...ei, imp_awb: e.target.value })} />}</Field>
-            <Field label="Freight Cost (IDR)">{(fid) => <MoneyInput id={fid} value={ei.freight_cost} onChange={(n) => setEi({ ...ei, freight_cost: n })} />}</Field>
-            <Field label="Duty Tax (IDR)">{(fid) => <MoneyInput id={fid} value={ei.duty_tax} onChange={(n) => setEi({ ...ei, duty_tax: n })} />}</Field>
+        <Card title="Exim (Export / Import) — tidak dicetak" subtitle="Form isian Dashboard Exim: semua diisi manual dalam IDR.">
+          <p className="mb-2 text-xs font-semibold text-ink-700">EXPORT</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><EximFields part="exp" value={ei} onChange={setEi} /></div>
+          <p className="mb-2 mt-5 text-xs font-semibold text-ink-700">IMPORT</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><EximFields part="imp" value={ei} onChange={setEi} />
             <Field label="Catatan Exim" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={ei.exim_note} onChange={(e) => setEi({ ...ei, exim_note: e.target.value })} />}</Field>
+          </div>
+        </Card>
+
+        <Card title="Kurs & biaya IDR (tidak dicetak)">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {cur !== 'IDR' && <Field label={`Kurs biaya (Rp per 1 ${cur})`} hint={`Kosong = kurs dokumen (Rp per 1 ${cur}) bila ada.`}>{(fid) => <MoneyInput id={fid} value={cost.cost_fx_rate} onChange={(n) => setCost({ ...cost, cost_fx_rate: n })} />}</Field>}
             <div className="space-y-2 sm:col-span-2 lg:col-span-4">
               <p className="text-[12px] font-semibold text-ink-600">Biaya lain-lain (IDR)</p>

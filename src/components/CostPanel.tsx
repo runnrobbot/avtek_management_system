@@ -41,8 +41,9 @@ export function CostPanel({ doc, id, currency, rate, otherCosts, stamp, canEdit:
             {row(doc === 'po' ? `Grand Total PO (${c.currency})` : `Nilai barang (Total ${c.currency})`, fmtMoney(c.total, c.currency))}
             {c.currency !== 'IDR' && row('Kurs', c.rate ? `Rp ${Number(c.rate).toLocaleString('id-ID')}${c.rate_source === 'print' ? ' (kurs dokumen)' : ''}` : 'belum diisi')}
             {row(doc === 'po' ? 'Grand Total PO (IDR)' : 'Nilai barang (IDR)',c.goods_idr == null ? '-' : idr(c.goods_idr))}
-            {doc === 'ro' && row('Freight Cost Ekspor', idr(c.exp_freight))}
-            {row(doc === 'ro' ? 'Freight Cost Impor' : 'Freight Cost', idr(c.freight))}
+            {row('Freight Cost Export', idr(c.exp_freight))}
+            {row('Freight Cost Import', idr(c.freight))}
+            {row('BM + PPN + PPH', idr(c.import_tax ?? 0))}
             {row('Duty Tax', idr(c.duty))}
             {row('Biaya PH & Storage', idr(c.ph_storage))}
             {c.other_costs.map((o, i) => <div key={i}>{row(o.label, idr(o.amount))}</div>)}

@@ -717,8 +717,21 @@ describe('Data Exim PO/RO (tidak dicetak, muncul di rekap)', () => {
     const po = await t.as<{ po_no: string; imp_awb: string; rn_no: string | null }>(u.purchasing, 'select po_no, imp_awb, rn_no from public.v_rekap_po where po_id = $1 order by line_no, rn_no', [id.po])
     expect(po.length).toBeGreaterThan(0); expect(po.every((r) => r.imp_awb === '2190978300')).toBe(true); expect(po.some((r) => r.rn_no)).toBe(true)
     await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_shipper: 'FedEx', exp_awb: 'EX-1', exp_ship_date: '2026-02-01', imp_awb: 'IM-1', exim_note: 'Re-export' }])
-    // PO hanya Impor; RO Ekspor dan Impor disimpan terpisah (kunci yang tidak dikirim tidak berubah); biaya selalu IDR
-    await fails(t.rpc(u.purchasing, 'exim_update', ['po', id.po, { exp_awb: 'X' }]), /hanya terhubung ke proses Impor/)
+    // 0095 (Pak Donny): PO juga Export + Import; isian baru No PIB, Tgl PIB, Nilai FOB PIB, BM, PPN, PPH, PH & Storage; BM+PPN+PPH masuk Total biaya (IDR)
+    type Cost = { total_idr: number | null; import_tax: number; exp_freight: number; ph_storage: number; currency: string }
+    if ((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])).currency !== 'IDR') await t.rpc(u.purchasing, 'po_ro_set_costs', ['po', id.po, { cost_fx_rate: 16000 }])
+    const before = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
+    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { exp_shipper: 'DHL', exp_awb: 'EXP-PO', exp_ship_date: '2026-02-03', exp_freight_cost: 1000,
+      imp_pib_no: 'PIB-123', imp_pib_date: '2026-02-10', imp_fob_pib: 5000000, imp_bm: 100, imp_ppn: 200, imp_pph: 300, ph_storage_cost: 50 }])
+    expect(await t.one(u.purchasing, 'select exp_awb, exp_freight_cost::int f, imp_pib_no, imp_pib_date::text d, imp_fob_pib::int fob, imp_bm::int bm, imp_ppn::int ppn, imp_pph::int pph, ph_storage_cost::int ph, imp_awb from public.purchase_orders where id = $1', [id.po]))
+      .toMatchObject({ exp_awb: 'EXP-PO', f: 1000, imp_pib_no: 'PIB-123', d: '2026-02-10', fob: 5000000, bm: 100, ppn: 200, pph: 300, imp_awb: '2190978300' })
+    const after = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
+    expect([Number(after.import_tax), Number(after.exp_freight), Number(after.ph_storage)]).toEqual([600, 1000, 50])
+    expect(before.total_idr).not.toBeNull()
+    // selisih total = Freight Export + (BM + PPN + PPH) + perubahan PH & Storage
+    expect(Number(after.total_idr) - Number(before.total_idr)).toBeCloseTo(1000 - Number(before.exp_freight) + 600 + 50 - Number(before.ph_storage), 2)
+    await fails(t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_bm: -1 }]), /tidak boleh negatif/)
+    expect(await t.one(u.purchasing, `select exp_awb, imp_pib_no, imp_bm::int bm from public.v_exim_items where doc = 'PO' and doc_id = $1 limit 1`, [id.po])).toEqual({ exp_awb: 'EXP-PO', imp_pib_no: 'PIB-123', bm: 100 })
     await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_freight_cost: 500000 }])
     await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { pib_cn: 'PIB-77', freight_cost: 100, duty_tax: 20, exim_currency: 'USD' }])
     expect(await t.one(u.purchasing, 'select exp_awb, exp_freight_cost::text, pib_cn, imp_awb, freight_cost::text, exim_currency from public.repair_orders where id = $1', [id.ro]))
@@ -1134,7 +1147,8 @@ describe('Delivery Order mengurangi stok', () => {
   })
   it('RN dibuat sekaligus dengan hasil inspeksi Accept / Hold / Reject (Pak Donny, item 13)', async () => {
     const po = await t.one<{ id: string; po_id: string; qty: string }>(u.store, `select i.id, i.po_id, (i.qty - i.qty_received)::text qty from public.po_items i join public.purchase_orders o on o.id = i.po_id
-      where o.status in ('Issued', 'Partially Received') and i.qty_received < i.qty and not exists (select 1 from public.rn_items r where r.po_item_id = i.id and r.inspection_status in ('Pending', 'Hold')) limit 1`)
+      where o.status in ('Issued', 'Partially Received') and i.qty - i.qty_received >= 2 and not exists (select 1 from public.rn_items r where r.po_item_id = i.id and r.inspection_status in ('Pending', 'Hold'))
+      order by o.no, i.line_no limit 1`)   // sisa ≥ 2: satu untuk RN Hold, satu untuk percobaan gagal (urutan pasti)
     expect(po).toBeTruthy()
     await fails(t.rpc(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold' }]]), /Baris 1: catatan wajib untuk Hold/)
     await fails(t.rpc(u.production, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted' }]]), /tidak berwenang/)

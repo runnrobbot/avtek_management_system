@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Pencil, Plane, PlaneLanding, PlaneTakeoff } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Pencil, PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { rpc } from '@/services/db'
@@ -9,73 +9,84 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Alert, Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 
-/** Data Exim PO & RO (biaya dalam IDR). PO hanya Impor; RO Ekspor (kirim ke vendor) dan Impor (kembali dari vendor). Tidak dicetak, tampil di rekap. */
+/** Data Exim PO & RO — form isian Dashboard Exim Pak Donny (0095): EXPORT + IMPORT di setiap PO dan RO, semua manual dalam IDR.
+ *  Tidak dicetak; tampil di Dashboard Exim dan rekap. Freight, BM, PPN, PPH, Duty Tax, PH & Storage masuk Total biaya (IDR). */
 export interface EximData {
-  exp_shipper?: string; exp_awb?: string; exp_ship_date?: string | null; exp_freight_cost?: number
-  pib_cn?: string; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
-  freight_cost?: number; duty_tax?: number
+  exp_shipper?: string; exp_ship_date?: string | null; exp_awb?: string; exp_freight_cost?: number
+  imp_awb: string; imp_pib_no?: string; imp_pib_date?: string | null; pib_cn?: string; imp_ship_date: string | null; imp_shipper: string
+  freight_cost?: number; imp_fob_pib?: number; imp_bm?: number; imp_ppn?: number; imp_pph?: number; duty_tax?: number; ph_storage_cost?: number
+  exim_note: string
 }
 type Part = 'exp' | 'imp'
-type Form = { shipper: string; awb: string; ship_date: string; pib_cn: string; freight: number; duty_tax: number; exim_note: string }
+type Def = { k: keyof EximData; label: string; type: 'text' | 'date' | 'idr'; hint?: string }
+/** Urutan kolom sesuai form Pak Donny. */
+export const EXIM_EXPORT: Def[] = [
+  { k: 'exp_shipper', label: 'Shipper', type: 'text' }, { k: 'exp_ship_date', label: 'Date Shipment', type: 'date' },
+  { k: 'exp_awb', label: 'No. AWB', type: 'text' }, { k: 'exp_freight_cost', label: 'Freight Cost', type: 'idr' },
+]
+export const EXIM_IMPORT: Def[] = [
+  { k: 'imp_awb', label: 'No AWB', type: 'text' }, { k: 'imp_pib_no', label: 'No PIB', type: 'text' }, { k: 'imp_pib_date', label: 'Tgl PIB', type: 'date' },
+  { k: 'pib_cn', label: 'PIB / CN', type: 'text' }, { k: 'imp_ship_date', label: 'Ship Date', type: 'date' }, { k: 'imp_shipper', label: 'Shipper', type: 'text' },
+  { k: 'freight_cost', label: 'Freight Cost', type: 'idr' }, { k: 'imp_fob_pib', label: 'Nilai FOB PIB', type: 'idr', hint: 'Catatan; tidak dijumlahkan ke biaya.' },
+  { k: 'imp_bm', label: 'BM', type: 'idr' }, { k: 'imp_ppn', label: 'PPN', type: 'idr' }, { k: 'imp_pph', label: 'PPH', type: 'idr' },
+  { k: 'duty_tax', label: 'Duty Tax', type: 'idr' }, { k: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'idr' },
+]
+const val = (d: EximData, k: keyof EximData) => d[k] ?? (EXIM_IMPORT.concat(EXIM_EXPORT).find((x) => x.k === k)?.type === 'idr' ? 0 : '')
+const empty = (d: EximData, defs: Def[]) => defs.every((x) => (x.type === 'idr' ? !Number(d[x.k]) : !d[x.k]))
+const show = (d: EximData, x: Def) => {
+  const v = d[x.k]
+  if (x.type === 'idr') return Number(v) ? fmtMoney(Number(v), 'IDR') : '-'
+  if (x.type === 'date') return v ? fmtDate(String(v)) : '-'
+  return v ? String(v) : '-'
+}
+
+/** Isian Export / Import (dipakai panel detail dan halaman Edit PO). */
+export function EximFields({ part, value, onChange }: { part: Part; value: EximData; onChange: (v: EximData) => void }) {
+  return <>{(part === 'exp' ? EXIM_EXPORT : EXIM_IMPORT).map((x) => <Field key={x.k} label={x.type === 'idr' ? `${x.label} (IDR)` : x.label} hint={x.hint}>{(fid) =>
+    x.type === 'idr' ? <MoneyInput id={fid} value={Number(val(value, x.k)) || 0} onChange={(n) => onChange({ ...value, [x.k]: n })} />
+      : <input id={fid} type={x.type === 'date' ? 'date' : 'text'} className="input" value={String(val(value, x.k) ?? '')} onChange={(e) => onChange({ ...value, [x.k]: e.target.value })} />}</Field>)}</>
+}
+/** Payload exim_update dari data form. */
+export const eximPayload = (d: EximData, part?: Part) => Object.fromEntries([...(part !== 'imp' ? EXIM_EXPORT : []), ...(part !== 'exp' ? EXIM_IMPORT : [])]
+  .map((x) => [x.k, x.type === 'idr' ? Number(d[x.k]) || 0 : (d[x.k] ?? '')]).concat([['exim_note', d.exim_note ?? '']]))
 
 export function EximPanel({ doc, id, data, onSaved, readOnly = false }: { doc: 'po' | 'ro'; id: string; data: EximData; onSaved: () => void; /** PO: diedit lewat Edit PO */ readOnly?: boolean }) {
   const { role } = useAuth(); const toast = useToast(); const act = useAction()
   const [open, setOpen] = useState<Part | null>(null); const [err, setErr] = useState<string | null>(null)
-  const init = (p: Part): Form => p === 'exp'
-    ? { shipper: data.exp_shipper ?? '', awb: data.exp_awb ?? '', ship_date: data.exp_ship_date ?? '', pib_cn: '', freight: Number(data.exp_freight_cost ?? 0), duty_tax: 0, exim_note: data.exim_note }
-    : { shipper: data.imp_shipper, awb: data.imp_awb, ship_date: data.imp_ship_date ?? '', pib_cn: data.pib_cn ?? '', freight: Number(data.freight_cost ?? 0), duty_tax: Number(data.duty_tax ?? 0), exim_note: data.exim_note }
-  const [f, setF] = useState<Form>(() => init('imp'))
-  const ro = doc === 'ro'
+  const [f, setF] = useState<EximData>(data)
   const canEdit = !readOnly && canDo(role, doc === 'po' ? 'po.create' : 'ro.create')
-  const expEmpty = !data.exp_shipper && !data.exp_awb && !data.exp_ship_date && !Number(data.exp_freight_cost)
-  const impEmpty = !data.pib_cn && !data.imp_shipper && !data.imp_awb && !data.imp_ship_date && !Number(data.freight_cost) && !Number(data.duty_tax)
-  const edit = (p: Part) => { setF(init(p)); setErr(null); setOpen(p) }
+  const expEmpty = empty(data, EXIM_EXPORT); const impEmpty = empty(data, EXIM_IMPORT)
+  const edit = (p: Part) => { setF({ ...data }); setErr(null); setOpen(p) }
   const save = () => act.run(async () => {
     setErr(null)
-    const p = open === 'exp'
-      ? { exp_shipper: f.shipper, exp_awb: f.awb, exp_ship_date: f.ship_date, exp_freight_cost: f.freight, exim_note: f.exim_note }
-      : { pib_cn: f.pib_cn, imp_shipper: f.shipper, imp_awb: f.awb, imp_ship_date: f.ship_date, freight_cost: f.freight, duty_tax: f.duty_tax, exim_note: f.exim_note }
     try {
-      await rpc('exim_update', { p_doc: doc, p_id: id, p })
-      toast('success', open === 'exp' ? 'Data Exim Ekspor disimpan.' : 'Data Exim Impor disimpan.'); setOpen(null); onSaved()
+      await rpc('exim_update', { p_doc: doc, p_id: id, p: eximPayload(f, open ?? undefined) })
+      toast('success', open === 'exp' ? 'Data Export disimpan.' : 'Data Import disimpan.'); setOpen(null); onSaved()
     } catch (e) { setErr((e as Error).message) }
   })
-  const text = (k: 'shipper' | 'awb' | 'ship_date' | 'pib_cn', label: string, type = 'text') => (
-    <Field label={label}>{(fid) => <input id={fid} type={type} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>
-  )
-  const idr = (n: number | undefined) => (Number(n) ? fmtMoney(Number(n), 'IDR') : '-')
-  const btn = (p: Part, empty: boolean) => canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={() => edit(p)}>{empty ? (p === 'exp' ? 'Isi Ekspor' : 'Isi Impor') : (p === 'exp' ? 'Ubah Ekspor' : 'Ubah Impor')}</Button>
+  const btn = (p: Part, isEmpty: boolean) => canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={() => edit(p)}>{isEmpty ? (p === 'exp' ? 'Isi Export' : 'Isi Import') : (p === 'exp' ? 'Ubah Export' : 'Ubah Import')}</Button>
+  const section = (p: Part, icon: ReactNode, title: string, defs: Def[], isEmpty: boolean) => (
+    <div><p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink-700">{icon}{title}</p>
+      {isEmpty ? <p className="text-[13px] text-ink-500">{p === 'exp' ? 'Belum ada data Export.' : 'Belum ada data Import.'}</p>
+        : <KVGrid>{defs.map((x) => <KV key={x.k} k={x.label} v={show(data, x)} mono={x.k === 'exp_awb' || x.k === 'imp_awb' || x.k === 'imp_pib_no' || x.k === 'pib_cn'} />)}</KVGrid>}</div>)
   return (
     <>
-      <Card title={ro ? 'Exim Ekspor / Impor' : 'Exim Impor'} subtitle="Opsional · diisi Purchasing · biaya dalam IDR · tidak dicetak pada form, tampil di rekap PO/RO."
-        actions={<div className="flex gap-2">{ro && btn('exp', expEmpty)}{btn('imp', impEmpty)}</div>}>
+      <Card title="Exim (Export / Import)" subtitle={`Opsional · diisi Purchasing/Exim · semua biaya manual dalam IDR · tidak dicetak, tampil di Dashboard Exim.${readOnly ? ' Ubah lewat tombol Edit PO.' : ''}`}
+        actions={<div className="flex gap-2">{btn('exp', expEmpty)}{btn('imp', impEmpty)}</div>}>
         <div className="space-y-4">
-          {ro && <div><p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink-700"><PlaneTakeoff size={14} />Ekspor (kirim ke vendor)</p>
-            {expEmpty ? <p className="text-[13px] text-ink-500">Belum ada data Ekspor.</p> : <KVGrid>
-              <KV k="Shipper" v={data.exp_shipper || '-'} /><KV k="Date of Shipment" v={data.exp_ship_date ? fmtDate(data.exp_ship_date) : '-'} />
-              <KV k="AWB" v={data.exp_awb || '-'} mono /><KV k="Freight Cost" v={idr(data.exp_freight_cost)} />
-            </KVGrid>}</div>}
-          <div>{ro && <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink-700"><PlaneLanding size={14} />Impor (kembali dari vendor)</p>}
-            {impEmpty ? <p className="flex items-center gap-2 text-[13px] text-ink-500">{!ro && <Plane size={16} className="text-ink-400" />}Belum ada data Impor.</p> : <KVGrid>
-              <KV k="PIB / CN" v={data.pib_cn || '-'} mono /><KV k="Shipper" v={data.imp_shipper || '-'} /><KV k="Date of Shipment" v={data.imp_ship_date ? fmtDate(data.imp_ship_date) : '-'} />
-              <KV k="AWB" v={data.imp_awb || '-'} mono /><KV k="Freight Cost" v={idr(data.freight_cost)} /><KV k="Duty Tax" v={idr(data.duty_tax)} />
-            </KVGrid>}</div>
+          {section('exp', <PlaneTakeoff size={14} />, 'EXPORT', EXIM_EXPORT, expEmpty)}
+          {section('imp', <PlaneLanding size={14} />, 'IMPORT', EXIM_IMPORT, impEmpty)}
           {data.exim_note && <KVGrid><KV k="Catatan Exim" v={<span className="whitespace-pre-line">{data.exim_note}</span>} /></KVGrid>}
         </div>
       </Card>
-      <Modal open={!!open} onClose={() => setOpen(null)} title={`${open === 'exp' ? 'Exim Ekspor' : 'Exim Impor'} ${doc.toUpperCase()}`}
+      <Modal open={!!open} onClose={() => setOpen(null)} size="lg" title={`${open === 'exp' ? 'Export' : 'Import'} — ${doc.toUpperCase()}`}
         footer={<><Button v="secondary" onClick={() => setOpen(null)}>Batal</Button><Button busy={act.busy} onClick={() => void save()}>Simpan</Button></>}>
-        <div className="space-y-4">
-          <p className="text-[13px] text-ink-500">Semua isian opsional, biaya dalam IDR, dan tidak tampil pada preview/PDF {doc === 'po' ? 'AT-069' : 'Repair Order'}. Perubahan tercatat di audit trail.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {open === 'imp' && text('pib_cn', 'PIB / CN')}
-            {text('shipper', 'Shipper')}{text('ship_date', 'Date of Shipment', 'date')}{text('awb', 'AWB')}
-            <Field label="Freight Cost (IDR)">{(fid) => <MoneyInput id={fid} value={f.freight} onChange={(n) => setF({ ...f, freight: n })} />}</Field>
-            {open === 'imp' && <Field label="Duty Tax (IDR)" hint="Diisi manual oleh Exim.">{(fid) => <MoneyInput id={fid} value={f.duty_tax} onChange={(n) => setF({ ...f, duty_tax: n })} />}</Field>}
-          </div>
-          <Field label="Catatan Exim" hint="Mis. forwarder, status bea cukai.">{(fid) => <textarea id={fid} className="input min-h-20" value={f.exim_note} onChange={(e) => setF({ ...f, exim_note: e.target.value })} />}</Field>
+        {open && <div className="space-y-4">
+          <p className="text-[13px] text-ink-500">Semua isian opsional dan diisi manual dalam IDR; tidak tampil pada cetakan {doc === 'po' ? 'AT-069' : 'Repair Order'}. Perubahan tercatat di audit trail.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><EximFields part={open} value={f} onChange={setF} /></div>
+          <Field label="Catatan Exim" hint="Mis. forwarder, status bea cukai.">{(fid) => <textarea id={fid} className="input min-h-20" value={f.exim_note ?? ''} onChange={(e) => setF({ ...f, exim_note: e.target.value })} />}</Field>
           {err && <Alert kind="error">{err}</Alert>}
-        </div>
+        </div>}
       </Modal>
     </>
   )
