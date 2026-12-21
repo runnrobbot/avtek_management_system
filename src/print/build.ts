@@ -16,6 +16,8 @@ export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'p
 export const FORM_CODE: Record<DocKind, string> = { mt: 'AT-011R1', pl: 'AT-074', rn: 'AT-008-R2', jo: 'AT-009', do: 'AT-031', po: 'AT-069', ro: 'AT-107', rq: 'RQ', sq: 'SQ', pdr: 'AT-059R1' }
 /** Tanggal revisi template RN, dicetak permanen di samping kode form (persis seperti template). */
 export const RN_REV = '(Dec 16,2026)'
+/** Tanggal revisi template MT, dicetak permanen di samping kode form. */
+export const MT_REV = '(04 Dec 2026)'
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
@@ -106,8 +108,9 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
         requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_available ?? null, bal: i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available), remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
-      return { title: `Material Ticket ${m.no}`, code: FORM_CODE.mt, fileName: file('AT-011R1', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
-        pages: Array.from({ length: n }, (_, k) => plainPage('MT', createElement(MTDoc, { d, page: k, pages: n }))), }
+      // Kode form tetap "Form AT-011R1 (04 Dec 2026)", mulai dari pojok garis kotak form (Firman 21 Des)
+      return { title: `Material Ticket ${m.no}`, code: `${FORM_CODE.mt} ${MT_REV}`, fileName: file('AT-011R1', m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
+        pages: Array.from({ length: n }, (_, k) => ({ ...plainPage('MT', createElement(MTDoc, { d, page: k, pages: n })), codeAtBox: true })), }
     }
     case 'pl': {
       const p = await one<PickList>('pick_lists', id); const it = await many<PickListItem>('pick_list_items', 'pick_list_id', id)
