@@ -52,7 +52,7 @@ const REKAP_RO: CsvColumn<RekapRo>[] = [
 
 function RoList() {
   const nav = useNavigate(); const { role } = useAuth(); const [status, setStatus] = useState(''); const toast = useToast(); const exp = useAction()
-  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'eo_no', 'scope', 'exp_awb', 'imp_awb', 'exim_note'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
+  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'eo_no', 'scope'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
     try {
       const rows = await listAll<RekapRo>({ table: 'v_rekap_ro', search: t.search, searchCols: ['ro_no', 'vendor_name', 'scope', 'exp_awb', 'imp_awb', 'exim_note', 'pn', 'sn'],
@@ -78,7 +78,7 @@ function RoList() {
           {canDo(role, 'ro.create') && <Button icon={Plus} onClick={() => nav('/purchasing/ro/new')}>Buat RO</Button>}</>} />
       <PageBody>
         <Card pad={false}>
-          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="RO No, vendor, AWB, catatan Exim" /><FilterSelect label="Status" value={status} onChange={setStatus} options={['Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
+          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="RO No, vendor, reference, EO, scope" /><FilterSelect label="Status" value={status} onChange={setStatus} options={['Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(r) => nav(`/purchasing/ro/${r.id}`)} empty={<EmptyState icon={Wrench} title="Belum ada Repair Order" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
@@ -251,7 +251,7 @@ function RoDetail() {
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
-        <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} readOnly />
+        <EximPanel doc="ro" id={r.id} />
         <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} />
         <ExtraFieldsPanel canEdit={false} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
           { key: 'rq_id', label: 'RQ No.', type: 'quotation', qtype: 'RQ', qlabel: rqNo, hint: 'Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut.' },

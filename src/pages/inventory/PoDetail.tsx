@@ -88,7 +88,7 @@ export default function PoDetail() {
             { key: 'delivery_docs', label: '(28) Dokumen yang wajib disertakan vendor', type: 'checks', options: PO_DOCS },
             { key: 'signer_name', label: '(29) Authorized Signature — nama' }, { key: 'signer_title', label: '(29) Jabatan' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
-        <EximPanel doc="po" id={o.id} data={o} onSaved={reload} readOnly />
+        <EximPanel doc="po" id={o.id} />
         <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={false} />
         <ExtraFieldsPanel canEdit={false} onSaved={reload} values={o} currency={o.currency} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'po', p_id: o.id, p: v } })} fields={[
           { key: 'sq_id', label: 'SQ No.', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Hanya SQ yang sudah Approved. Dipakai untuk baris PO tanpa MT; baris dari MT otomatis mengikuti SQ/RQ milik MT-nya.' },

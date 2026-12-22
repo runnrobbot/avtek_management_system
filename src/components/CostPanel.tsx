@@ -54,7 +54,7 @@ export function CostPanel({ doc, id, currency, rate, otherCosts, stamp, canEdit:
       <Modal open={open} onClose={() => setOpen(false)} title={`Kurs & biaya lain-lain ${doc.toUpperCase()}`}
         footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button icon={Calculator} busy={act.busy} onClick={() => void save()}>Simpan</Button></>}>
         <div className="space-y-4">
-          <p className="text-[13px] text-ink-500">Freight Cost, Duty Tax, dan Biaya PH & Storage diisi pada Exim dan Isian tambahan. Di sini kurs dan biaya lain (mis. handling, asuransi, biaya bank) dalam IDR.</p>
+          <p className="text-[13px] text-ink-500">Biaya Exim (Freight, BM, PPN, PPH, Duty Tax, PH & Storage) diisi per item di Dashboard Exim; biaya satu isian dibagi ke item sesuai nilai barang. Di sini kurs dan biaya lain (mis. handling, asuransi, biaya bank) dalam IDR.</p>
           {currency !== 'IDR' && <Field label={`Kurs (Rp per 1 ${currency})`} hint="Kosong = memakai kurs dokumen (Mata uang cetak) bila ada.">{(fid) => <MoneyInput id={fid} value={fx} onChange={setFx} />}</Field>}
           <div className="space-y-2">{oc.map((o, i) => (
             <div key={i} className="grid grid-cols-[1fr_10rem_auto] items-end gap-2">

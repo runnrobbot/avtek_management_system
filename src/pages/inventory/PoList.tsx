@@ -34,7 +34,7 @@ export default function PoList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const toast = useToast(); const exp = useAction()
   const [status, setStatus] = useState(sp.get('status') ?? '')
   const statuses = status === 'open' ? ['Issued', 'Partially Received'] : status ? [status] : []
-  const t = useServerTable<PurchaseOrder>({ table: 'purchase_orders', searchCols: ['no', 'vendor_name', 'reference', 'internal_ref', 'imp_awb', 'imp_shipper', 'exim_note'],
+  const t = useServerTable<PurchaseOrder>({ table: 'purchase_orders', searchCols: ['no', 'vendor_name', 'reference', 'internal_ref'],
     inValues: { status: statuses }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
     try {
@@ -62,7 +62,7 @@ export default function PoList() {
           {canDo(role, 'po.create') && <Button icon={Plus} onClick={() => nav('/purchasing/po/new')}>Buat PO</Button>}</>} />
       <PageBody>
         <Card pad={false}>
-          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="PO #, vendor, referensi, MT, AWB, catatan Exim" />
+          <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="PO #, vendor, referensi, MT" />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Outstanding' }, 'Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(o) => nav(`/purchasing/po/${o.id}`)}
             empty={<EmptyState icon={ShoppingCart} title="Belum ada Purchase Order" />} />

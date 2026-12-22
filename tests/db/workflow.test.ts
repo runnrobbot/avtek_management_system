@@ -557,14 +557,14 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     // semua sekaligus: qty 10 â†’ 6, item 2 dihapus, harga 4 desimal, header, biaya, isian cetak, tambahan, Exim
     await t.rpc(u.purchasing, 'po_update', [po, {
       header: { buyer: 'GLH', ship_via: 'DHL\nACCT 1', other_amount: 1, shipping_cost: 2, bank_fee: 3, misc_charges: 4, vat_rate: 0 },
-      print: { ship_attn: 'Anita', delivery_docs: ['Packing Slip'] }, extra: { project_name: 'PRJ-X' }, exim: { imp_awb: 'AWB-1' } },
+      print: { ship_attn: 'Anita', delivery_docs: ['Packing Slip'] }, extra: { project_name: 'PRJ-X' } },
       [{ id: i1.id, qty: 6, unit_price: 0.1234, remarks: 'Packed' }]])
     const after = await items()
     expect(after).toHaveLength(1); expect(after[0]).toMatchObject({ line_no: 1, remarks: 'Packed' }); expect(Number(after[0].qty)).toBe(6); expect(Number(after[0].unit_price)).toBe(0.1234)
     expect(await ordered(a1.id)).toBe(6); expect(await ordered(a2.id)).toBe(0)
-    const o = await t.one<{ buyer: string; ship_via: string; shipping_cost: string; ship_attn: string; delivery_docs: string[]; project_name: string; imp_awb: string }>(u.purchasing,
-      'select buyer, ship_via, shipping_cost, ship_attn, delivery_docs, project_name, imp_awb from public.purchase_orders where id = $1', [po])
-    expect(o).toMatchObject({ buyer: 'GLH', ship_via: 'DHL\nACCT 1', ship_attn: 'Anita', delivery_docs: ['Packing Slip'], project_name: 'PRJ-X', imp_awb: 'AWB-1' }); expect(Number(o.shipping_cost)).toBe(2)
+    const o = await t.one<{ buyer: string; ship_via: string; shipping_cost: string; ship_attn: string; delivery_docs: string[]; project_name: string }>(u.purchasing,
+      'select buyer, ship_via, shipping_cost, ship_attn, delivery_docs, project_name from public.purchase_orders where id = $1', [po])
+    expect(o).toMatchObject({ buyer: 'GLH', ship_via: 'DHL\nACCT 1', ship_attn: 'Anita', delivery_docs: ['Packing Slip'], project_name: 'PRJ-X' }); expect(Number(o.shipping_cost)).toBe(2)
     // tambah kembali item MT 2 sebagai item baru; minimal satu item
     await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 6, unit_price: 0.1234 }, { mt_item_id: a2.id, qty: 4, unit_price: 2 }]])
     expect((await items()).map((i) => i.line_no)).toEqual([1, 2]); expect(await ordered(a2.id)).toBe(4)
@@ -723,47 +723,35 @@ describe('US Component: RO, SVC, release, Delivery', () => {
   })
 })
 
-describe('Data Exim PO/RO (tidak dicetak, muncul di rekap)', () => {
-  it('hanya Purchasing yang mengisi; dapat diubah setelah PO diterima; tercatat di audit', async () => {
-    await fails(t.rpc(u.store, 'exim_update', ['po', id.po, { imp_awb: 'X' }]), /Akses ditolak|tidak berwenang/)
-    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_shipper: ' DHL ', imp_awb: '2190978300', imp_ship_date: '2026-01-28', exim_note: 'PIB 0012' }])
-    const o = await t.one<{ imp_shipper: string; imp_awb: string; imp_ship_date: string; exim_note: string }>(u.purchasing, 'select imp_shipper, imp_awb, imp_ship_date::text, exim_note from public.purchase_orders where id = $1', [id.po])
-    expect(o).toEqual({ imp_shipper: 'DHL', imp_awb: '2190978300', imp_ship_date: '2026-01-28', exim_note: 'PIB 0012' })
-    const a = await t.one<{ action: string }>(u.maintenance_manager, `select action from public.audit_log where doc_type = 'po' and doc_id = $1 order by id desc limit 1`, [id.po])
-    expect(a.action).toBe('Update Exim')
-    // dikosongkan lagi = opsional
-    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_shipper: 'DHL', imp_awb: '2190978300', imp_ship_date: '', exim_note: '' }])
-    expect((await t.one<{ d: string | null }>(u.purchasing, 'select imp_ship_date d from public.purchase_orders where id = $1', [id.po])).d).toBeNull()
+describe('Data Exim per item (0105): diisi di Dashboard Exim, satu isian untuk item terpilih lintas PO/RO', () => {
+  const items = async (doc: 'po' | 'ro', docId: string) =>
+    (await t.as<{ id: string }>(u.purchasing, `select id from public.${doc}_items where ${doc}_id = $1 order by line_no`, [docId])).map((r) => ({ doc, id: r.id }))
+  type Cost = { total_idr: number | null; import_tax: number; exp_freight: number; ph_storage: number; freight: number; currency: string }
+  it('hanya Purchasing; satu item paling banyak satu Import dan satu Export; tercatat di audit setiap PO/RO; isian per dokumen ditolak', async () => {
+    const po = await items('po', id.po), ro = await items('ro', id.ro)
+    await fails(t.rpc(u.store, 'exim_shipment_save', [null, { direction: 'import', awb: 'X' }, po]), /Akses ditolak|tidak berwenang/)
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import' }, []]), /minimal satu item/)
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'lain' }, po]), /Export atau Import/)
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', bm: -1 }, po]), /tidak boleh negatif/)
+    const imp = await t.rpc<string>(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', shipper: ' DHL ', awb: '2190978300', ship_date: '2026-01-28', note: 'PIB 0012', pib_no: 'PIB-123', pib_date: '2026-02-10' }, [...po, ro[0]]])
+    expect(await t.one(u.purchasing, 'select shipper, awb, ship_date::text d, note, pib_no, pib_date::text pd from public.exim_shipments where id = $1', [imp]))
+      .toEqual({ shipper: 'DHL', awb: '2190978300', d: '2026-01-28', note: 'PIB 0012', pib_no: 'PIB-123', pd: '2026-02-10' })
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', awb: 'LAIN' }, [po[0]]]), /sudah ada di data Import lain/)
+    // Export untuk item yang sama boleh; isian khusus Import dikosongkan
+    const exp = await t.rpc<string>(u.purchasing, 'exim_shipment_save', [null, { direction: 'export', shipper: 'FedEx', awb: 'EX-1', ship_date: '2026-02-01', freight_cost: 1000, bm: 99, pib_no: 'x' }, ro])
+    expect(await t.one(u.purchasing, 'select bm::int bm, pib_no, freight_cost::int f from public.exim_shipments where id = $1', [exp])).toEqual({ bm: 0, pib_no: '', f: 1000 })
+    for (const [doc, d] of [['po', id.po], ['ro', id.ro]])
+      expect((await t.one<{ action: string }>(u.maintenance_manager, 'select action from public.audit_log where doc_type = $1 and doc_id = $2 order by id desc limit 1', [doc, d])).action).toBe('Update Exim')
+    await fails(t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_awb: 'X' }]), /Dashboard Exim/)
+    await fails(t.rpc(u.purchasing, 'po_update', [id.po, { exim: { imp_awb: 'X' } }, null]), /Dashboard Exim/)
+    id.eximImp = imp; id.eximExp = exp
   })
-  it('rekap PO & RO memuat data Exim dan penerimaan RN', async () => {
-    const po = await t.as<{ po_no: string; imp_awb: string; rn_no: string | null }>(u.purchasing, 'select po_no, imp_awb, rn_no from public.v_rekap_po where po_id = $1 order by line_no, rn_no', [id.po])
-    expect(po.length).toBeGreaterThan(0); expect(po.every((r) => r.imp_awb === '2190978300')).toBe(true); expect(po.some((r) => r.rn_no)).toBe(true)
-    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_shipper: 'FedEx', exp_awb: 'EX-1', exp_ship_date: '2026-02-01', imp_awb: 'IM-1', exim_note: 'Re-export' }])
-    // 0095 (Pak Donny): PO juga Export + Import; isian baru No PIB, Tgl PIB, Nilai FOB PIB, BM, PPN, PPH, PH & Storage; BM+PPN+PPH masuk Total biaya (IDR)
-    type Cost = { total_idr: number | null; import_tax: number; exp_freight: number; ph_storage: number; currency: string }
-    if ((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])).currency !== 'IDR') await t.rpc(u.purchasing, 'po_ro_set_costs', ['po', id.po, { cost_fx_rate: 16000 }])
-    const before = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
-    await t.rpc(u.purchasing, 'exim_update', ['po', id.po, { exp_shipper: 'DHL', exp_awb: 'EXP-PO', exp_ship_date: '2026-02-03', exp_freight_cost: 1000,
-      imp_pib_no: 'PIB-123', imp_pib_date: '2026-02-10', imp_fob_pib: 5000000, imp_bm: 100, imp_ppn: 200, imp_pph: 300, ph_storage_cost: 50 }])
-    expect(await t.one(u.purchasing, 'select exp_awb, exp_freight_cost::int f, imp_pib_no, imp_pib_date::text d, imp_fob_pib::int fob, imp_bm::int bm, imp_ppn::int ppn, imp_pph::int pph, ph_storage_cost::int ph, imp_awb from public.purchase_orders where id = $1', [id.po]))
-      .toMatchObject({ exp_awb: 'EXP-PO', f: 1000, imp_pib_no: 'PIB-123', d: '2026-02-10', fob: 5000000, bm: 100, ppn: 200, pph: 300, imp_awb: '2190978300' })
-    const after = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
-    expect([Number(after.import_tax), Number(after.exp_freight), Number(after.ph_storage)]).toEqual([600, 1000, 50])
-    expect(before.total_idr).not.toBeNull()
-    // selisih total = Freight Export + (BM + PPN + PPH) + perubahan PH & Storage
-    expect(Number(after.total_idr) - Number(before.total_idr)).toBeCloseTo(1000 - Number(before.exp_freight) + 600 + 50 - Number(before.ph_storage), 2)
-    await fails(t.rpc(u.purchasing, 'exim_update', ['po', id.po, { imp_bm: -1 }]), /tidak boleh negatif/)
-    expect(await t.one(u.purchasing, `select exp_awb, imp_pib_no, imp_bm::int bm from public.v_exim_items where doc = 'PO' and doc_id = $1 limit 1`, [id.po])).toEqual({ exp_awb: 'EXP-PO', imp_pib_no: 'PIB-123', bm: 100 })
-    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { exp_freight_cost: 500000 }])
-    await t.rpc(u.purchasing, 'exim_update', ['ro', id.ro, { pib_cn: 'PIB-77', freight_cost: 100, duty_tax: 20, exim_currency: 'USD' }])
-    expect(await t.one(u.purchasing, 'select exp_awb, exp_freight_cost::text, pib_cn, imp_awb, freight_cost::text, exim_currency from public.repair_orders where id = $1', [id.ro]))
-      .toEqual({ exp_awb: 'EX-1', exp_freight_cost: '500000.00', pib_cn: 'PIB-77', imp_awb: 'IM-1', freight_cost: '100.00', exim_currency: 'IDR' })
-    const ro = await t.as<{ exp_awb: string; imp_awb: string; exim_note: string; rn_no: string | null }>(u.purchasing, 'select exp_awb, imp_awb, exim_note, rn_no from public.v_rekap_ro where ro_id = $1', [id.ro])
-    expect(ro[0]).toMatchObject({ exp_awb: 'EX-1', imp_awb: 'IM-1', exim_note: 'Re-export' })
-    await fails(t.rpc(u.purchasing, 'exim_update', ['do', id.ro, {}]), /PO atau RO/)
-  })
-  it('dashboard Exim: satu baris per item PO/RO, tahap sesuai data Exim & penerimaan, tanpa harga', async () => {
-    const rows = await t.as<{ doc: string; doc_id: string; qty: number; qty_received: number; stage: string; imp_awb: string; exp_awb: string }>(u.purchasing,
+  it('rekap PO & RO dan Dashboard Exim membaca data Exim per item; tahap per item; daftar isian', async () => {
+    const po = await t.as<{ imp_awb: string; exim_note: string; rn_no: string | null }>(u.purchasing, 'select imp_awb, exim_note, rn_no from public.v_rekap_po where po_id = $1', [id.po])
+    expect(po.length).toBeGreaterThan(0); expect(po.every((r) => r.imp_awb === '2190978300' && r.exim_note === 'PIB 0012')).toBe(true); expect(po.some((r) => r.rn_no)).toBe(true)
+    const ro = await t.as<{ exp_awb: string; imp_awb: string }>(u.purchasing, 'select exp_awb, imp_awb from public.v_rekap_ro where ro_id = $1 order by line_no', [id.ro])
+    expect(ro[0]).toMatchObject({ exp_awb: 'EX-1', imp_awb: '2190978300' })
+    const rows = await t.as<{ doc: string; qty: number; qty_received: number; stage: string; imp_awb: string; exp_awb: string; imp_shipment_id: string | null }>(u.purchasing,
       'select * from public.v_exim_items where doc_id in ($1, $2)', [id.po, id.ro])
     const n = await t.one<{ n: number }>(u.purchasing, 'select ((select count(*) from public.po_items where po_id = $1) + (select count(*) from public.ro_items where ro_id = $2))::int as n', [id.po, id.ro])
     expect(rows.length).toBe(n.n)
@@ -774,6 +762,40 @@ describe('Data Exim PO/RO (tidak dicetak, muncul di rekap)', () => {
       if (r.stage !== 'Dibatalkan') expect(r.stage).toBe(want)
     }
     expect(rows.filter((r) => r.doc === 'RO').every((r) => r.exp_awb === 'EX-1')).toBe(true)
+    expect(rows.filter((r) => r.doc === 'PO').every((r) => r.imp_shipment_id === id.eximImp)).toBe(true)
+    const sh = await t.one<{ direction: string; item_count: number; doc_nos: string }>(u.purchasing, 'select direction, item_count, doc_nos from public.v_exim_shipments where id = $1', [id.eximImp])
+    const nos = await t.one<{ p: string; r: string }>(u.purchasing, 'select (select no from public.purchase_orders where id = $1) p, (select no from public.repair_orders where id = $2) r', [id.po, id.ro])
+    expect(sh.direction).toBe('import'); expect(sh.item_count).toBe(rows.filter((r) => r.doc === 'PO').length + 1)
+    expect(sh.doc_nos).toContain(nos.p); expect(sh.doc_nos).toContain(nos.r)
+    // Store tidak melihat porsi biaya Exim item
+    expect((await t.as<{ c: string | null }>(u.store, 'select exim_cost_idr c from public.v_exim_items where doc_id = $1 and imp_shipment_id is not null', [id.po])).every((r) => r.c === null)).toBe(true)
+  })
+  it('biaya satu isian dibagi ke item (tidak dobel) dan masuk Total biaya PO/RO; lepas item & hapus isian', async () => {
+    for (const [doc, d] of [['po', id.po], ['ro', id.ro]])
+      if ((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', [doc, d])).currency !== 'IDR') await t.rpc(u.purchasing, 'po_ro_set_costs', [doc, d, { cost_fx_rate: 16000 }])
+    const po = await items('po', id.po), ro = await items('ro', id.ro)
+    const before = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
+    const cost = { direction: 'import', awb: '2190978300', freight_cost: 1000, bm: 100, ppn: 200, pph: 300, duty_tax: 40, ph_storage_cost: 50, fob_pib: 5000000 }
+    // hanya item PO: seluruh biaya masuk PO (Nilai FOB PIB tidak dijumlahkan)
+    await t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, cost, po])
+    const a = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])
+    expect([Number(a.freight), Number(a.import_tax), Number(a.ph_storage)]).toEqual([1000, 600, 50])
+    expect(before.total_idr).not.toBeNull()
+    expect(Number(a.total_idr) - Number(before.total_idr)).toBeCloseTo(1000 + 600 + 40 + 50 - Number(before.freight) - Number(before.import_tax) - Number(before.ph_storage) - Number((before as unknown as { duty: number }).duty), 2)
+    // ditambah item RO: biaya dibagi, jumlah PO + RO tetap sama dengan isian
+    await t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, cost, [...po, ro[0]]])
+    const p2 = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po]), r2 = await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['ro', id.ro])
+    expect(Number(p2.freight) + Number(r2.freight)).toBeCloseTo(1000, 1)
+    expect(Number(p2.import_tax) + Number(r2.import_tax)).toBeCloseTo(600, 1)
+    // porsi per item di Dashboard Exim: Import (1690) + Export RO (1000) = jumlah isian
+    const dash = await t.as<{ c: string }>(u.purchasing, 'select exim_cost_idr::text c from public.v_exim_items where doc_id in ($1, $2)', [id.po, id.ro])
+    expect(dash.reduce((x, r) => x + Number(r.c), 0)).toBeCloseTo(2690, 1)
+    // hapus isian Export: RO kembali tanpa data Export, tercatat di audit
+    await fails(t.rpc(u.store, 'exim_shipment_delete', [id.eximExp]), /Akses ditolak|tidak berwenang/)
+    await t.rpc(u.purchasing, 'exim_shipment_delete', [id.eximExp])
+    expect((await t.as<{ e: string }>(u.purchasing, 'select exp_awb e from public.v_exim_items where doc_id = $1', [id.ro])).every((r) => r.e === '')).toBe(true)
+    expect(Number((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['ro', id.ro])).exp_freight)).toBe(0)
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [id.eximExp, { awb: 'x' }, ro]), /tidak ditemukan/)
   })
 })
 describe('Progres produksi dari RQ/SQ dan JO', () => {
@@ -862,8 +884,8 @@ describe('Skenario demo Pak Donny', () => {
     const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [ro])
     const rn = await t.rpc<string>(u.store, 'rn_create', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri.id, qty: 1 }]])
     expect((await t.one<{ no: string }>(u.store, 'select no from public.receiving_notices where id = $1', [rn])).no).toMatch(/^RN\.\d{4}\/\d\d\/\d\d\/RO$/)
-    await fails(t.rpc(u.purchasing, 'exim_update', ['ro', ro, { freight_cost: -1 }]), /tidak boleh negatif/)
-    await t.rpc(u.purchasing, 'exim_update', ['ro', ro, { imp_awb: 'AWB-9', freight_cost: '1250000', duty_tax: 350000.5, exim_currency: 'IDR' }])
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', freight_cost: -1 }, [{ doc: 'ro', id: ri.id }]]), /tidak boleh negatif/)
+    await t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', awb: 'AWB-9', freight_cost: '1250000', duty_tax: 350000.5 }, [{ doc: 'ro', id: ri.id }]])
     const v = await t.one<{ freight_cost: string; duty_tax: string; eo_no: string }>(u.purchasing, 'select freight_cost::text, duty_tax::text, eo_no from public.v_exim_items where doc_id = $1', [ro])
     expect(v).toEqual({ freight_cost: '1250000.00', duty_tax: '350000.50', eo_no: 'EO-045/11/26' })
     // DO ke vendor merujuk RO: tujuan, Our Ref, dan item diambil dari RO
@@ -1364,7 +1386,8 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     const a = await mtFor(id.qA, 3); id.mtA = a.mt
     id.poA = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'Vendor USD', currency: 'USD' }, [{ mt_item_id: a.mi, qty: 3, unit_price: 10 }]])
     expect((await t.rpc<{ total_idr: number | null }>(u.purchasing, 'po_ro_cost', ['po', id.poA])).total_idr).toBeNull()   // kurs belum diisi
-    await t.rpc(u.purchasing, 'exim_update', ['po', id.poA, { freight_cost: 60000, duty_tax: 20000 }])
+    const poItem = await t.one<{ id: string }>(u.purchasing, 'select id from public.po_items where po_id = $1', [id.poA])
+    await t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', freight_cost: 60000, duty_tax: 20000 }, [{ doc: 'po', id: poItem.id }]])
     await fails(t.rpc(u.purchasing, 'po_ro_set_costs', ['po', id.poA, { cost_fx_rate: 16000, other_costs: [{ label: '', amount: 5 }] }]), /Nama biaya/)
     await t.rpc(u.purchasing, 'po_ro_set_costs', ['po', id.poA, { cost_fx_rate: 16000, other_costs: [{ label: 'Handling', amount: 10000 }, { label: '', amount: 0 }] }])
     const c = await t.rpc<{ goods_idr: number; total_idr: number; factor: number; other_costs: unknown[] }>(u.purchasing, 'po_ro_cost', ['po', id.poA])
@@ -1785,5 +1808,31 @@ describe('RO: Edit RO lengkap (0102)', () => {
     await fails(t.rpc(u.purchasing, 'ro_update', [ro, { header: { vendor_name: 'Lain' } }, null]), /vendor tidak dapat diganti/)
     await t.rpc(u.purchasing, 'ro_update', [ro, { header: { terms: '30 DAYS' } }, [{ id: ri[0].id, qty: 3, unit_price: 1200 }, { id: ri[1].id, qty: 1, unit_price: 0, package_detail: true }]])
     expect(await t.one(u.purchasing, 'select terms, discount::text d from public.repair_orders where id = $1', [ro])).toEqual({ terms: '30 DAYS', d: '360.00' })
+  })
+})
+
+describe('Exim per item (0105): data Exim lama per PO/RO dipindahkan ke semua itemnya', () => {
+  it('Export & Import per dokumen menjadi dua isian yang mencakup seluruh item; catatan ikut; dokumen tanpa data tidak dibuat', async () => {
+    const mig = readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/20260101010500_exim_per_item.sql'), 'utf8')
+    const block = mig.slice(mig.indexOf('do $$', mig.indexOf('pindahkan data lama')), mig.indexOf('end $$;', mig.indexOf('pindahkan data lama')) + 'end $$;'.length)
+    await t.sql('delete from public.exim_shipments')
+    await t.sql(`update public.purchase_orders set exp_awb = '', exp_shipper = '', exp_ship_date = null, exp_freight_cost = 0, imp_awb = '', imp_shipper = '', imp_ship_date = null, imp_pib_no = '',
+      imp_pib_date = null, pib_cn = '', freight_cost = 0, imp_fob_pib = 0, imp_bm = 0, imp_ppn = 0, imp_pph = 0, duty_tax = 0, ph_storage_cost = 0, exim_note = ''`)
+    await t.sql(`update public.repair_orders set exp_awb = '', exp_shipper = '', exp_ship_date = null, exp_freight_cost = 0, imp_awb = '', imp_shipper = '', imp_ship_date = null, imp_pib_no = '',
+      imp_pib_date = null, pib_cn = '', freight_cost = 0, imp_fob_pib = 0, imp_bm = 0, imp_ppn = 0, imp_pph = 0, duty_tax = 0, ph_storage_cost = 0, exim_note = ''`)
+    await t.sql(`update public.purchase_orders set imp_awb = 'OLD-IMP', imp_bm = 70, duty_tax = 5, exim_note = 'lama' where id = $1`, [id.po])
+    await t.sql(`update public.repair_orders set exp_awb = 'OLD-EXP', exp_freight_cost = 10, imp_shipper = 'DHL', exim_note = 'ro' where id = $1`, [id.ro])
+    await t.sql(block)
+    const sh = await t.sql<{ direction: string; awb: string; shipper: string; bm: string; note: string; n: number; docs: string }>(`
+      select s.direction, s.awb, s.shipper, s.bm::text bm, s.note, count(x.*)::int n, string_agg(distinct coalesce(pi.po_id, ri.ro_id)::text, ',') docs
+      from public.exim_shipments s join public.exim_shipment_items x on x.shipment_id = s.id
+      left join public.po_items pi on pi.id = x.po_item_id left join public.ro_items ri on ri.id = x.ro_item_id
+      group by s.id order by s.awb`)
+    const n = await t.sql<{ p: number; r: number }>('select (select count(*) from public.po_items where po_id = $1)::int p, (select count(*) from public.ro_items where ro_id = $2)::int r', [id.po, id.ro])
+    expect(sh).toEqual([
+      { direction: 'import', awb: '', shipper: 'DHL', bm: '0.00', note: 'ro', n: n[0].r, docs: id.ro },
+      { direction: 'export', awb: 'OLD-EXP', shipper: '', bm: '0.00', note: '', n: n[0].r, docs: id.ro },
+      { direction: 'import', awb: 'OLD-IMP', shipper: '', bm: '70.00', note: 'lama', n: n[0].p, docs: id.po },
+    ])
   })
 })

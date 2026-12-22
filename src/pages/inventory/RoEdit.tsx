@@ -18,14 +18,13 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
-import { EximFields, eximPayload, type EximData } from '@/components/EximPanel'
 import { CURRENCIES } from '@/lib/currency'
 import { salesOn } from '@/lib/roles'
 import { ItemNotesField, RO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /* Edit RO sekaligus (Firman 22 Des, seperti Edit PO): vendor & ketentuan, Bill/Ship To, Comments, Notes item, PPN, Discount (nominal / %),
    currency & kurs, item (S/N, description, qty, UOM, remarks, harga, rincian paket, hapus, tambah dari MT jenis RO), tanda tangan,
-   RQ No., Exim, kurs & biaya IDR. Disimpan lewat satu RPC ro_update (satu transaksi, 0102).
+   RQ No., kurs & biaya IDR (Exim diisi per item di Dashboard Exim, 0105). Disimpan lewat satu RPC ro_update (satu transaksi, 0102).
    Setelah ada Receiving Notice: vendor, currency, qty, UOM, tambah/hapus item terkunci; harga tetap dapat diubah. */
 type RoLine = RoItem & { material_tickets: { no: string } | null }
 interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; sn: string; uom: string; qty: number; unit_price: number; remarks: string; detail: boolean; rest?: number }
@@ -50,7 +49,6 @@ export default function RoEdit() {
   const [vat, setVat] = useState(0)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [rq, setRq] = useState({ rq_id: null as string | null, label: undefined as string | undefined })
-  const [ei, setEi] = useState<EximData>({ imp_awb: '', imp_ship_date: null, imp_shipper: '', exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [notes, setNotes] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -67,7 +65,6 @@ export default function RoEdit() {
     setDisc({ disc_pct: r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct), other_amount: Number(r.discount) })
     setVat(Number(r.vat_rate)); setCur(r.currency || 'IDR'); setCv(currencyState(r))
     setRq({ rq_id: r.rq_id, label: rqNo ?? undefined })
-    setEi({ ...r, imp_ship_date: r.imp_ship_date ?? '', exp_ship_date: r.exp_ship_date ?? '', imp_pib_date: r.imp_pib_date ?? '' } as EximData)
     setCost({ cost_fx_rate: Number(r.cost_fx_rate ?? 0), other_costs: r.other_costs ?? [] })
   }, [data])
 
@@ -110,7 +107,7 @@ export default function RoEdit() {
         p: { header: { ...hh, vendor_name: hh.vendor_name.trim(), vendor_id: vendor.id, vendor_lines: split(hh.vendor_lines), bill_lines: split(hh.bill_lines), ship_lines: split(hh.ship_lines), comments: split(hh.comments), item_notes: notes, vat_rate: vat, discount: tot.discount },
           disc: { pct: disc.disc_pct, amount: disc.disc_pct === null ? disc.other_amount : null },
           currency: { currency: cur, ...currencyPayload(cv, cur) }, print: { signer_name, signer_title },
-          ...(salesOn() ? { extra: { rq_id: rq.rq_id ?? '' } } : {}), exim: eximPayload(ei),
+          ...(salesOn() ? { extra: { rq_id: rq.rq_id ?? '' } } : {}),
           costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
       toast('success', `RO ${r.no} diperbarui.`); nav(`/purchasing/ro/${r.id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -180,15 +177,6 @@ export default function RoEdit() {
             {txt('signer_name', 'Authorized Signature — nama', 'sm:col-span-2')}{txt('signer_title', 'Jabatan', 'sm:col-span-2')}
             {salesOn() && <Field label="RQ No." hint="Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut." className="sm:col-span-2">{(fid) =>
               <QuotationRefPicker id={fid} type="RQ" value={rq.rq_id} label={rq.label} onChange={(q) => setRq({ rq_id: q?.id ?? null, label: q?.no })} />}</Field>}
-          </div>
-        </Card>
-
-        <Card title="Exim (Export / Import) — tidak dicetak" subtitle="Form isian Dashboard Exim: semua diisi manual dalam IDR.">
-          <p className="mb-2 text-xs font-semibold text-ink-700">EXPORT</p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><EximFields part="exp" value={ei} onChange={setEi} /></div>
-          <p className="mb-2 mt-5 text-xs font-semibold text-ink-700">IMPORT</p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><EximFields part="imp" value={ei} onChange={setEi} />
-            <Field label="Catatan Exim" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={ei.exim_note} onChange={(e) => setEi({ ...ei, exim_note: e.target.value })} />}</Field>
           </div>
         </Card>
 
