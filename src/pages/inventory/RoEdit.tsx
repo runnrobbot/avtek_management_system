@@ -56,7 +56,7 @@ export default function RoEdit() {
   useEffect(() => {
     if (!data) return
     const { r, items, rqNo } = data
-    setH({ vendor_name: r.vendor_name, vendor_lines: r.vendor_lines.join('\n'), bill_lines: r.bill_lines.join('\n'), ship_lines: r.ship_lines.join('\n'), reference: r.reference, eo_no: r.eo_no ?? '',
+    setH({ vendor_name: r.vendor_name, vendor_lines: r.vendor_lines.join('\n'), bill_lines: r.bill_lines.join('\n'), ship_lines: r.ship_lines.join('\n'), reference: r.reference,
       buyer: r.buyer, ship_via: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, comments: r.comments.join('\n'), signer_name: r.signer_name ?? '', signer_title: r.signer_title ?? '' })
     setVendor({ id: r.vendor_id, name: r.vendor_name })
     setNotes(Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : [])
@@ -125,7 +125,7 @@ export default function RoEdit() {
               onChange={(v: Vendor | null) => { if (!v) return; setVendor({ id: v.id, name: v.name }); setH({ ...h, vendor_name: v.name, vendor_lines: vendorLines(v).join('\n') }) }} />}</Field>
             <Field label="Vendor *" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={h.vendor_name} disabled={hasRn} onChange={(e) => setH({ ...h, vendor_name: e.target.value })} />}</Field>
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-4">{area('vendor_lines', 'Vendor (alamat)')}{area('bill_lines', 'Bill To')}{area('ship_lines', 'Ship To')}</div>
-            {txt('reference', 'Reference')}{txt('eo_no', 'No. EO (Engineering Order)')}{txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}
+            {txt('reference', 'Reference')}{txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}
             {txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}
             <Field label="Currency">{(fid) => <select id={fid} className="input" value={cur} disabled={hasRn} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="repair_orders" currency={cur} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-4" />
