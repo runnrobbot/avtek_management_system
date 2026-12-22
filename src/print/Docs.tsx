@@ -43,9 +43,8 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
         <tr><Box style={{ width: 295 }}>{lbl('1. Date')}<b>{fdate(d.date, 'dd mmmm yyyy')}</b></Box><Box>{lbl('5. Customer', 92)}<b>{d.customer}</b></Box></tr>
         <tr><Box>{lbl('2. MT No.')}<b>{d.no}</b></Box><Box>{lbl('6. Description', 92)}<b>{d.description}</b></Box></tr>
         <tr><Box>{lbl('3. Requirement')}<b>{d.requirement}</b></Box><Box>{lbl('7. P/N. / SN.', 92)}<b>{d.pn}</b>{(d.pn || d.sn) ? <> &nbsp;/&nbsp; <b>{d.sn}</b></> : null}</Box></tr>
-        <tr><Box>{lbl('4. JO.')}<b>{d.jo}</b></Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
-        {/* WO customer: baris baru selebar form di bawah 4. JO. agar nomor WO panjang muat (Pak Donny, 22 Des) */}
-        <tr><td colSpan={3} style={{ border: bd, padding: '3px 5px', fontSize: 11, wordBreak: 'break-word' }}>{lbl('WO.')}<b>{d.wo}</b></td></tr>
+        {/* 4. JO / WO: nomor JO dan WO customer dalam satu baris, dipisah garis miring (Firman, 22 Des) */}
+        <tr><Box style={{ wordBreak: 'break-word' }}>{lbl('4. JO / WO')}<b>{d.jo}</b>{d.wo ? <> &nbsp;/&nbsp; <b>{d.wo}</b></> : null}</Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
       </tbody></table>
       <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
         <thead><tr>{th(9, 'No.', '5%')}{th(10, 'Description', '19%')}{th(11, 'P/N', '15%')}{th(12, 'Alt. Part Number', '15%')}{th(13, 'S/N', '10%')}{th(14, 'Qty Request', '7%')}{th(15, 'Qty Issued', '7%')}{th(16, 'Qty Balance', '7%')}{th(17, 'Remarks', '15%')}</tr></thead>

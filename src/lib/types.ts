@@ -107,7 +107,7 @@ export const MT_REQUIREMENTS = ['Repair', 'Support', 'RO', 'Inspection', 'Sales'
 export type MtRequirement = (typeof MT_REQUIREMENTS)[number] | 'Procure'
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
-  ecd: string | null; header_pn: string; header_sn: string; /** WO customer (0097), tercetak di bawah 4. JO. */ header_wo?: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
+  ecd: string | null; header_pn: string; header_sn: string; /** WO customer (0097), tercetak di samping JO (4. JO / WO). */ header_wo?: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by?: string | null; approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null
   /** Jenis MT (lihat MT_KINDS). */ mt_kind: MtKind
