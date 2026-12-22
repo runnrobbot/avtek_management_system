@@ -17,11 +17,14 @@ const COLS = ['4%', '24%', '16%', '6%', '5%', '5%', '9%', '15%', '16%']   // Ite
 const unitsOf = (i: POPrint['items'][number]) => 1 + Math.floor(i.desc.length / 42) + (i.remarks?.trim() ? 1 + Math.floor(i.remarks.trim().length / 42) : 0)
 /** Kapasitas satuan baris item: halaman pertama memuat kop & blok alamat, halaman terakhir memuat total & tanda tangan. */
 const CAP = { first: 30, firstLast: 13, mid: 46, last: 29 }
-export function poPageItems(items: POPrint['items']): POPrint['items'][] {
+/** Satuan tinggi Notes item (0104): satu baris kosong + tiap notes (lebar Full Description s.d. Lead Time ≈ 110 huruf per baris). */
+export const poNotesUnits = (notes?: string[]) => { const n = (notes ?? []).filter((s) => s.trim()); return n.length ? 1 + n.reduce((k, s) => k + 1 + Math.floor(s.trim().length / 110) + (s.trim().match(/\n/g)?.length ?? 0), 0) : 0 }
+/** tail = satuan baris setelah item terakhir (Notes item), ikut di halaman terakhir. */
+export function poPageItems(items: POPrint['items'], tail = 0): POPrint['items'][] {
   const out: POPrint['items'][] = []; let rest = items
   for (;;) {
     const first = out.length === 0
-    const total = rest.reduce((n, i) => n + unitsOf(i), 0)
+    const total = rest.reduce((n, i) => n + unitsOf(i), 0) + tail
     if (total <= (first ? CAP.firstLast : CAP.last)) { out.push(rest); return out }
     const cap = first ? CAP.first : CAP.mid; let used = 0; let k = 0
     while (k < rest.length - 1 && used + unitsOf(rest[k]) <= cap) used += unitsOf(rest[k++])
@@ -53,7 +56,8 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
   const first = page === 0; const last = page === pages - 1
   const t = poTotals(d.items.map((i) => ({ qty: i.qty, unit_price: i.price })), d.vatRate, d.disc, { shipping: d.shipping, bank: d.bank, misc: d.misc, discPct: d.discPct })
   const base = d.items.indexOf(items[0])
-  const filler = Math.max(0, (first && last ? 3 : 0) - items.length)
+  const notes = (d.itemNotes ?? []).map((s) => s.trim()).filter(Boolean)
+  const filler = Math.max(0, (first && last ? 3 : 0) - items.length - (notes.length ? notes.length + 1 : 0))
   // urutan (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → Grand Total; Vat tetap hanya dicetak bila > 0
   const totalRows = poTotalRows(t, d.vatRate, d.discPct, { misc: 'Misc Charges/ Hazmat Fee' })
   return (
@@ -104,6 +108,9 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
             return rem ? [row, rem] : [row]
           })}
           {Array.from({ length: filler }, (_, k) => <tr key={`f${k}`} style={{ height: 16 }}>{COLS.map((_, x) => <td key={x} style={td()} />)}</tr>)}
+          {/* Notes item (Firman 22 Des, skema sama dengan RO): satu baris kosong, lalu tiap notes satu baris tebal, Full Description s.d. Lead Time */}
+          {last && notes.length > 0 && <tr key="nb" style={{ height: 16 }}>{COLS.map((_, x) => <td key={x} style={td()} />)}</tr>}
+          {last && notes.map((s, k) => <tr key={`n${k}`} style={{ height: 16 }}><td style={td()} /><td colSpan={6} style={td({ fontWeight: 700, whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}>{s}</td><td style={td()} /><td style={td()} /></tr>)}
         </tbody>
       </table>
 

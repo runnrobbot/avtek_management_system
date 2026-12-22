@@ -589,7 +589,13 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     expect(await disc()).toMatchObject({ p: null }); expect(Number((await disc()).a)).toBe(5)
     await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 6, unit_price: 0.1234 }, { id: j2.id, qty: 4, unit_price: 2 }]])
     expect(Number((await disc()).a)).toBe(5)   // mode nominal tidak dihitung ulang
+    // 0104: Notes item PO (skema sama dengan RO), dirapikan, tercatat di audit, tidak untuk Store; terkunci setelah PO dibatalkan
+    await fails(t.rpc(u.store, 'po_set_item_notes', [po, ['x']]), /Akses ditolak/)
+    await t.rpc(u.purchasing, 'po_set_item_notes', [po, [' Harga termasuk ongkir ', '', 'Notes kedua']])
+    expect((await t.one<{ item_notes: string[] }>(u.purchasing, 'select item_notes from public.purchase_orders where id = $1', [po])).item_notes).toEqual(['Harga termasuk ongkir', 'Notes kedua'])
+    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and details ->> 'field' = 'item_notes'`, [po])).n).toBe(1)
     await t.rpc(u.purchasing, 'po_cancel', [po, 'test edit'])
+    await fails(t.rpc(u.purchasing, 'po_set_item_notes', [po, ['lain']]), /dibatalkan/)
     await fails(t.rpc(u.purchasing, 'po_update', [po, { header: { buyer: 'Y' } }, null]), /dibatalkan/)
   })
 })

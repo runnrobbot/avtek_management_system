@@ -21,6 +21,7 @@ import { CostPanel } from '@/components/CostPanel'
 import { PrintFieldsPanel } from '@/components/PrintFieldsPanel'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
+import { ItemNotesView } from '@/components/ItemNotesField'
 import { PrintButton } from '@/print/PrintPreview'
 
 type PoLine = PoItem & { material_tickets: { no: string } | null }
@@ -77,6 +78,7 @@ export default function PoDetail() {
         </Card>
         <Card title="Item & outstanding" pad={false}>
           <DataTable columns={cols} rows={items} />
+          <ItemNotesView notes={o.item_notes ?? []} />
           <PoTotalsList t={tot} cur={o.currency} vatRate={Number(o.vat_rate)} discPct={poChargesOf(o).discPct} className="px-4 py-3" />
         </Card>
         <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} printRate={o.print_fx_rate} total={tot.total} canEdit={false} onSaved={reload} />

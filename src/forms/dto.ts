@@ -68,6 +68,7 @@ export const PO_DEFAULTS = {
   delivery_docs: ['Certificate of Conformance', 'FAA Form 8130 / JAR Form 1', 'Packing Slip'] as string[],
 }
 export interface POPrint {
+  /** Notes item (0104): baris kosong lalu tiap notes satu baris tebal, Full Description s.d. Lead Time */ itemNotes?: string[]
   no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; attn: string
   buyer: string; shipVia: string; method: string; terms: string; fob: string; cur: string
   items: { desc: string; remarks?: string; pn: string; qty: number; uom: string; cond: string; lead: string; price: number }[]

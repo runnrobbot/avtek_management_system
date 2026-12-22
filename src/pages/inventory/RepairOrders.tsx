@@ -26,7 +26,8 @@ import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
-import RoEdit, { ItemNotesField } from './RoEdit'
+import RoEdit from './RoEdit'
+import { ItemNotesField, ItemNotesView, RO_NOTES_HINT } from '@/components/ItemNotesField'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -188,7 +189,7 @@ function RoForm() {
               <Field label="Remaks" className="sm:col-span-4 lg:col-span-9">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
               <label className="flex items-center gap-2 pb-2 text-[12.5px] sm:col-span-2 lg:col-span-3" title="Harga paket: harga dicantumkan pada item utama di atasnya; item ini dicetak tanpa nomor dan tanpa harga."><input type="checkbox" className="size-4 accent-brand-500" checked={!!l.detail} disabled={!l.use} onChange={(e) => setL(l.key, { detail: e.target.checked, ...(e.target.checked ? { unit_price: 0 } : {}) })} />Rincian paket (harga ikut item di atasnya)</label>
             </div>))}</div>}
-          <div className="mt-4"><ItemNotesField value={notes} onChange={setNotes} /></div>
+          <div className="mt-4"><ItemNotesField value={notes} onChange={setNotes} hint={RO_NOTES_HINT} /></div>
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
             <div className="flex justify-between text-ink-500"><dt>Discount{h.disc_pct !== null ? ` (${h.disc_pct}%)` : ''}</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
@@ -245,8 +246,7 @@ function RoDetail() {
             <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
-          {(r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : []).length > 0 && <div className="border-t border-ink-100 px-4 py-3 text-[12.5px]"><p className="text-ink-500">Notes item</p>
-            <ol className="ml-4 list-decimal">{(r.item_notes?.length ? r.item_notes : [r.item_note!]).map((x, k) => <li key={k} className="whitespace-pre-line font-semibold">{x}</li>)}</ol></div>}
+          <ItemNotesView notes={r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : []} />
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>

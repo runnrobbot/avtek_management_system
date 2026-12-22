@@ -21,6 +21,7 @@ import { UomInput } from '@/components/Uom'
 import { EximFields, eximPayload, type EximData } from '@/components/EximPanel'
 import { CURRENCIES } from '@/lib/currency'
 import { salesOn } from '@/lib/roles'
+import { ItemNotesField, RO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /* Edit RO sekaligus (Firman 22 Des, seperti Edit PO): vendor & ketentuan, Bill/Ship To, Comments, Notes item, PPN, Discount (nominal / %),
    currency & kurs, item (S/N, description, qty, UOM, remarks, harga, rincian paket, hapus, tambah dari MT jenis RO), tanda tangan,
@@ -152,7 +153,7 @@ export default function RoEdit() {
               </div>))}
             {!hasRn && <div className="flex items-center gap-2"><Plus size={15} className="text-ink-400" />
               <div className="w-full max-w-md"><AsyncCombobox value={null} search={searchMt} onChange={(op) => op && void addMt(op.value, op.label ?? '').catch((e: Error) => setErr(e.message))} placeholder="Tambah item dari MT jenis RO (cari nomor)…" emptyHint="Tidak ada MT jenis RO yang cocok." /></div></div>}
-            <ItemNotesField value={notes} onChange={setNotes} />
+            <ItemNotesField value={notes} onChange={setNotes} hint={RO_NOTES_HINT} />
           </div>
         </Card>
 
@@ -209,23 +210,5 @@ export default function RoEdit() {
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(`/purchasing/ro/${r.id}`)}>Batal</Button><Button icon={Save} busy={act.busy} onClick={() => void save()}>Simpan perubahan</Button></div>
       </PageBody>
     </>
-  )
-}
-
-/** Notes item RO (0103): beberapa notes; tiap notes dicetak satu baris tebal di bawah item terakhir (Full Description s.d. Remaks). */
-export function ItemNotesField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const set = (k: number, s: string) => onChange(value.map((x, i) => (i === k ? s : x)))
-  return (
-    <div className="space-y-2">
-      <p className="text-[12.5px] font-medium text-ink-700">Notes item</p>
-      <p className="text-[12px] text-ink-500">Tiap notes dicetak satu baris di tabel item, di bawah item terakhir (digabung Full Description s.d. Remaks, tebal); teks panjang turun baris.</p>
-      {value.map((s, k) => (
-        <div key={k} className="flex items-start gap-2">
-          <span className="pt-2 text-xs text-ink-500">{k + 1}.</span>
-          <textarea aria-label={`Notes item ${k + 1}`} className="input min-h-14 flex-1 text-[12.5px]" value={s} onChange={(e) => set(k, e.target.value)} />
-          <Button size="sm" v="ghost" icon={Trash2} onClick={() => onChange(value.filter((_, i) => i !== k))}>Hapus</Button>
-        </div>))}
-      <Button size="sm" v="secondary" icon={Plus} disabled={value.length >= 20} onClick={() => onChange([...value, ''])}>Tambah notes</Button>
-    </div>
   )
 }

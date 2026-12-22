@@ -9,7 +9,7 @@ import { quoteNo } from '@/lib/quotation'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, QuotationRevision, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocBuild, type DocPage } from './Docs'
 import { PDRDoc } from './PdrDoc'
-import { PODoc, poPageItems } from './PoDoc'
+import { PODoc, poNotesUnits, poPageItems } from './PoDoc'
 
 /* Semua dokumen cetak dibangun dari transaksi database yang sebenarnya (bukan contoh). */
 export type DocKind = 'rn' | 'do' | 'jo' | 'po' | 'ro' | 'rq' | 'sq' | 'mt' | 'pl' | 'pdr'
@@ -74,8 +74,8 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
         items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, remarks: i.remarks ?? '', pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: unit(i.unit_price) })),
         internalRef: o.internal_ref, commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], externalRef: o.external_ref ?? '',
         disc: convert(o.other_amount, pc), discPct: poChargesOf(o).discPct, vatRate: o.vat_rate, shipping: convert(o.shipping_cost ?? 0, pc), bank: convert(o.bank_fee ?? 0, pc), misc: convert(o.misc_charges ?? 0, pc),
-        docs: o.delivery_docs ?? [], signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director' }
-      const parts = poPageItems(d.items)
+        docs: o.delivery_docs ?? [], signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', itemNotes: o.item_notes ?? [] }
+      const parts = poPageItems(d.items, poNotesUnits(d.itemNotes))
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), draft: o.status === 'Cancelled',
         pages: parts.map((items, k) => plainPage('PO', createElement(PODoc, { d, items, page: k, pages: parts.length }))),
         note: `Grand Total = (Sub Total − Disc) + ${o.vat_rate > 0 ? 'Vat + ' : ''}Shipping Cost + Bank fee + Misc Charge.${pc.converted ? ` Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''}` }

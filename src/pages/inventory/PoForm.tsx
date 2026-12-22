@@ -21,6 +21,7 @@ import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { ItemNotesField, PO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
@@ -53,6 +54,7 @@ type PendingMt = Pick<MaterialTicket, 'id' | 'no' | 'mt_date' | 'requested_by_na
 export default function PoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [mts, setMts] = useState<MaterialTicket[]>([]); const [mtLines, setMtLines] = useState<MtLine[]>([])
+  const [notes, setNotes] = useState<string[]>([])
   const [pf, setPf] = useState({ ship_attn: '', bill_lines: PO_DEFAULTS.bill_lines.join('\n'), ship_lines: PO_DEFAULTS.ship_lines.join('\n'), external_ref: PO_DEFAULTS.external_ref, delivery_docs: PO_DEFAULTS.delivery_docs })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [h, setH] = useState({ reference: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', currency: 'IDR', vat_rate: 0, other_amount: 0, disc_pct: null as number | null, shipping_cost: 0, bank_fee: 0, misc_charges: 0, comments: '', internal_note: '' })
@@ -145,6 +147,7 @@ export default function PoForm() {
         // Disc persen: disimpan sebagai persen agar ikut menyesuaikan bila item PO diedit
         const pct = costOf(poGroups[i][0]).disc_pct
         if (pct !== null) await rpc('po_set_disc_pct', { p_id: id, p_pct: pct })
+        if (notes.some((x) => x.trim())) await rpc('po_set_item_notes', { p_id: id, p_notes: notes })
       }
       if (ids.length === 1) { toast('success', 'Purchase Order diterbitkan.'); nav(`/purchasing/po/${ids[0]}`); return }
       const nos = await must<{ no: string }[]>(sb().from('purchase_orders').select('no').in('id', ids).order('no'))
@@ -205,6 +208,7 @@ export default function PoForm() {
               </div>
             ))}
           </div>
+          <div className="mt-4"><ItemNotesField value={notes} onChange={setNotes} hint={`${PO_NOTES_HINT} Berlaku untuk semua PO yang terbit dari form ini.`} /></div>
         </Card>
         {(poGroups.length > 1 || groups.some(([k]) => k === NONE)) && <Alert kind={groups.some(([k]) => k === NONE) ? 'warn' : 'info'} title={poGroups.length > 1 ? `Akan terbit ${poGroups.length} PO terpisah, satu per vendor` : 'Ada item yang belum memilih vendor'}>
           <p className="mt-1">Tiap PO memiliki nomor sendiri, satu vendor, dan hanya item vendor tersebut. Isian pengiriman dipakai untuk semua PO. Currency, Vat, Disc, Shipping Cost, Bank fee, dan Hazmat diatur per PO.</p>

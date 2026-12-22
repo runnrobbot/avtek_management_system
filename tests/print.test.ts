@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
 import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
-import { PODoc, poPageItems } from '@/print/PoDoc'
+import { PODoc, poNotesUnits, poPageItems } from '@/print/PoDoc'
 import { BOLD, GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO, RO_SPEC } from '@/forms/dto'
 import { LAYOUTS } from '@/forms/layoutPatch'
@@ -70,6 +70,14 @@ const po = (n: number, p: Partial<POPrint> = {}): POPrint => ({ no: 'PO.0431/11/
 const html = (d: POPrint) => { const parts = poPageItems(d.items); return parts.map((items, k) => renderToStaticMarkup(createElement(PODoc, { d, items, page: k, pages: parts.length }))) }
 
 describe('cetak AT-069 (PO)', () => {
+  it('Notes item (0104): baris kosong lalu tiap notes satu baris tebal, Full Description s.d. Lead Time; ikut di halaman terakhir', () => {
+    const d = po(2, { itemNotes: ['  Harga termasuk ongkir  ', ' ', 'Notes kedua'] })
+    const [h] = html(d)
+    expect(h.match(/colspan="6"/gi)?.length).toBe(2)
+    expect(h).toContain('Harga termasuk ongkir'); expect(h).toContain('Notes kedua')
+    expect(poNotesUnits(d.itemNotes)).toBe(3)
+    expect(poPageItems(po(8).items, 0)).toHaveLength(1); expect(poPageItems(po(8).items, 10).length).toBeGreaterThan(1)   // notes ikut dihitung di halaman terakhir
+  })
   it('memuat semua isian (1)–(29) seperti contoh: Sub Total, Disc, Shipping Cost, Bank fee, Hazmat, Grand Total, tick box', () => {
     const [h] = html(po(1))
     for (const s of ['PURCHASE ORDER', 'PO.0431/11/26', '23-Nov-26', '3836959', 'WireMasters, Inc.', 'Bill To :', 'Tax Nbr. 0017776089037000', 'SHIP To :', 'Attn :  Anita Melly', 'exim@avtektransutama.com',

@@ -22,6 +22,7 @@ import { EximFields, eximPayload, type EximData } from '@/components/EximPanel'
 import { CURRENCIES } from '@/lib/currency'
 import { salesOn } from '@/lib/roles'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { ItemNotesField, PO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Export/Import, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
@@ -49,6 +50,7 @@ export default function PoEdit() {
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [pc, setPc] = useState<PoCost>({ disc_pct: null, other_amount: 0, vat_rate: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0 })
+  const [notes, setNotes] = useState<string[]>([])
   const [refTouched, setRefTouched] = useState(false); const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function PoEdit() {
     setEi({ ...o, imp_ship_date: o.imp_ship_date ?? '', exp_ship_date: o.exp_ship_date ?? '', imp_pib_date: o.imp_pib_date ?? '' })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
     setCv(currencyState(o))
+    setNotes(o.item_notes ?? [])
     setPc({ disc_pct: o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct), other_amount: Number(o.other_amount), vat_rate: Number(o.vat_rate),
       shipping_cost: Number(o.shipping_cost ?? 0), bank_fee: Number(o.bank_fee ?? 0), misc_charges: Number(o.misc_charges ?? 0) })
   }, [data])
@@ -110,6 +113,8 @@ export default function PoEdit() {
       // cara isi Disc (nominal / persen): persen dihitung ulang database dari Sub Total
       const was = o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct)
       if (was !== disc_pct) await rpc('po_set_disc_pct', { p_id: o.id, p_pct: disc_pct, p_amount: disc_pct === null ? pc.other_amount : null })
+      // Notes item (0104)
+      await rpc('po_set_item_notes', { p_id: o.id, p_notes: notes })
       toast('success', `PO ${o.no} diperbarui.`); nav(`/purchasing/po/${o.id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -150,6 +155,7 @@ export default function PoEdit() {
               </div>))}
             {!hasRn && <div className="flex items-center gap-2"><Plus size={15} className="text-ink-400" />
               <div className="w-full max-w-md"><AsyncCombobox value={null} search={searchMt} onChange={(op) => op && void addMt(op.value, op.label ?? '').catch((e: Error) => setErr(e.message))} placeholder="Tambah item dari MT Approved (cari nomor)…" emptyHint="Tidak ada MT Approved yang cocok." /></div></div>}
+            <ItemNotesField value={notes} onChange={setNotes} hint={PO_NOTES_HINT} />
           </div>
         </Card>
 
