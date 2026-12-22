@@ -21,6 +21,7 @@ import { UomInput } from '@/components/Uom'
 import { EximFields, eximPayload, type EximData } from '@/components/EximPanel'
 import { CURRENCIES } from '@/lib/currency'
 import { salesOn } from '@/lib/roles'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, Exim Export/Import, kurs & biaya IDR.
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
@@ -137,7 +138,7 @@ export default function PoEdit() {
               <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                 <div className="sm:col-span-6 lg:col-span-4"><span className="text-xs text-ink-500">{i + 1}.</span> <span className="font-mono text-[13px]">{l.pn}</span>
                   <span className="block text-xs text-ink-500">{l.description}{l.mt_no ? ` · MT ${l.mt_no}` : ''}{l.need !== undefined ? ` · kebutuhan ${fmtQty(l.need)} ${l.uom}` : ''}{!l.id ? ' · item baru' : ''}</span></div>
-                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(fid) => <input id={fid} type="number" min={0} step="any" className="input" disabled={hasRn} value={l.qty} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(fid) => <NumberInput id={fid} disabled={hasRn} value={l.qty} onChange={(n) => setL(l.key, { qty: n })} />}</Field>
                 <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(fid) => <UomInput id={fid} value={l.uom} disabled={hasRn} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
                 <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(fid) => <MoneyInput id={fid} decimals={4} disabled={hasRn} value={l.unit_price} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
                 <Field label="Cond" className="sm:col-span-1 lg:col-span-1">{(fid) => <input id={fid} className="input" value={l.condition} onChange={(e) => setL(l.key, { condition: e.target.value })} />}</Field>

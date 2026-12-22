@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, KV, KVGrid, Spinner, Sta
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { AuditTrail, DocNo, PnPicker } from '@/components/shared'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 const lotText = (l: StockLot) => [l.source_doc_no, l.sn && `S/N ${l.sn}`, l.batch_lot && `Lot ${l.batch_lot}`, [l.store_location, l.rack].filter(Boolean).join(' / '), l.status].filter(Boolean).join(' · ')
 
@@ -49,7 +50,7 @@ function NewAdjustment({ initPn, initLot, onClose, onDone }: { initPn?: string |
           <div className="divide-y divide-ink-100 rounded-xl border border-ink-200">{lots.data.map((l) => (
             <div key={l.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
               <span className="min-w-0 flex-1 text-[12.5px]">{lotText(l)}<span className="block text-ink-500">Qty lot {fmtQty(l.qty)} {l.uom ?? pn.uom}</span></span>
-              <input type="number" min={0} max={l.qty} step="any" aria-label="Qty koreksi" className="input w-28" value={qty[l.id] ?? 0} onChange={(e) => setQty({ ...qty, [l.id]: Number(e.target.value) })} />
+              <NumberInput label="Qty koreksi" className="w-28" value={qty[l.id] ?? 0} onChange={(n) => setQty({ ...qty, [l.id]: n })} />
             </div>))}</div>))}
         {err && <Alert kind="error">{err}</Alert>}
       </div>

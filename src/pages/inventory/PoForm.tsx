@@ -20,6 +20,7 @@ import { PrintCurrencyFields, currencyError, currencyPayload, emptyCurrency, typ
 import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
     (satu PO per vendor, nomor sendiri); beberapa MT dapat digabung ke satu PO bila vendornya sama; baris item MT dapat dipecah ke beberapa vendor. */
@@ -186,7 +187,7 @@ export default function PoForm() {
                     <div key={l.key} className="grid items-end gap-2 p-3 sm:grid-cols-6 lg:grid-cols-12">
                       <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setML(i, { use: e.target.checked })} />
                         <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · kebutuhan {fmtQty(purchaseNeed(l.item))} {l.item.uom}</span></span></label>
-                      <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setML(i, { qty: Number(e.target.value) })} />}</Field>
+                      <Field label="Qty" className="sm:col-span-2 lg:col-span-2">{(id) => <NumberInput id={id} disabled={!l.use} value={l.qty} onChange={(n) => setML(i, { qty: n })} />}</Field>
                       <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} decimals={4} value={l.unit_price} disabled={!l.use} onChange={(n) => setML(i, { unit_price: n })} />}</Field>
                       <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setML(i, { uom: v })} />}</Field>
                       <Field label="Cond" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} disabled={!l.use} onChange={(e) => setML(i, { condition: e.target.value })} />}</Field>
@@ -243,7 +244,7 @@ export default function PoForm() {
           {poGroups.length > 1
             ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Vat (%) (nilai awal tiap PO)" hint="Disc, Vat, Shipping Cost, Bank fee, dan Misc Charge diatur per PO pada ringkasan per vendor di atas.">{(id) =>
-                  <input id={id} type="number" min={0} max={100} step="0.01" inputMode="decimal" className="input tabular text-right" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field></div>
+                  <NumberInput id={id} className="tabular text-right" value={h.vat_rate} onChange={(n) => setH({ ...h, vat_rate: n })} />}</Field></div>
             : <div className="grid gap-6 lg:grid-cols-[1fr_minmax(16rem,20rem)]">
                 <div className="grid content-start gap-4 sm:grid-cols-2"><PoCostFields value={costOf(sumKey)} onChange={(c) => setCostOf(sumKey, c)} sub={tot.sub} cur={curOf(sumKey)} /></div>
                 <PoTotalsList t={tot} cur={curOf(sumKey)} vatRate={costOf(sumKey).vat_rate} discPct={costOf(sumKey).disc_pct} className="self-start rounded-xl bg-ink-50 p-3 lg:max-w-none" />

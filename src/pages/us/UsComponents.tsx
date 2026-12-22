@@ -20,6 +20,7 @@ import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
 import { CategorySelect, PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct, useProgressCategories } from '@/components/ProgressChart'
 import type { ProgressCategory } from '@/lib/types'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
@@ -166,7 +167,7 @@ function UsDetail() {
           <Field label="Manual book">{(fid) => <input id={fid} className="input" value={rv.manual_ref} onChange={(e) => setRv({ ...rv, manual_ref: e.target.value })} placeholder="CMM 32-40-08, Rev. 15" />}</Field>
           <Field label="Shop">{(fid) => <input id={fid} className="input" value={rv.shop} onChange={(e) => setRv({ ...rv, shop: e.target.value })} placeholder="Brake" />}</Field>
           <Field label="Scope">{(fid) => <input id={fid} className="input" value={rv.scope} onChange={(e) => setRv({ ...rv, scope: e.target.value })} placeholder="Repair / Overhaul / Test" />}</Field>
-          <Field label="Man hours plan">{(fid) => <input id={fid} type="number" min={0} step="0.5" className="input" value={rv.mh_plan} onChange={(e) => setRv({ ...rv, mh_plan: Number(e.target.value) })} />}</Field>
+          <Field label="Man hours plan">{(fid) => <NumberInput id={fid} value={rv.mh_plan} onChange={(n) => setRv({ ...rv, mh_plan: n })} />}</Field>
           <Field label="Target SVC">{(fid) => <input id={fid} type="date" className="input" value={rv.target_svc} onChange={(e) => setRv({ ...rv, target_svc: e.target.value })} />}</Field>
           <Field label="WO customer">{(fid) => <input id={fid} className="input" value={rv.customer_wo} onChange={(e) => setRv({ ...rv, customer_wo: e.target.value })} />}</Field>
         </div>
@@ -176,7 +177,7 @@ function UsDetail() {
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'] as UsStatus[]).map((s) => <option key={s}>{s}</option>)}</select>}</Field>
-            <Field label="Man hours actual (total)">{(fid) => <input id={fid} type="number" min={0} step="0.5" className="input" value={pg.mh_actual} onChange={(e) => setPg({ ...pg, mh_actual: Number(e.target.value) })} />}</Field>
+            <Field label="Man hours actual (total)">{(fid) => <NumberInput id={fid} value={pg.mh_actual} onChange={(n) => setPg({ ...pg, mh_actual: n })} />}</Field>
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
@@ -186,8 +187,8 @@ function UsDetail() {
           <p className="text-xs font-semibold text-ink-700">Man-hours per tahap (opsional)</p>
           <div className="grid gap-2 sm:grid-cols-3">{PROD_STAGES.map((s) => (
             <div key={s} className="rounded-lg border border-ink-200 p-2"><p className="mb-1 text-[12px] font-medium">{stageLabel(s)}</p><div className="grid grid-cols-2 gap-1">
-              <input type="number" min={0} step="0.5" className="input" placeholder="Plan" value={pg.stages[s]?.plan ?? ''} onChange={(e) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: e.target.value === '' ? undefined : Number(e.target.value) } } })} aria-label={`${s} plan`} />
-              <input type="number" min={0} step="0.5" className="input" placeholder="Act" value={pg.stages[s]?.actual ?? ''} onChange={(e) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: e.target.value === '' ? undefined : Number(e.target.value) } } })} aria-label={`${s} actual`} />
+              <NumberInput label={`${s} plan`} placeholder="Plan" value={pg.stages[s]?.plan ?? ''} onChange={(n) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: n } } })} onClear={() => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: undefined } } })} />
+              <NumberInput label={`${s} actual`} placeholder="Act" value={pg.stages[s]?.actual ?? ''} onChange={(n) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: n } } })} onClear={() => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: undefined } } })} />
             </div></div>))}</div>
         </div>
       </Modal>

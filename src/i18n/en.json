@@ -2772,5 +2772,13 @@
 "Uraian pekerjaan / proyek.": "Work / project description.",
 "WO / PO customer": "Customer WO / PO",
 "WO / PO CUSTOMER": "CUSTOMER WO / PO",
-"WO customer, terisi otomatis dari Customer RO/WO JO (atau WO customer SQ/RQ). Tercetak di samping nomor JO (4. JO / WO).": "Customer WO, filled automatically from the JO Customer RO/WO (or the SQ/RQ customer WO). Printed next to the JO number (4. JO / WO)."
+"WO customer, terisi otomatis dari Customer RO/WO JO (atau WO customer SQ/RQ). Tercetak di samping nomor JO (4. JO / WO).": "Customer WO, filled automatically from the JO Customer RO/WO (or the SQ/RQ customer WO). Printed next to the JO number (4. JO / WO).",
+"= {0} ({1}% × Sub Total)": "= {0} ({1}% × Sub Total)",
+"Discount (%) harus 0–100.": "Discount (%) must be 0–100.",
+"Discount RO disimpan.": "RO discount saved.",
+"Discount tidak boleh negatif.": "Discount cannot be negative.",
+"Mengurangi total sebelum PPN. Nominal; atau pilih % untuk persen dari Sub Total.": "Reduces the total before VAT. Amount; or choose % for a percentage of the Sub Total.",
+"RO {0} sudah dibatalkan dan tidak dapat diedit.": "RO {0} has been cancelled and cannot be edited.",
+"Simpan Discount": "Save Discount",
+"Ubah Discount": "Change Discount"
 }

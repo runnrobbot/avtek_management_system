@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { rpc } from '@/services/db'
 import { MoneyInput } from '@/components/ui/MoneyInput'
+import { NumberInput } from '@/components/ui/NumberInput'
 import { Alert, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 
@@ -82,7 +83,8 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
     : f.type === 'bool' ? <label className="flex min-h-10 items-center gap-2 text-[13px]"><input id={fid} type="checkbox" className="size-4 accent-brand-500" checked={!!v} onChange={(e) => set(e.target.checked)} />Ya</label>
     : f.type === 'rows' ? <RowsInput id={fid} f={f} rows={(v ?? []) as Row[]} set={set} />
     : f.type === 'textarea' || f.type === 'lines' ? <textarea id={fid} className="input min-h-20" value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
-      : f.type === 'money' || f.type === 'number' ? <MoneyInput id={fid} value={Number(v ?? 0)} onChange={set} />
+      : f.type === 'number' ? <NumberInput id={fid} value={Number(v ?? 0)} onChange={set} />
+      : f.type === 'money' ? <MoneyInput id={fid} value={Number(v ?? 0)} onChange={set} />
       : <input id={fid} type={f.type === 'date' ? 'date' : 'text'} className="input" value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
   return (
     <>

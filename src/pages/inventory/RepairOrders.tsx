@@ -12,7 +12,8 @@ import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
-import { roTotals, vendorLines } from '@/lib/rules'
+import { poDiscOf, roTotals, vendorLines } from '@/lib/rules'
+import { DiscInput } from '@/components/PoCostFields'
 import type { MaterialTicket, MtItem, RepairOrder, RoItem, UsComponent, Vendor } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -25,6 +26,7 @@ import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -91,7 +93,7 @@ const roRest = (i: Pick<MtItem, 'qty_request' | 'qty_ordered'>) => Math.max(0, i
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [vendor, setVendor] = useState<Vendor | null>(null)
-  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, vat_rate: 0 })
+  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, disc_pct: null as number | null, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
@@ -112,7 +114,9 @@ function RoForm() {
   useEffect(() => { const id = sp.get('mt'); const m = id && pending.data?.find((x) => x.id === id); if (m && !picked.includes(m.id)) addMt(m) // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending.data])
   const used = lines.filter((l) => l.use)
-  const tot = roTotals(used, h.vat_rate, h.discount)
+  const subNow = used.reduce((n, l) => n + l.qty * l.unit_price, 0)
+  // Discount: nominal atau persen dari Sub Total (seperti Disc PO, 0099)
+  const tot = roTotals(used, h.vat_rate, poDiscOf(subNow, h.discount, h.disc_pct))
   const setL = (k: string, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const split = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
   const submit = () => act.run(async () => {
@@ -123,8 +127,10 @@ function RoForm() {
     if (bad) return setErr(`${bad.item.pn} (MT ${bad.mt.no}): qty harus > 0 dan ≤ sisa MT (${fmtQty(roRest(bad.item))}); harga ≥ 0.`)
     if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
     try {
-      const id = await rpc<string>('ro_create', { p: { ...h, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
+      const { disc_pct, ...hh } = h
+      const id = await rpc<string>('ro_create', { p: { ...hh, discount: tot.discount, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
         p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks, unit_price: l.unit_price })) })
+      if (disc_pct !== null) await rpc('ro_set_disc_pct', { p_id: id, p_pct: disc_pct, p_amount: null })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -155,8 +161,9 @@ function RoForm() {
             {txt('buyer', 'Buyer')}{txt('ship_via', 'Ship Via')}{txt('method', 'Shipping Method')}{txt('terms', 'Terms')}{txt('fob', 'FOB')}
             <Field label="Currency">{(id) => <select id={id} className="input" value={cur} onChange={(e) => { setCur(e.target.value); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
             <PrintCurrencyFields table="repair_orders" currency={cur} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
-            <Field label="PPN (%)">{(id) => <input id={id} type="number" min={0} max={100} step="0.01" className="input" value={h.vat_rate} onChange={(e) => setH({ ...h, vat_rate: Number(e.target.value) })} />}</Field>
-            <Field label="Discount" hint="Mengurangi total sebelum PPN.">{(id) => <MoneyInput id={id} value={h.discount} onChange={(n) => setH({ ...h, discount: n })} />}</Field>
+            <Field label="PPN (%)">{(id) => <NumberInput id={id} value={h.vat_rate} onChange={(n) => setH({ ...h, vat_rate: n })} />}</Field>
+            <Field label="Discount" hint={h.disc_pct !== null ? `= ${fmtMoney(tot.discount, cur)} (${h.disc_pct}% × Sub Total); ikut berubah bila item berubah.` : 'Mengurangi total sebelum PPN. Nominal; atau pilih % untuk persen dari Sub Total.'}>{(id) =>
+              <DiscInput id={id} sub={subNow} cur={cur} pct={h.disc_pct} amount={h.discount} onChange={(d) => setH({ ...h, disc_pct: d.disc_pct, discount: d.other_amount })} />}</Field>
             <div className="sm:col-span-2 lg:col-span-3">{area('comments', 'Comments (satu per baris, dicetak)')}</div>
           </div>
         </Card>
@@ -166,7 +173,7 @@ function RoForm() {
               <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setL(l.key, { use: e.target.checked })} />
                 <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
               <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} disabled={!l.use} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>
-              <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={roRest(l.item)} step="any" className="input" value={l.qty} disabled={!l.use} onChange={(e) => setL(l.key, { qty: Number(e.target.value) })} />}</Field>
+              <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <NumberInput id={id} disabled={!l.use} value={l.qty} onChange={(n) => setL(l.key, { qty: n })} />}</Field>
               <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
               <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
               <div className="flex justify-end lg:col-span-2"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</Button></div>
@@ -174,7 +181,7 @@ function RoForm() {
             </div>))}</div>}
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
-            <div className="flex justify-between text-ink-500"><dt>Discount</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
+            <div className="flex justify-between text-ink-500"><dt>Discount{h.disc_pct !== null ? ` (${h.disc_pct}%)` : ''}</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
             <div className="flex justify-between"><dt>PPN ({h.vat_rate}%)</dt><dd className="tabular">{fmtMoney(tot.ppn, cur)}</dd></div>
             <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(tot.grand, cur)}</dd></div>
           </dl>
@@ -183,6 +190,27 @@ function RoForm() {
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan RO</Button></div>
       </PageBody>
     </>
+  )
+}
+
+/* Ubah Discount RO setelah terbit: nominal atau persen dari Sub Total (0099, ro_set_disc_pct). */
+function RoDiscEdit({ r, sub, onSaved }: { r: RepairOrder; sub: number; onSaved: () => void }) {
+  const toast = useToast(); const act = useAction(); const cur = r.currency || 'IDR'
+  const was = r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct)
+  const [d, setD] = useState({ disc_pct: was, other_amount: Number(r.discount) })
+  useEffect(() => { setD({ disc_pct: was, other_amount: Number(r.discount) }) }, [was, r.discount])
+  const dirty = d.disc_pct !== was || (d.disc_pct === null && d.other_amount !== Number(r.discount))
+  const save = () => act.run(async () => {
+    if (d.disc_pct !== null && (d.disc_pct < 0 || d.disc_pct > 100)) return toast('error', 'Discount (%) harus 0–100.')
+    await rpc('ro_set_disc_pct', { p_id: r.id, p_pct: d.disc_pct, p_amount: d.disc_pct === null ? d.other_amount : null })
+    toast('success', 'Discount RO disimpan.'); onSaved()
+  })
+  return (
+    <div className="flex flex-wrap items-end justify-end gap-2 border-t border-ink-100 px-4 py-3">
+      <Field label="Ubah Discount" className="w-full max-w-xs" hint={d.disc_pct !== null ? `= ${fmtMoney(poDiscOf(sub, d.other_amount, d.disc_pct), cur)} (${d.disc_pct}% × Sub Total)` : undefined}>{(id) =>
+        <DiscInput id={id} sub={sub} cur={cur} pct={d.disc_pct} amount={d.other_amount} onChange={setD} />}</Field>
+      <Button v="secondary" busy={act.busy} disabled={!dirty} onClick={() => void save()}>Simpan Discount</Button>
+    </div>
   )
 }
 
@@ -215,7 +243,7 @@ function RoDetail() {
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/ro')}>Daftar</Button><PrintButton kind="ro" id={r.id} />
           {r.status !== 'Cancelled' && <CorrectionButton doc="ro" id={r.id} ownerId={r.created_by} title={`RO ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
             fields={[{ key: 'reference', label: 'Reference' }, { key: 'buyer', label: 'Buyer' }, { key: 'ship_via', label: 'Ship via' }, { key: 'method', label: 'Method' }, { key: 'terms', label: 'Terms' }, { key: 'fob', label: 'FOB' },
-              { key: 'discount', label: 'Discount', type: 'money' }, { key: 'vat_rate', label: 'PPN (%)', type: 'number' },
+              { key: 'vat_rate', label: 'PPN (%)', type: 'number' },
               { key: 'vendor_lines', label: 'Vendor (per baris)', type: 'lines' }, { key: 'bill_lines', label: 'Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: 'Ship To (per baris)', type: 'lines' }, { key: 'comments', label: 'Comments (per baris)', type: 'lines' }]}
             itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'Serial Number' }, { key: 'remarks', label: 'Remaks' }, { key: 'unit_price', label: 'Unit price', type: 'money' }]}
             items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />}
@@ -230,9 +258,10 @@ function RoDetail() {
         <Card title="Item" pad={false}>
           <DataTable columns={cols} rows={items} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
+            <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
+          {canDo(role, 'ro.create') && r.status !== 'Cancelled' && <RoDiscEdit r={r} sub={tot.sub} onSaved={reload} />}
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>

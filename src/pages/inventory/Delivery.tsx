@@ -22,6 +22,7 @@ import { PrintButton } from '@/print/PrintPreview'
 import { quotationNo } from '@/components/ExtraFieldsPanel'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported } from '@/components/ItemImport'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 function DoList() {
   const nav = useNavigate(); const { role } = useAuth()
@@ -216,7 +217,7 @@ function DoForm() {
               <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-5">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
               <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-4" hint={fixed ? undefined : 'Terdaftar di Master: Description & UOM terisi otomatis (dapat diubah).'}>{(id) => <input id={id} className="input font-mono" readOnly={fixed} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} onBlur={() => void fillPn(i)} />}</Field>
               <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" readOnly={refType === 'RQ' || refType === 'US'} value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><input id={id} type="number" min={0} step="any" className="input min-w-20 flex-1" readOnly={refType === 'RQ' || refType === 'US'} value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
+              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><NumberInput id={id} className="min-w-20 flex-1" readOnly={refType === 'RQ' || refType === 'US'} value={l.qty} onChange={(n) => setL(i, { qty: n })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
               <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-8">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
               <div className="flex justify-end sm:col-span-6 lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
             </div>))}</div>

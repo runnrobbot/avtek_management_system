@@ -13,6 +13,7 @@ import { Drawer, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { MasterIoButtons } from '@/components/MasterImport'
 import { UomManager, UomSelect } from '@/components/Uom'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 const typeOf = (c: MatCategory) => (c === 'ROTABLE' ? 'ROT' : c === 'CONSUMABLE' ? 'CON' : null)
 /* UOM dipilih dari daftar UOM (bawaan isi otomatis dokumen; dokumen tetap dapat mengetik UOM lain). Specification tidak diisi (revisi Pak Donny). */
@@ -50,7 +51,7 @@ function PnForm({ initial, onSaved, onClose }: { initial?: PartNumber; onSaved: 
         <Field label="Type" hint="Diturunkan otomatis dari kategori.">{() => <div className="input flex items-center bg-ink-50">{t ?? <span className="text-ink-500">Belum ditetapkan</span>}</div>}</Field>
         <Field label="Manufacturer">{(id) => <input id={id} className="input" value={f.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />}</Field>
         <Field label="Effectivity">{(id) => <input id={id} className="input" value={f.effectivity} onChange={(e) => set('effectivity', e.target.value)} />}</Field>
-        <Field label="Stok minimum" hint="Inventory Stock: kuning bila stok tersedia ≤ minimum, merah bila habis. 0 = tanpa batas minimum.">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={f.min_stock} onChange={(e) => set('min_stock', Math.max(0, Number(e.target.value) || 0))} />}</Field>
+        <Field label="Stok minimum" hint="Inventory Stock: kuning bila stok tersedia ≤ minimum, merah bila habis. 0 = tanpa batas minimum.">{(id) => <NumberInput id={id} value={f.min_stock} onChange={(n) => set('min_stock', Math.max(0, n || 0))} />}</Field>
         <Field label="Capability" hint="Dipakai otomatis saat PPIC menerbitkan JO sipil / militer." className="sm:col-span-2">{() => <div className="flex flex-wrap gap-3">
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_civil} onChange={(e) => set('cap_civil', e.target.checked)} />Cap Civil</label>
           <label className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.cap_military} onChange={(e) => set('cap_military', e.target.checked)} />Cap Military</label>

@@ -8,6 +8,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Skeleton } from '@/components/ui/primitives'
 import { Switch } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/overlay'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 const DOCS = [
   ['MT', 'Material Ticket (AT-011R2)', 'Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
@@ -55,7 +56,7 @@ export default function Numbering() {
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Dokumen">{(id) => <select id={id} className="input" value={doc} onChange={(e) => setDoc(e.target.value)}>{DOCS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>
               <Field label="Tahun">{(id) => <input id={id} className="input" inputMode="numeric" maxLength={4} value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} />}</Field>
-              <Field label="Nomor terakhir">{(id) => <input id={id} type="number" min={0} className="input" value={n} onChange={(e) => setN(Number(e.target.value))} />}</Field>
+              <Field label="Nomor terakhir">{(id) => <NumberInput id={id} value={n} onChange={(n) => setN(n)} />}</Field>
             </div>
             <p className="mt-2 text-xs text-ink-500">Format saat ini: <code>{DOCS.find((d) => d[0] === doc)?.[2]}</code>.</p>
             <div className="mt-3 flex justify-end"><Button busy={act.busy} disabled={year.length !== 4} onClick={() => void save()}>Simpan</Button></div>

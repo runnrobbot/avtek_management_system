@@ -14,6 +14,7 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { DocNo, PnPicker } from '@/components/shared'
 import { StockImport } from '@/components/StockImport'
 import { UomInput } from '@/components/Uom'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 interface Line { pn: PartNumber | null; qty: number; /** UOM lot (otomatis dari PN, dapat diganti; stok per PN + UOM). */ uom: string; sn: string; batch_lot: string; condition: string; expiry_date: string; store_location: string; rack: string; status: 'Available' | 'Hold' }
 const blank = (): Line => ({ pn: null, qty: 1, uom: '', sn: '', batch_lot: '', condition: 'NEW', expiry_date: '', store_location: '', rack: '', status: 'Available' })
@@ -45,7 +46,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
             <Field label={`${i + 1}. PN`} className="sm:col-span-5 lg:col-span-2">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => setL(i, { pn: p, uom: p?.uom ?? '' })} />}</Field>
             <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => setL(i, { uom: v })} />}</Field>
-            <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+            <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
             <Field label="Status" className="sm:col-span-2 lg:col-span-1">{(id) => <select id={id} className="input" value={l.status} onChange={(e) => setL(i, { status: e.target.value as 'Hold' })}><option>Available</option><option>Hold</option></select>}</Field>
             <Field label="S/N" className="sm:col-span-3 lg:col-span-1">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
             <Field label="Kondisi" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} className="input" value={l.condition} onChange={(e) => setL(i, { condition: e.target.value })} />}</Field>

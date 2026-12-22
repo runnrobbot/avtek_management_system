@@ -655,6 +655,22 @@ describe('US Component: RO, SVC, release, Delivery', () => {
       [{ mt_item_id: mi, sn: 'BC1047', qty: 1, unit_price: 1000 }]])
     expect(await t.one(u.purchasing, `select no ~ '^RO\\.0001/\\d\\d/\\d\\d$' as ok, us_component_id, (select mt_item_id from public.ro_items where ro_id = r.id) as mt_item_id from public.repair_orders r where id = $1`, [id.ro]))
       .toEqual({ ok: true, us_component_id: id.comp, mt_item_id: mi })
+    // 0099: Discount RO persen dari Sub Total, ikut menyesuaikan saat harga item dikoreksi; kembali ke nominal
+    const rd = async () => t.one<{ p: string | null; a: string }>(u.purchasing, 'select disc_pct::text p, discount::text a from public.repair_orders where id = $1', [id.ro])
+    await fails(t.rpc(u.purchasing, 'ro_set_disc_pct', [id.ro, 101, null]), /0–100/)
+    await fails(t.rpc(u.store, 'ro_set_disc_pct', [id.ro, 10, null]), /Akses ditolak/)
+    await t.rpc(u.purchasing, 'ro_set_disc_pct', [id.ro, 12.5, null])
+    expect(Number((await rd()).a)).toBe(125)
+    const roi = await t.one<{ id: string }>(u.purchasing, 'select id from public.ro_items where ro_id = $1', [id.ro])
+    await t.rpc(u.purchasing, 'doc_correct', ['ro', id.ro, { items: [{ id: roi.id, unit_price: 2000 }] }, 'harga vendor'])
+    expect(Number((await rd()).a)).toBe(250)
+    // selama mode persen, nominal dihitung database: koreksi nominal tidak mengubah apa pun
+    await fails(t.rpc(u.purchasing, 'doc_correct', ['ro', id.ro, { header: { discount: 7 } }, 'nominal diabaikan']), /Tidak ada perubahan/)
+    expect(Number((await rd()).a)).toBe(250)
+    await t.rpc(u.purchasing, 'ro_set_disc_pct', [id.ro, null, 0])
+    expect(await rd()).toMatchObject({ p: null }); expect(Number((await rd()).a)).toBe(0)
+    await t.rpc(u.purchasing, 'doc_correct', ['ro', id.ro, { items: [{ id: roi.id, unit_price: 1000 }] }, 'kembali'])
+    expect(Number((await rd()).a)).toBe(0)
     // seluruh item MT RO sudah dibuatkan RO, tetapi barang belum kembali â†’ MT belum Closed (Pak Donny, item 7)
     const stage = async () => (await t.one<{ stage: string }>(u.purchasing, 'select m.stage::text from public.material_tickets m join public.mt_items i on i.mt_id = m.id where i.id = $1', [mi])).stage
     expect(await stage()).toBe('Approved')

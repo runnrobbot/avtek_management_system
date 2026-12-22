@@ -16,6 +16,7 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /** Barang customer (US): hasil inspeksi dicatat pada US Component, tidak menambah stok. */
 const DECISION_INFO_US: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
@@ -141,7 +142,7 @@ export default function RnDetail() {
           <div className="flex flex-wrap gap-2">{PL_CATEGORIES.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={pl.categories.includes(c)} onChange={(e) => setPl({ ...pl, categories: e.target.checked ? [...pl.categories, c] : pl.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
           {temp.map((t) => <div key={t.rn_item_id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-3">
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{t.pn}</p><p className="text-xs text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''} · sisa {fmtQty(Number(t.qty_in_stock))} {t.uom}</p></div>
-            <Field label="Qty keluar">{(fid) => <input id={fid} type="number" min={0} max={Number(t.qty_in_stock)} step="any" className="input" value={pl.qty[t.rn_item_id] ?? 0} onChange={(e) => setPl({ ...pl, qty: { ...pl.qty, [t.rn_item_id]: Number(e.target.value) } })} />}</Field>
+            <Field label="Qty keluar">{(fid) => <NumberInput id={fid} value={pl.qty[t.rn_item_id] ?? 0} onChange={(n) => setPl({ ...pl, qty: { ...pl.qty, [t.rn_item_id]: n } })} />}</Field>
           </div>)}
           <Field label="Alasan pinjam stok cadangan (hanya bila diminta sistem)">{(fid) => <input id={fid} className="input" value={pl.borrow_reason} onChange={(e) => setPl({ ...pl, borrow_reason: e.target.value })} />}</Field>
         </div>}

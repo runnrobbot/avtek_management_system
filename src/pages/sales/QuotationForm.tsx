@@ -22,6 +22,7 @@ import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emp
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { CURRENCIES } from '@/lib/currency'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
 interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string; isNew: boolean; category: MatCategory | ''; manufacturer: string; pn_note: string }
@@ -146,7 +147,7 @@ export default function QuotationForm() {
             <Field label="Attention">{(fid) => <input id={fid} className="input" value={h.attention} onChange={(e) => setH({ ...h, attention: e.target.value })} />}</Field>
             <Field label="Payment terms">{(fid) => <input id={fid} className="input" value={h.payment_terms} onChange={(e) => setH({ ...h, payment_terms: e.target.value })} />}</Field>
             <Field label="Mata uang">{(fid) => <select id={fid} className="input" value={h.currency} onChange={(e) => { setH({ ...h, currency: e.target.value }); setCv({ ...cv, print_currency: '', fx_rate: 0 }) }}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
-            <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <input id={fid} type="number" min={0} max={100} step="0.01" className="input" value={h.tax_rate} onChange={(e) => setH({ ...h, tax_rate: Number(e.target.value) })} />}</Field>
+            <Field label="Vat (%)" hint="Tarif PPN dalam persen, mis. 11.">{(fid) => <NumberInput id={fid} value={h.tax_rate} onChange={(n) => setH({ ...h, tax_rate: n })} />}</Field>
             <PrintCurrencyFields table="quotations" showPriceRate currency={h.currency} value={cv} onChange={setCv} total={tot.grand} className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3" />
           </div>
         </Card>
@@ -191,14 +192,14 @@ export default function QuotationForm() {
                       <Field label="UOM" hint="Otomatis dari PN; dapat diganti." className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
                       <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { isNew: true, part_number_id: null, pn: '', description: '', uom: 'Each', pn_status: undefined })}>PN baru</Button></div>
                     </>}
-                    <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                    <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                     <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.unit_price} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
                     <Field label="Remarks" hint="Tercetak di kolom Remarks." className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.note} onChange={(e) => setL(i, { note: e.target.value })} />}</Field>
                     <div className="grid items-end gap-3 rounded-lg bg-ink-50 p-2.5 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                       <Field label="Harga modal / unit (IDR)" hint="Internal, tidak dicetak." className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.cost_price} onChange={(n) => setCost(i, { cost_price: n })} />}</Field>
-                      <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" step="any" className="input" value={l.markup_pct} onChange={(e) => setCost(i, { markup_pct: Number(e.target.value) })} />}</Field>
+                      <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} negative value={l.markup_pct} onChange={(n) => setCost(i, { markup_pct: n })} />}</Field>
                       <div className="flex flex-wrap items-center gap-2 text-[12.5px] sm:col-span-2 lg:col-span-7">
                         {l.part_number_id && <Button size="sm" v="secondary" icon={Calculator} busy={act.busy} onClick={() => void loadCost(i)}>Ambil harga modal stok</Button>}
                         {l.cost_price > 0 && (h.currency !== 'IDR' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi Kurs (Rp per 1 {h.currency}) pada Header agar harga jual dihitung.</span>

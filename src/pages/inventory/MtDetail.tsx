@@ -23,6 +23,7 @@ import { MT_SOURCE_LABEL } from './MtList'
 import { PL_CATEGORIES } from '@/forms/dto'
 import { MtItemChanges } from '@/components/MtItemChanges'
 import { UomInput } from '@/components/Uom'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
   ros: { ro_id: string; repair_orders: { no: string; status: string } | null }[] }
@@ -188,7 +189,7 @@ export default function MtDetail() {
           <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-4">
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom} · Qty balance setelah check {fmtQty(Math.max(0, check[i.id].sys - check[i.id].v))} {i.uom}</p></div>
             <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)} {i.uom}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dicadangkan RQ/SQ lain / dijanjikan ke MT lain</span>}</p>
-            <Field label="Qty tersedia">{(fid) => <input id={fid} type="number" min={0} max={Math.min(i.qty_request, check[i.id].sys)} step="any" className="input" value={check[i.id].v} onChange={(e) => setCheck({ ...check, [i.id]: { ...check[i.id], v: Number(e.target.value) } })} />}</Field>
+            <Field label="Qty tersedia">{(fid) => <NumberInput id={fid} value={check[i.id].v} onChange={(n) => setCheck({ ...check, [i.id]: { ...check[i.id], v: n } })} />}</Field>
           </div>))}</div>
       </Modal>
 
@@ -213,7 +214,7 @@ export default function MtDetail() {
           {items.filter((i) => issue?.[i.id]).map((i) => { const x = issue![i.id]; return (
             <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-5">
               <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · saldo MT {fmtQty(mtBalance(i))} · stok {fmtQty(x.sys)}</p></div>
-              <Field label="Qty keluar">{(fid) => <input id={fid} type="number" min={0} max={Math.min(mtBalance(i), x.sys)} step="any" className="input" value={x.qty} onChange={(e) => setIssue({ ...issue!, [i.id]: { ...x, qty: Number(e.target.value) } })} />}</Field>
+              <Field label="Qty keluar">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setIssue({ ...issue!, [i.id]: { ...x, qty: n } })} />}</Field>
               <Field label="Remarks" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={x.remarks} placeholder={`MT ${m.no}`} onChange={(e) => setIssue({ ...issue!, [i.id]: { ...x, remarks: e.target.value } })} />}</Field>
             </div>) })}
         </div>
@@ -253,7 +254,7 @@ export default function MtDetail() {
                 ? <input id={fid} className="input font-mono" value={x.pn} disabled readOnly title="Sudah dikeluarkan / dipesan" />
                 : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '', uom: pn?.uom ?? '' })} />}</Field>
               <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
-              <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} type="number" min={x.min} step="any" className="input" value={x.qty} onChange={(e) => setEi(x.key, { qty: Number(e.target.value) })} />}</Field>
+              <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setEi(x.key, { qty: n })} />}</Field>
               <Field label="13. S/N" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" value={x.sn} onChange={(e) => setEi(x.key, { sn: e.target.value })} />}</Field>
               <div className="flex justify-end sm:col-span-2 lg:col-span-2">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
               <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>

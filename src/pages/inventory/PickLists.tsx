@@ -17,6 +17,7 @@ import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 type Row = PickList & { material_tickets: { no: string } | null; job_orders: { jo_no: string } | null; receiving_notices: { no: string } | null }
 function PlList() {
@@ -123,7 +124,7 @@ function PlDetail() {
           {items.map((i) => { const max = returnable(i.qty, returnedBefore(i.id)); const x = ret?.[i.id]; return x && (
             <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-5">
               <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · dapat dikembalikan {fmtQty(max)}</p></div>
-              <Field label="Qty return">{(fid) => <input id={fid} type="number" min={0} max={max} step="any" disabled={max === 0} className="input" value={x.qty} onChange={(e) => setRet({ ...ret!, [i.id]: { ...x, qty: Number(e.target.value) } })} />}</Field>
+              <Field label="Qty return">{(fid) => <NumberInput id={fid} disabled={max === 0} value={x.qty} onChange={(n) => setRet({ ...ret!, [i.id]: { ...x, qty: n } })} />}</Field>
               <Field label="Remaks" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={x.remarks} placeholder="Kelebihan material" onChange={(e) => setRet({ ...ret!, [i.id]: { ...x, remarks: e.target.value } })} />}</Field>
             </div>) })}
           <Field label="Catatan">{(fid) => <input id={fid} className="input" value={retNote} onChange={(e) => setRetNote(e.target.value)} />}</Field>

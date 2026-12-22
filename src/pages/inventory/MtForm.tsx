@@ -16,6 +16,7 @@ import { JoPicker, PnPicker, QuotationPicker } from '@/components/shared'
 import { MT_SOURCE_LABEL } from './MtList'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 interface NewPn { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }
 /** newPn terisi = PN belum ada di Master; diketik pemohon, baris MT berstatus PENDING sampai Engineering mendaftarkannya. */
@@ -162,7 +163,7 @@ export default function MtForm() {
                       <div className="text-[12px] text-ink-600 sm:col-span-4 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.uom || l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
                       <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => { setL(i, { uom: v, avail: undefined }); if (l.pn) void loadAvail(i, l.pn, v) }} />}</Field>
                     </>}
-                    <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} step="any" inputMode="decimal" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                    <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                     <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-2">
                       {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null })}>Pilih dari Master</Button>
                         : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}

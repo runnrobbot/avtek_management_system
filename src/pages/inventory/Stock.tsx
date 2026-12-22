@@ -17,6 +17,7 @@ import { QuotationRefPicker } from '@/components/ExtraFieldsPanel'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { docLink } from './Ledger'
 import { UomInput } from '@/components/Uom'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
 function StockLevel({ r }: { r: StockSummary }) {
@@ -155,7 +156,7 @@ function Detail({ pnId }: { pnId: string }) {
           <Field label="RQ / SQ" required>{(id) => <div className="flex gap-2"><select className="input w-24" aria-label="Jenis" value={resv.type} onChange={(e) => setResv({ ...resv, type: e.target.value as 'SQ', q: null })}><option>SQ</option><option>RQ</option></select>
             <div className="flex-1"><QuotationRefPicker id={id} type={resv.type} value={resv.q?.id ?? null} label={resv.q?.no} onChange={(q) => setResv({ ...resv, q: q ? { id: q.id, no: q.no } : null })} /></div></div>}</Field>
           <Field label="UOM" hint="Cadangan dihitung per PN + UOM.">{(id) => <UomInput id={id} value={resv.uom} onChange={(v) => setResv({ ...resv, uom: v })} />}</Field>
-          <Field label={`Qty dicadangkan (${resv.uom || pn.uom})`} hint="0 = lepas cadangan (mis. project batal).">{(id) => <input id={id} type="number" min={0} step="any" className="input" value={resv.qty} onChange={(e) => setResv({ ...resv, qty: Number(e.target.value) })} />}</Field>
+          <Field label={`Qty dicadangkan (${resv.uom || pn.uom})`} hint="0 = lepas cadangan (mis. project batal).">{(id) => <NumberInput id={id} value={resv.qty} onChange={(n) => setResv({ ...resv, qty: n })} />}</Field>
           <Field label="Keterangan" required>{(id) => <input id={id} className="input" value={resv.note} onChange={(e) => setResv({ ...resv, note: e.target.value })} />}</Field>
         </div>}
       </Modal>

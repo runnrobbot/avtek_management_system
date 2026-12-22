@@ -2,6 +2,7 @@ import { Field } from '@/components/ui/primitives'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { cx, fmtMoney } from '@/lib/format'
 import { poDiscOf, poTotalRows, type poTotals } from '@/lib/rules'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 /* Isian biaya PO (AT-069), urut sesuai rumus Grand Total = (Sub Total − Disc) + Vat + Shipping Cost + Bank fee + Misc Charge (Firman 18 Des).
    Disc dua cara: nominal (ketik angka) atau persen dari Sub Total. */
@@ -26,8 +27,7 @@ export function DiscInput({ id, sub, cur, pct, amount, onChange }: {
             className={cx('min-w-9 rounded-md px-2 transition', p === isPct ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-500 hover:bg-ink-100 hover:text-ink-800')}>{l}</button>))}
       </div>
       {isPct
-        ? <input id={id} type="number" min={0} max={100} step="0.01" inputMode="decimal" className="input tabular text-right" value={pct}
-            onChange={(e) => onChange({ disc_pct: Math.min(100, Math.max(0, Number(e.target.value) || 0)), other_amount: amount })} />
+        ? <NumberInput id={id} className="tabular text-right" value={pct} onChange={(n) => onChange({ disc_pct: Math.min(100, Math.max(0, n || 0)), other_amount: amount })} />
         : <MoneyInput id={id} value={amount} onChange={(n) => onChange({ disc_pct: null, other_amount: n })} />}
     </div>
   )
@@ -43,7 +43,7 @@ export function PoCostFields({ value, onChange, sub, cur, suffix = '', vatHint =
       <Field label={`(23) Disc${suffix}`} hint={value.disc_pct !== null ? `= ${fmtMoney(disc, cur)} (${value.disc_pct}% × Sub Total); ikut berubah bila item berubah.` : 'Nominal; atau pilih % untuk persen dari Sub Total.'}>{(id) =>
         <DiscInput id={id} sub={sub} cur={cur} pct={value.disc_pct} amount={value.other_amount} onChange={(d) => onChange({ ...value, ...d })} />}</Field>
       <Field label={`Vat (%)${suffix}`} hint={vatHint}>{(id) =>
-        <input id={id} type="number" min={0} max={100} step="0.01" inputMode="decimal" className="input tabular text-right" value={value.vat_rate} onChange={(e) => onChange({ ...value, vat_rate: Number(e.target.value) })} />}</Field>
+        <NumberInput id={id} className="tabular text-right" value={value.vat_rate} onChange={(n) => onChange({ ...value, vat_rate: n })} />}</Field>
       {PO_CHARGES.map(([k, lbl]) => <Field key={k} label={`${lbl}${suffix}`} hint="Menambah Grand Total.">{(id) =>
         <MoneyInput id={id} value={value[k]} onChange={(n) => onChange({ ...value, [k]: n })} />}</Field>)}
     </>

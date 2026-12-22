@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/overlay'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
+import { NumberInput } from '@/components/ui/NumberInput'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
@@ -161,7 +162,7 @@ export default function RnForm() {
                 <Field label="Description" required={l.isNew} className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled={!l.isNew} readOnly={!l.isNew} onChange={(e) => setL(i, { description: e.target.value })} placeholder={l.isNew ? 'Wajib untuk PN baru' : 'Otomatis dari Master PN'} />}</Field>
                 <Field label="Serial No" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                 <Field label="Manufacture" className="sm:col-span-2 lg:col-span-2" hint="Otomatis dari Master PN; dapat diubah.">{(id) => <input id={id} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
-                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} type="number" min={1} step={1} className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <NumberInput id={id} integer value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-1 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
                 {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
@@ -175,7 +176,7 @@ export default function RnForm() {
                 <Field label="Expired Date" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} type="date" className="input" value={l.expiry_date} onChange={(e) => setL(i, { expiry_date: e.target.value })} />}</Field>
               </> : <>
                 <div className="sm:col-span-6 lg:col-span-3"><p className="font-mono text-[13px]">{l.pn}</p><p className="text-xs text-ink-500">{l.description} · outstanding {fmtQty(l.max)}</p></div>
-                <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <input id={id} type="number" min={0} max={l.max} step="any" className="input" value={l.qty} onChange={(e) => setL(i, { qty: Number(e.target.value) })} />}</Field>
+                <Field label="Qty diterima" className="sm:col-span-2 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                 <Field label="UOM" className="sm:col-span-1 lg:col-span-1" hint="Stok masuk per PN + UOM.">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
                 <Field label="Serial No" className="sm:col-span-1 lg:col-span-1">{(id) => <input id={id} className="input" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                 <label className="flex min-h-10 items-center gap-2 text-[13px] sm:col-span-2 lg:col-span-1"><input type="checkbox" className="size-4 accent-brand-500" checked={l.conform} onChange={(e) => setL(i, { conform: e.target.checked })} />Conform</label>
