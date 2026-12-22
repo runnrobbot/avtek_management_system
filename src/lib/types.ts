@@ -7,10 +7,6 @@ export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'EXPENDABLE' | 'RAW MATERIA
 /** Urutan pilihan Material Category (form, filter, import Master PN). */
 export const MAT_CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'EXPENDABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 export type DocType = 'part_number' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
-/** Register Nomor SQ / RQ (0098): nomor dicatat manual / impor Excel, terpisah dari modul Sales. */
-export interface QuoteNumber { id: string; type: 'SQ' | 'RQ'; no: string; doc_date: string | null; customer: string; description: string; customer_wo: string; note: string; created_at: string; updated_at: string }
-/** Dokumen / halaman yang memakai nomor SQ/RQ register (diisi saat nomor ditarik ke halaman lain). */
-export interface QuoteNumberUse { id: string; number_id: string; doc_type: 'po' | 'ro' | 'rn' | 'jo' | 'mt' | 'do' | 'pl' | 'pdr' | 'us'; doc_id: string; doc_no: string; used_at: string }
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string; signature?: string | null }
 

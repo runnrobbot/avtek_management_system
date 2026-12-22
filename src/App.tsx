@@ -49,7 +49,6 @@ const Profile = lazy(() => import('@/pages/admin/Profile'))
 const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
 const ProjectCost = lazy(() => import('@/pages/reports/ProjectCost'))
-const QuoteNumbers = lazy(() => import('@/pages/registers/QuoteNumbers'))
 
 /** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
 function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
@@ -106,7 +105,6 @@ function Gate() {
           <Route path="/pdr/*" element={g('pdr', <PdrPages />)} />
           <Route path="/quality/:reg" element={g('qs', <QualityRegister />)} />
           <Route path="/reports/project-cost" element={g('project_cost', <ProjectCost />)} />
-          <Route path="/qnum/:type" element={g('qnum', <QuoteNumbers />)} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/admin/users" element={g('admin', <Users />)} />
           <Route path="/admin/numbering" element={g('admin', <Numbering />)} />

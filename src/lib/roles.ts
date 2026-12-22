@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'qnum' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, customer: ALL, vendor: ALL,
@@ -30,7 +30,6 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'proje
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
   project_cost: ['maintenance_manager'],      // laporan Finance: bawaan MM, dapat dibuka per divisi
-  qnum: ['maintenance_manager'],              // Register Nomor SQ/RQ (0098): bawaan MM, divisi lain dibuka MM
   any: ALL,                                   // Dashboard, Audit Trail, Profil
 }
 
@@ -67,7 +66,6 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'qs', label: 'Quality System (6 register)' },
   { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
   { key: 'project_cost', label: 'Laporan Biaya per Proyek (RQ/SQ)', note: 'Menampilkan nilai jual RQ/SQ dan harga PO/RO.' },
-  { key: 'qnum', label: 'Register Nomor SQ / RQ', note: 'Input dan impor nomor SQ/RQ beserta detail penggunaannya.' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 
@@ -102,7 +100,7 @@ export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =
 export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
 /** Sumber MT yang tersedia (SQ/RQ disembunyikan saat Modul Sales OFF). */
 export const mtSources = (): MtSource[] => (salesModule ? MT_SOURCES : MT_SOURCES.filter((s) => s !== 'SQ' && s !== 'RQ'))
-/** Jenis MT per sumber: Production → Repair/Support/RO · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
+/** Jenis MT per sumber: Production → Repair/Support/RO/Inspection · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
 export const MT_KINDS_BY_SOURCE: Record<MtSource, MtKind[]> = {
-  PRODUCTION: ['Repair', 'Support', 'RO'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
+  PRODUCTION: ['Repair', 'Support', 'RO', 'Inspection'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
 }

@@ -7,7 +7,6 @@ import { MAT_CATEGORIES, type MatCategory } from '@/lib/types'
 import { today } from '@/lib/format'
 import { downloadXlsx } from '@/lib/xlsx'
 import { knownUoms, matchUom, UOM_DEFAULTS } from '@/lib/uom'
-import { dateOf } from '@/lib/stockImport'
 
 export type Rec = Record<string, unknown> & { id: string }
 export interface MasterCol {
@@ -20,9 +19,7 @@ export interface MasterCol {
   value: (r: Rec, i: number) => string
 }
 export interface MasterSpec {
-  table: 'part_numbers' | 'customers' | 'vendors' | 'quote_numbers'
-  /** Filter tetap (mis. jenis SQ/RQ): data terdaftar dibaca dengan filter ini dan ikut disimpan pada data baru hasil impor. */
-  scope?: Record<string, string>
+  table: 'part_numbers' | 'customers' | 'vendors'
   title: string; file: string
   /** Teks judul pada baris 1 template (boleh kosong). */
   sheetTitle: string
@@ -117,25 +114,6 @@ export const VENDOR_SPEC: MasterSpec = {
   table: 'vendors', title: 'Master Vendor/Supplier', file: 'MASTER VENDOR-SUPPLIER', sheetTitle: 'MASTER VENDOR / SUPPLIER', key: 'name', keyNorm: (v) => companyKey(str(v)), unique: ['code'],
   cols: partyCols({ code: 'VENDOR CODE', name: 'VENDOR NAME', address: 'COMPANY ADDRESS', contact: 'CONTACT PERSON', who: 'vendor/supplier' }), parse: partyParse,
 }
-
-/** Register Nomor SQ / RQ (0098): satu spesifikasi per jenis; nomor unik per jenis. Nomor format eksternal / proyek militer boleh apa adanya. */
-export const quoteNumberSpec = (type: 'SQ' | 'RQ'): MasterSpec => ({
-  table: 'quote_numbers', scope: { type }, title: `Register Nomor ${type}`, file: `REGISTER NOMOR ${type}`, sheetTitle: `REGISTER NOMOR ${type}`, key: 'no',
-  cols: [
-    { field: 'no', header: `NOMOR ${type}`, required: true, aliases: ['no', 'nomor', 'number', `${type} no`, `no ${type}`], width: 24, help: `Nomor ${type} apa adanya (mis. ${type}.0001/12/26 atau nomor eksternal / proyek militer). Unik; nomor yang sama dianggap sudah terdaftar.`, value: f('no') },
-    { field: 'doc_date', header: 'TANGGAL', aliases: ['date', 'tgl', 'tanggal'], width: 14, help: 'Opsional. Format 2026-12-31, 31/12/2026, 31-Dec-26, atau tanggal Excel.', value: f('doc_date') },
-    { field: 'customer', header: 'CUSTOMER', aliases: ['customer', 'nama customer'], width: 30, help: OPTIONAL, value: f('customer') },
-    { field: 'description', header: 'DESCRIPTION', aliases: ['description', 'uraian', 'keterangan pekerjaan', 'project'], width: 40, help: 'Uraian pekerjaan / proyek (opsional).', value: f('description') },
-    { field: 'customer_wo', header: 'WO / PO CUSTOMER', aliases: ['wo', 'po customer', 'wo customer', 'reff', 'reference'], width: 24, help: 'Nomor WO / PO / kontrak customer (opsional).', value: f('customer_wo') },
-    { field: 'note', header: 'NOTE', aliases: ['note', 'catatan', 'remarks'], width: 30, help: OPTIONAL, value: f('note') },
-  ],
-  parse: (g) => {
-    if (!g('no')) return `Nomor ${type} kosong.`
-    const d = dateOf(g('doc_date'))
-    if (d === null) return `TANGGAL "${g('doc_date')}" tidak dikenal.`
-    return { no: g('no'), doc_date: d || null, customer: g('customer'), description: g('description'), customer_wo: g('customer_wo'), note: g('note') }
-  },
-})
 
 // ---------------------------------------------------------------- template & ekspor
 

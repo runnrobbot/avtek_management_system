@@ -331,7 +331,7 @@ describe('JO tanpa RQ (produksi dapat berjalan tanpa RQ/SQ)', () => {
 describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
   it('sumber MT dibatasi per role', async () => {
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'FLOATING', unit_code: 'STR' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber FLOATING/)
-    await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber PRODUCTION/)   // Inspection â†’ Project RQ
+    await fails(t.rpc(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'FLOATING', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber FLOATING/)
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'RQ', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /tidak tersedia untuk sumber RQ/)   // Sales hanya Project SQ
     await fails(t.rpc(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'brk1' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Kode unit/)
     await fails(t.rpc(u.production, 'mt_create', [{ mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]]), /Requirement wajib dipilih/)   // AT-011R2: (3) Requirement wajib
@@ -1968,6 +1968,15 @@ describe('Batal approval MT & approval MT RO (0109)', () => {
     await t.sql(`update public.purchase_orders set status = 'Cancelled' where id = $1`, [po])
     await t.rpc(u.store, 'pl_issue', [m, { name: 'A' }, [{ mt_item_id: i, qty: 1 }]])
     await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'x']), /Pick List/)
+  })
+})
+
+describe('MT Production jenis Inspection (0111)', () => {
+  it('seri otomatis HGR', async () => {
+    // 0111: Production boleh Inspection; seri selalu HGR walau kode unit lain dikirim. Store tetap tidak.
+    const ins = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Inspection', mt_kind: 'Inspection', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: id['M83248/1-012'], qty: 1 }]])
+    expect(await t.one(u.production, "select mt_kind, unit_code, split_part(no, '/', 4) s from public.material_tickets where id = $1", [ins])).toEqual({ mt_kind: 'Inspection', unit_code: 'HGR', s: 'HGR' })
+    await t.rpc(u.production, 'mt_cancel', [ins, 'uji'])
   })
 })
 

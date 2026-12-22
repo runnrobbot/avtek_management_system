@@ -21,10 +21,6 @@ export const NAV: NavSection[] = [
     { to: '/sales/rq', label: 'Repair Quotation (RQ)', icon: FileText, read: 'quotation' },
     { to: '/sales/sq', label: 'Sales Quotation (SQ)', icon: Briefcase, read: 'quotation' },
   ] },
-  { title: 'Register Nomor', items: [
-    { to: '/qnum/sq', label: 'Register Nomor SQ', icon: Hash, read: 'qnum' },
-    { to: '/qnum/rq', label: 'Register Nomor RQ', icon: Hash, read: 'qnum' },
-  ] },
   { title: 'Inventory & Material', roleTitle: { production: 'Production', store: 'Store', purchasing: 'Purchasing', ppic_workshop: 'PPIC Workshop', ppic_hangar: 'PPIC Hangar' }, items: [
     { to: '/mt', label: 'Material Ticket (AT-011R2)', icon: ClipboardCheck, read: 'mt', short: 'MT' },
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
