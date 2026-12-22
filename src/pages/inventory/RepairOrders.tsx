@@ -246,7 +246,7 @@ function RoDetail() {
             <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
-          <ItemNotesView notes={r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : []} />
+          <ItemNotesView notes={Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : []} />
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>

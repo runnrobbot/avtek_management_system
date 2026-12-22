@@ -61,7 +61,7 @@ export default function RoEdit() {
     setH({ vendor_name: r.vendor_name, vendor_lines: r.vendor_lines.join('\n'), bill_lines: r.bill_lines.join('\n'), ship_lines: r.ship_lines.join('\n'), reference: r.reference, eo_no: r.eo_no ?? '',
       buyer: r.buyer, ship_via: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, comments: r.comments.join('\n'), signer_name: r.signer_name ?? '', signer_title: r.signer_title ?? '' })
     setVendor({ id: r.vendor_id, name: r.vendor_name })
-    setNotes(r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : [])
+    setNotes(Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : [])
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id ?? null, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, sn: i.sn, uom: i.uom, qty: Number(i.qty),
       unit_price: Number(i.unit_price), remarks: i.remarks ?? '', detail: !!i.package_detail })))
     setDisc({ disc_pct: r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct), other_amount: Number(r.discount) })
