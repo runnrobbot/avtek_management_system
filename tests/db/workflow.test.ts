@@ -1748,3 +1748,32 @@ describe('RO: harga paket (0100)', () => {
     expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and details ->> 'field' = 'item_note'`, [ro])).n).toBe(1)
   })
 })
+
+describe('RO: Edit RO lengkap (0102)', () => {
+  it('header, item (qty ↔ sisa MT, hapus, tambah, rincian paket), discount %, notes; terkunci setelah RN', async () => {
+    const a = await roMtItem('2606672-4', 3), b = await roMtItem('2606672-4', 2), c = await roMtItem('2606672-4', 1)
+    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Vendor Lama' }, [{ mt_item_id: a, qty: 1, unit_price: 100 }, { mt_item_id: b, qty: 2, unit_price: 50 }]])
+    const its = await t.as<{ id: string }>(u.purchasing, 'select id from public.ro_items where ro_id = $1 order by line_no', [ro])
+    const ord = async (mi: string) => Number((await t.one<{ q: string }>(u.purchasing, 'select qty_ordered::text q from public.mt_items where id = $1', [mi])).q)
+    await fails(t.rpc(u.store, 'ro_update', [ro, { header: { buyer: 'X' } }, null]), /Akses ditolak/)
+    await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: its[0].id, qty: 4, unit_price: 100 }]]), /melebihi sisa MT/)
+    await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: its[0].id, qty: 1, unit_price: 100, package_detail: true }, { id: its[1].id, qty: 2, unit_price: 50 }]]), /Item pertama/)
+    // qty item 1 → 3, item 2 dihapus (qty kembali ke MT), item baru dari MT c sebagai rincian paket
+    await t.rpc(u.purchasing, 'ro_update', [ro, { header: { vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', ' ', 'B'], item_note: ' Paket ', vat_rate: 11 }, disc: { pct: 10 } },
+      [{ id: its[0].id, qty: 3, unit_price: 1000, sn: ' SN-1 ', remarks: 'PLATING' }, { mt_item_id: c, qty: 1, unit_price: 77, package_detail: true, description: 'BLADE CLAMP' }]])
+    expect(await ord(a)).toBe(3); expect(await ord(b)).toBe(0); expect(await ord(c)).toBe(1)
+    expect(await t.one(u.purchasing, 'select vendor_name, buyer, comments, item_note, vat_rate::text v, disc_pct::text p, discount::text d from public.repair_orders where id = $1', [ro]))
+      .toEqual({ vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', 'B'], item_note: 'Paket', v: '11.00', p: '10.0000', d: '300.00' })
+    expect((await t.as<{ line_no: number; sn: string; p: string; d: boolean; description: string }>(u.purchasing, 'select line_no, sn, unit_price::text p, package_detail d, description from public.ro_items where ro_id = $1 order by line_no', [ro]))
+      .map((r) => [r.line_no, r.sn, Number(r.p), r.d])).toEqual([[1, 'SN-1', 1000, false], [2, '', 0, true]])
+    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and action = 'Edit'`, [ro])).n).toBe(1)
+    // setelah RN: qty / tambah / hapus / vendor terkunci; harga & isian lain tetap dapat diubah
+    const ri = await t.as<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1 order by line_no', [ro])
+    await t.rpc(u.store, 'rn_create', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri[0].id, qty: 1 }]])
+    await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: ri[0].id, qty: 2, unit_price: 1000 }, { id: ri[1].id, qty: 1, unit_price: 0, package_detail: true }]]), /penerimaan barang/)
+    await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: ri[0].id, qty: 3, unit_price: 1000 }]]), /tidak dapat dihapus/)
+    await fails(t.rpc(u.purchasing, 'ro_update', [ro, { header: { vendor_name: 'Lain' } }, null]), /vendor tidak dapat diganti/)
+    await t.rpc(u.purchasing, 'ro_update', [ro, { header: { terms: '30 DAYS' } }, [{ id: ri[0].id, qty: 3, unit_price: 1200 }, { id: ri[1].id, qty: 1, unit_price: 0, package_detail: true }]])
+    expect(await t.one(u.purchasing, 'select terms, discount::text d from public.repair_orders where id = $1', [ro])).toEqual({ terms: '30 DAYS', d: '360.00' })
+  })
+})

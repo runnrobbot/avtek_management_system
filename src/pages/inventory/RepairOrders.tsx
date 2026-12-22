@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, Download, PackageCheck, Plus, Send, Trash2, Wrench } from 'lucide-react'
+import { ArrowLeft, Download, PackageCheck, Pencil, Plus, Send, Trash2, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -8,7 +8,6 @@ import { listAll, must, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
 import { CostPanel } from '@/components/CostPanel'
-import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
@@ -27,6 +26,7 @@ import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
+import RoEdit from './RoEdit'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -203,67 +203,6 @@ function RoForm() {
   )
 }
 
-/* Harga paket (0100): tandai item rincian paket — harga 0, dicetak tanpa nomor; harga item utama di atasnya digabung setinggi paket. */
-function RoPackageEdit({ roId, items, onSaved }: { roId: string; items: RoItem[]; onSaved: () => void }) {
-  const toast = useToast(); const act = useAction()
-  const was = items.filter((i) => i.package_detail).map((i) => i.id)
-  const [sel, setSel] = useState<string[]>(was)
-  useEffect(() => { setSel(items.filter((i) => i.package_detail).map((i) => i.id)) }, [items])
-  const dirty = sel.length !== was.length || sel.some((x) => !was.includes(x))
-  const lost = items.filter((i) => sel.includes(i.id) && !i.package_detail && Number(i.unit_price) > 0)
-  const save = () => act.run(async () => {
-    await rpc('ro_set_package', { p_id: roId, p_detail: sel })
-    toast('success', 'Rincian paket disimpan.'); onSaved()
-  })
-  return (
-    <div className="border-t border-ink-100 px-4 py-3">
-      <p className="text-[12.5px] font-medium">Harga paket</p>
-      <p className="mb-2 text-[12px] text-ink-500">Centang item yang menjadi rincian paket: harganya 0 dan dicetak tanpa nomor; harga item utama di atasnya dicetak satu kali setinggi paket. Tambahkan keterangan paket di Comments.</p>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">{items.map((i, k) => (
-        <label key={i.id} className="flex items-center gap-2 text-[12.5px]"><input type="checkbox" className="size-4 accent-brand-500" disabled={k === 0} checked={sel.includes(i.id)}
-          onChange={(e) => setSel(e.target.checked ? [...sel, i.id] : sel.filter((x) => x !== i.id))} /><span className="font-mono">{i.line_no}. {i.pn}</span></label>))}</div>
-      {lost.length > 0 && <p className="mt-2 text-[12px] text-signal-600">{`Harga item ${lost.map((i) => i.line_no + '. ' + i.pn).join(', ')} akan menjadi 0.`}</p>}
-      <div className="mt-2 flex justify-end"><Button v="secondary" busy={act.busy} disabled={!dirty} onClick={() => void save()}>Simpan rincian paket</Button></div>
-    </div>
-  )
-}
-
-/* Notes item RO (0101): satu baris di bawah item terakhir pada cetakan AT-107, kolom Full Description. */
-function RoNoteEdit({ r, onSaved }: { r: RepairOrder; onSaved: () => void }) {
-  const toast = useToast(); const act = useAction(); const was = r.item_note ?? ''
-  const [v, setV] = useState(was)
-  useEffect(() => { setV(was) }, [was])
-  const save = () => act.run(async () => { await rpc('ro_set_item_note', { p_id: r.id, p_note: v }); toast('success', 'Notes item disimpan.'); onSaved() })
-  return (
-    <div className="flex flex-wrap items-end gap-2 border-t border-ink-100 px-4 py-3">
-      <Field label="Notes item" className="min-w-64 flex-1" hint="Dicetak satu baris di dalam tabel item, tepat di bawah item terakhir (kolom Full Description); teks panjang turun baris.">{(id) =>
-        <textarea id={id} className="input min-h-16 text-[12.5px]" value={v} onChange={(e) => setV(e.target.value)} />}</Field>
-      <Button v="secondary" busy={act.busy} disabled={v.trim() === was.trim()} onClick={() => void save()}>Simpan notes</Button>
-    </div>
-  )
-}
-
-/* Ubah Discount RO setelah terbit: nominal atau persen dari Sub Total (0099, ro_set_disc_pct). */
-function RoDiscEdit({ r, sub, onSaved }: { r: RepairOrder; sub: number; onSaved: () => void }) {
-  const toast = useToast(); const act = useAction(); const cur = r.currency || 'IDR'
-  const was = r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct)
-  const [d, setD] = useState({ disc_pct: was, other_amount: Number(r.discount) })
-  useEffect(() => { setD({ disc_pct: was, other_amount: Number(r.discount) }) }, [was, r.discount])
-  const dirty = d.disc_pct !== was || (d.disc_pct === null && d.other_amount !== Number(r.discount))
-  const save = () => act.run(async () => {
-    if (d.disc_pct !== null && (d.disc_pct < 0 || d.disc_pct > 100)) return toast('error', 'Discount (%) harus 0–100.')
-    await rpc('ro_set_disc_pct', { p_id: r.id, p_pct: d.disc_pct, p_amount: d.disc_pct === null ? d.other_amount : null })
-    toast('success', 'Discount RO disimpan.'); onSaved()
-  })
-  return (
-    <div className="flex flex-wrap items-end justify-end gap-2 border-t border-ink-100 px-4 py-3">
-      <Field label="Ubah Discount" className="w-full max-w-xs" hint={d.disc_pct !== null ? `= ${fmtMoney(poDiscOf(sub, d.other_amount, d.disc_pct), cur)} (${d.disc_pct}% × Sub Total)` : undefined}>{(id) =>
-        <DiscInput id={id} sub={sub} cur={cur} pct={d.disc_pct} amount={d.other_amount} onChange={setD} />}</Field>
-      <Button v="secondary" busy={act.busy} disabled={!dirty} onClick={() => void save()}>Simpan Discount</Button>
-    </div>
-  )
-}
-
 function RoDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth()
   const { data, error, loading, reload } = useAsync(async () => {
@@ -291,12 +230,7 @@ function RoDetail() {
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Repair Order {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: r.no }]} subtitle={r.vendor_name}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/ro')}>Daftar</Button><PrintButton kind="ro" id={r.id} />
-          {r.status !== 'Cancelled' && <CorrectionButton doc="ro" id={r.id} ownerId={r.created_by} title={`RO ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
-            fields={[{ key: 'reference', label: 'Reference' }, { key: 'buyer', label: 'Buyer' }, { key: 'ship_via', label: 'Ship via' }, { key: 'method', label: 'Method' }, { key: 'terms', label: 'Terms' }, { key: 'fob', label: 'FOB' },
-              { key: 'vat_rate', label: 'PPN (%)', type: 'number' },
-              { key: 'vendor_lines', label: 'Vendor (per baris)', type: 'lines' }, { key: 'bill_lines', label: 'Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: 'Ship To (per baris)', type: 'lines' }, { key: 'comments', label: 'Comments (per baris)', type: 'lines' }]}
-            itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'Serial Number' }, { key: 'remarks', label: 'Remaks' }, { key: 'unit_price', label: 'Unit price', type: 'money' }]}
-            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />}
+          {canDo(role, 'ro.create') && r.status !== 'Cancelled' && <Button v="secondary" icon={Pencil} onClick={() => nav(`/purchasing/ro/${r.id}/edit`)}>Edit RO</Button>}
           {canDo(role, 'rn.create') && (r.status === 'Issued' || r.status === 'Partially Received') && <Button icon={PackageCheck} onClick={() => nav(`/receiving/new?source=RO&ro=${r.id}`)}>Terima kembali (RN)</Button>}</>} />
       <PageBody>
         <Card title="Header">
@@ -311,16 +245,14 @@ function RoDetail() {
             <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
-          {canDo(role, 'ro.create') && r.status !== 'Cancelled' ? <RoNoteEdit r={r} onSaved={reload} /> : r.item_note ? <p className="whitespace-pre-line border-t border-ink-100 px-4 py-3 text-[12.5px]"><span className="text-ink-500">Notes item: </span>{r.item_note}</p> : null}
-          {canDo(role, 'ro.create') && r.status !== 'Cancelled' && <RoDiscEdit r={r} sub={tot.sub} onSaved={reload} />}
-          {canDo(role, 'ro.create') && r.status !== 'Cancelled' && items.length > 1 && <RoPackageEdit roId={r.id} items={items} onSaved={reload} />}
+          {r.item_note ? <p className="whitespace-pre-line border-t border-ink-100 px-4 py-3 text-[12.5px]"><span className="text-ink-500">Notes item: </span>{r.item_note}</p> : null}
         </Card>
-        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
+        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
-        <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} />
-        <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={r.status !== 'Cancelled'} />
-        <ExtraFieldsPanel canEdit={canDo(role, 'ro.create')} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
+        <EximPanel doc="ro" id={r.id} data={r} onSaved={reload} readOnly />
+        <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} />
+        <ExtraFieldsPanel canEdit={false} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
           { key: 'rq_id', label: 'RQ No.', type: 'quotation', qtype: 'RQ', qlabel: rqNo, hint: 'Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut.' },
         ]} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
@@ -331,5 +263,5 @@ function RoDetail() {
 }
 
 export default function RepairOrders() {
-  return <Routes><Route index element={<RoList />} /><Route path="new" element={<RoForm />} /><Route path=":id" element={<RoDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
+  return <Routes><Route index element={<RoList />} /><Route path="new" element={<RoForm />} /><Route path=":id" element={<RoDetail />} /><Route path=":id/edit" element={<RoEdit />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }
