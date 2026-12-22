@@ -25,11 +25,12 @@ export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engine
 
 export class TestDb {
   constructor(public db: PGlite) {}
-  static async create() {
+  /** `until`: berhenti sebelum migration ini (untuk menguji migration pemindahan / penghapusan data). */
+  static async create(until?: string) {
     const db = new PGlite()
     await db.exec(STUB)
     const dir = path.resolve(import.meta.dirname, '../../supabase/migrations')
-    for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && (!until || x < until)).sort()) {
       try { await db.exec(readFileSync(path.join(dir, f), 'utf8')) } catch (e) { throw new Error(`Migration ${f} gagal: ${(e as Error).message}`) }
     }
     // Seperti Supabase: objek dimiliki role `postgres` yang BUKAN superuser (BYPASSRLS). Fungsi security definer berjalan sebagai role ini.

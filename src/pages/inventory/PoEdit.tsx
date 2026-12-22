@@ -10,7 +10,6 @@ import { PoCostFields, PoTotalsList, type PoCost } from '@/components/PoCostFiel
 import type { MaterialTicket, MtItem, OtherCost, PoItem, PurchaseOrder, Vendor } from '@/lib/types'
 import { PO_DOCS } from '@/forms/dto'
 import { VendorPicker } from '@/components/shared'
-import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
@@ -19,7 +18,6 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
-import { salesOn } from '@/lib/roles'
 import { NumberInput } from '@/components/ui/NumberInput'
 import { ItemNotesField, PO_NOTES_HINT } from '@/components/ItemNotesField'
 
@@ -34,7 +32,7 @@ async function load(id: string) {
   const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('*').eq('id', id).single())
   const items = await must<PoLine[]>(sb().from('po_items').select('*, material_tickets(no)').eq('po_id', id).order('line_no'))
   const rn = items.length ? await must<{ id: string }[]>(sb().from('rn_items').select('id').in('po_item_id', items.map((i) => i.id)).limit(1)) : []
-  return { o, items, hasRn: rn.length > 0, sqNo: await quotationNo('SQ', o.sq_id) }
+  return { o, items, hasRn: rn.length > 0 }
 }
 
 export default function PoEdit() {
@@ -44,7 +42,6 @@ export default function PoEdit() {
   const [vendor, setVendor] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
   const [lines, setLines] = useState<Line[]>([])
   const [pr, setPr] = useState({ bill_lines: '', ship_lines: '', ship_attn: '', external_ref: '', delivery_docs: [] as string[], signer_name: '', signer_title: '' })
-  const [ex, setEx] = useState({ sq_id: null as string | null, sqLabel: '' as string | undefined })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [pc, setPc] = useState<PoCost>({ disc_pct: null, other_amount: 0, vat_rate: 0, shipping_cost: 0, bank_fee: 0, misc_charges: 0 })
@@ -53,14 +50,13 @@ export default function PoEdit() {
 
   useEffect(() => {
     if (!data) return
-    const { o, items, sqNo } = data
+    const { o, items } = data
     setH({ reference: o.reference, buyer: o.buyer, ship_via: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, currency: o.currency,
       comments: o.comments, internal_ref: o.internal_ref, internal_note: o.internal_note, vendor_lines: o.vendor_lines.join('\n') })
     setVendor({ id: o.vendor_id, name: o.vendor_name })
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, uom: i.uom, qty: Number(i.qty), unit_price: Number(i.unit_price),
       condition: i.condition, lead_time: i.lead_time, remarks: i.remarks ?? '', moq_note: i.moq_note ?? '' })))
     setPr({ bill_lines: (o.bill_lines ?? []).join('\n'), ship_lines: (o.ship_lines ?? []).join('\n'), ship_attn: o.ship_attn ?? '', external_ref: o.external_ref ?? '', delivery_docs: o.delivery_docs ?? [], signer_name: o.signer_name, signer_title: o.signer_title })
-    setEx({ sq_id: o.sq_id, sqLabel: sqNo ?? undefined })
     setCost({ cost_fx_rate: Number(o.cost_fx_rate ?? 0), other_costs: o.other_costs ?? [] })
     setCv(currencyState(o))
     setNotes(o.item_notes ?? [])
@@ -105,7 +101,6 @@ export default function PoEdit() {
     try {
       await rpc('po_update', { p_id: o.id, p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, qty: l.qty, uom: l.uom, unit_price: l.unit_price, condition: l.condition, lead_time: l.lead_time, remarks: l.remarks, moq_note: l.moq_note })),
         p: { header, currency: currencyPayload(cv, cur), print: { ...pr, bill_lines: split(pr.bill_lines), ship_lines: split(pr.ship_lines) },
-          extra: { sq_id: ex.sq_id ?? '' },   // Biaya PH & Storage pindah ke isian Exim (0095);   // Project Name / Kode Project dihapus dari tampilan (Firman 18 Des); nilai lama tetap
           costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
       // cara isi Disc (nominal / persen): persen dihitung ulang database dari Sub Total
       const was = o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct)
@@ -176,12 +171,6 @@ export default function PoEdit() {
               <label key={d} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={pr.delivery_docs.includes(d)} onChange={(e) => setPr({ ...pr, delivery_docs: e.target.checked ? [...pr.delivery_docs, d] : pr.delivery_docs.filter((x) => x !== d) })} />{d}</label>))}</div>}</Field>
             <Field label="(29) Authorized Signature — nama" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={pr.signer_name} onChange={(e) => setPr({ ...pr, signer_name: e.target.value })} />}</Field>
             <Field label="(29) Jabatan" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={pr.signer_title} onChange={(e) => setPr({ ...pr, signer_title: e.target.value })} />}</Field>
-          </div>
-        </Card>
-
-        <Card title="Isian tambahan (tidak dicetak)">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {salesOn() && <Field label="SQ No." hint="Hanya SQ yang sudah Approved." className="sm:col-span-2">{(fid) => <QuotationRefPicker id={fid} type="SQ" value={ex.sq_id} label={ex.sqLabel} onChange={(q) => setEx({ ...ex, sq_id: q?.id ?? null, sqLabel: q?.no })} />}</Field>}
           </div>
         </Card>
 

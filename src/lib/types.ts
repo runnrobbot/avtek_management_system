@@ -46,7 +46,6 @@ export interface PnRequest {
   part_number_id: string | null; request_note: string; response_note: string; requested_at: string; resolved_at: string | null
   source: 'quotation' | 'mt' | 'rn'; category: MatCategory | null; manufacturer: string; requested_by_name: string
 }
-export interface QuotationForward { id: string; quotation_id: string; target_role: Role; status: 'Pending' | 'Accepted' | 'Returned'; note: string; response_note: string; forwarded_at: string; responded_at: string | null }
 
 export type UsStatus = 'At Store' | 'At Workshop' | 'WIP' | 'Awaiting Parts' | 'Awaiting Stage' | 'At Vendor' | 'Completed' | 'Delivered'
 export type SvcResult = 'Not Assessed' | 'SVC' | 'U/S' | 'RAI'
@@ -67,7 +66,7 @@ export interface Pdr {
   /** Isian tambahan (tidak dicetak). */ pick_list_no: string
 }
 export interface JobOrder {
-  id: string; jo_no: string; jo_date: string; ecd: string | null; location_code: string; quotation_id: string | null; forward_id: string | null; us_component_id: string | null; customer_id: string | null
+  id: string; jo_no: string; jo_date: string; ecd: string | null; location_code: string; us_component_id: string | null; customer_id: string | null
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
   jo_type: JoType | null; rn_id: string | null
@@ -89,7 +88,7 @@ export interface UsComponent {
   manufacturer: string; reason: string; docs_attached: string[]; manual_ref: string; capability: 'Review' | 'Capable' | 'No Cap'; shop: string; shop_line: ShopLine; scope: string
   status: UsStatus; svc: SvcResult; svc_date: string | null; svc_note: string; release_docs_by: string | null; release_docs_at: string | null; release_auth_by: string | null
   release_auth_at: string | null; mh_plan: number; mh_actual: number; production_stages: Record<string, StageMh>; target_svc: string | null; project_code: string
-  customer_wo: string; quotation_id: string | null; jo_id: string | null; stage_note: string; created_at: string; updated_at: string
+  customer_wo: string; jo_id: string | null; stage_note: string; created_at: string; updated_at: string
   /** Jenis komponen untuk bobot progress (kosong = rata-rata 9 tahap). */ progress_category_id: string | null
 }
 
@@ -102,10 +101,9 @@ export const MT_KINDS: { value: MtKind; lock?: string }[] = [{ value: 'Repair' }
 export const MT_REQUIREMENTS = ['Repair', 'Support', 'RO', 'Inspection', 'Sales', 'Others'] as const
 export type MtRequirement = (typeof MT_REQUIREMENTS)[number] | 'Procure'
 export interface MaterialTicket {
-  id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
+  id: string; no: string; mt_date: string; source: MtSource; unit_code: string; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
   ecd: string | null; header_pn: string; header_sn: string; /** WO customer (0097), tercetak di samping JO (4. JO / WO). */ header_wo?: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by?: string | null; approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
-  /** Isian tambahan (tidak dicetak). */ sq_id: string | null
   /** Jenis MT (lihat MT_KINDS). */ mt_kind: MtKind
   /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
   /** Keterangan bila Requirement = Others (diketik manual). */ requirement_other?: string
@@ -159,7 +157,7 @@ export interface PurchaseOrder {
   ship_attn: string; signer_name: string; signer_title: string
   /** AT-069: biaya tambahan (masuk Grand Total), Bill To / Ship To, External Ref, tick box dokumen yang wajib disertakan vendor. */
   shipping_cost: number; bank_fee: number; misc_charges: number; bill_lines: string[]; ship_lines: string[]; external_ref: string; delivery_docs: string[]
-  /** Isian tambahan (tidak dicetak). */ sq_id: string | null; project_name: string; project_code: string; pib_cn: string; ph_storage_cost: number
+  /** Isian tambahan (tidak dicetak). */ project_name: string; project_code: string; pib_cn: string; ph_storage_cost: number
   /** Biaya total IDR: kurs biaya (Rp per 1 mata uang PO) & biaya lain-lain (IDR). */ cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
 }
 export interface OtherCost { label: string; amount: number }
@@ -186,7 +184,7 @@ export interface RepairOrder {
   exp_shipper: string; exp_awb: string; exp_ship_date: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   /** Exim 0095 (IDR). */ imp_pib_no?: string; imp_pib_date?: string | null; imp_fob_pib?: number; imp_bm?: number; imp_ppn?: number; imp_pph?: number
   signer_name: string; signer_title: string
-  /** Isian tambahan (tidak dicetak). */ rq_id: string | null; pib_cn: string; ph_storage_cost: number
+  /** Isian tambahan (tidak dicetak). */ pib_cn: string; ph_storage_cost: number
   cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
 }
 export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number; mt_id?: string | null; mt_item_id?: string | null; /** rincian paket: harga ikut item utama di atasnya (0100) */ package_detail?: boolean }
@@ -223,7 +221,7 @@ export interface StockSummary {
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
   /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
   /** Jumlah stok tersedia seluruh PN alternate (Alt. PN) yang terdaftar di Master. */ qty_alt_available: number
-  /** Stok fisik eligible; qty_available = qty_onhand − qty_locked_mt − qty_reserved (0108). */ qty_onhand: number; qty_locked_mt: number; qty_reserved: number
+  /** Stok fisik eligible; qty_available = qty_onhand − qty_locked_mt (0112). */ qty_onhand: number; qty_locked_mt: number
 }
 /** MT yang mengunci stok suatu PN sejak stock check (0108). */
 export interface StockMtLock { mt_id: string; mt_no: string; stage: string; uom: string; qty: number; requested_by_name: string; checked_at: string | null; jo_no: string | null }
@@ -238,9 +236,6 @@ export interface StockAdjustment {
   created_by: string; created_by_name: string; created_at: string; decided_by_name: string; decided_at: string | null; decision_note: string
 }
 export interface StockAdjustmentItem { id: string; adjustment_id: string; line_no: number; lot_id: string; part_number_id: string; pn: string; description: string; lot_label: string; qty: number; qty_lot_before: number }
-/** Cadangan stok per PN per RQ/SQ (stock_reservation_list). */
-export interface StockReservation { part_number_id: string; pn: string; uom: string; quotation_id: string; quotation_no: string; customer: string; active: boolean; qty: number; note: string; updated_at: string }
-export interface StockBorrow { id: string; at: string; part_number_id: string; uom: string; qty: number; qty_open: number; borrower_quotation_id: string | null; lenders: string; doc_type: string; doc_id: string; doc_no: string; reason: string; created_by_name: string; repaid_at: string | null }
 
 export interface PickList {
   id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string | null; rn_id?: string | null; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
@@ -256,8 +251,6 @@ export interface DeliveryOrder {
   /** Tanggal barang diterima customer ("Date :" di atas Received by). */ received_date?: string | null
   /** DO ke vendor untuk RO (jenis Material). */
   ro_id: string | null
-  /** RQ/SQ yang dikirim dengan DO ini (opsional). */
-  quotation_id: string | null
 }
 export interface DoItem { id: string; do_id: string; line_no: number; part_number_id: string | null; us_component_id?: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 

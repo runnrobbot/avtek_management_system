@@ -24,17 +24,17 @@ export function SalesModulePanel() {
   }
   return (
     <Card title={<span className="inline-flex items-center gap-2"><Briefcase size={15} />Modul Sales (RQ/SQ)</span>}
-      subtitle="Saklar sementara untuk seluruh aplikasi. Data RQ/SQ lama tidak dihapus; menyalakan lagi mengembalikan semua alur seperti semula.">
+      subtitle="Saklar sementara untuk seluruh aplikasi. Data RQ/SQ tidak dihapus; menyalakan lagi menampilkan kembali halamannya.">
       <div className="flex items-center gap-3 rounded-xl border border-ink-200 px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-medium text-ink-900">Modul Sales {!on && <Badge tone="amber">nonaktif</Badge>}</p>
-          <p className="text-xs text-ink-500">Saat OFF: role Sales tidak dapat membuka halaman atau menjalankan aksi; menu RQ/SQ dan Laporan Biaya per Proyek disembunyikan untuk semua divisi; MT tidak dapat bersumber SQ/RQ; DO komponen customer merujuk US Component langsung.</p>
+          <p className="text-xs text-ink-500">Saat OFF: role Sales tidak dapat membuka halaman atau menjalankan aksi; menu RQ/SQ disembunyikan untuk semua divisi; MT tidak dapat bersumber SQ/RQ.</p>
         </div>
         <span className={`w-8 text-right text-xs font-semibold ${on ? 'text-brand-600' : 'text-ink-400'}`}>{on ? 'ON' : 'OFF'}</span>
         <Switch checked={on} disabled={busy} label="Modul Sales" onChange={(v) => setAsk(v)} />
       </div>
       <ConfirmDialog open={ask !== null} title={ask ? 'Aktifkan Modul Sales?' : 'Nonaktifkan Modul Sales?'} busy={busy} onClose={() => setAsk(null)} onConfirm={() => ask !== null && void apply(ask)}>
-        <p>{ask ? 'Menu RQ/SQ, role Sales, MT sumber SQ/RQ, dan DO RQ/SQ kembali tersedia.' : 'Semua alur yang berkaitan dengan Sales disembunyikan sampai saklar dinyalakan lagi. Pengguna Sales tidak dapat bekerja selama modul nonaktif.'}</p>
+        <p>{ask ? 'Menu RQ/SQ, role Sales, dan MT sumber SQ/RQ kembali tersedia.' : 'Semua alur yang berkaitan dengan Sales disembunyikan sampai saklar dinyalakan lagi. Pengguna Sales tidak dapat bekerja selama modul nonaktif.'}</p>
       </ConfirmDialog>
     </Card>
   )
@@ -80,7 +80,7 @@ export function PageAccessPanel() {
       </div>
       {m.error ? <ErrorState error={m.error} retry={m.reload} /> : m.loading && !m.data ? <Skeleton rows={6} /> : (
         <ul className="divide-y divide-ink-100 rounded-xl border border-ink-200">
-          {ACCESS_PAGES.filter((p) => !salesOff || (p.key !== 'quotation' && p.key !== 'project_cost')).map((p) => {
+          {ACCESS_PAGES.filter((p) => !salesOff || p.key !== 'quotation').map((p) => {
             const c = get(p.key); const on = !!c?.enabled
             return (
               <li key={p.key} className="flex items-center gap-3 px-4 py-3">

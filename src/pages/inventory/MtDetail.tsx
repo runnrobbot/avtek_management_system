@@ -8,7 +8,7 @@ import { must, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
-import { MT_REQUIREMENTS, mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PartNumber, type PickList, type Quotation } from '@/lib/types'
+import { MT_REQUIREMENTS, mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PartNumber, type PickList } from '@/lib/types'
 import { MtItemsTable } from '@/components/MtItemsModal'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -18,26 +18,24 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { PrintButton } from '@/print/PrintPreview'
-import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { MT_SOURCE_LABEL } from './MtList'
 import { PL_CATEGORIES } from '@/forms/dto'
 import { MtItemChanges } from '@/components/MtItemChanges'
 import { UomInput } from '@/components/Uom'
 import { NumberInput } from '@/components/ui/NumberInput'
 
-interface Data { sqNo: string | null; m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; q: Quotation | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
+interface Data { m: MaterialTicket; items: MtItem[]; jo: JobOrder | null; pls: PickList[]; pos: { po_id: string; purchase_orders: { no: string; status: string } | null }[]
   ros: { ro_id: string; repair_orders: { no: string; status: string } | null }[] }
-async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean, readRo: boolean): Promise<Data> {
+async function load(id: string, readPo: boolean, readPl: boolean, readRo: boolean): Promise<Data> {
   const m = await must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', id).single())
-  const [items, jo, q, pls, pos, ros] = await Promise.all([
+  const [items, jo, pls, pos, ros] = await Promise.all([
     must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', id).order('line_no')),
     m.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', m.jo_id).single()) : null,
-    m.quotation_id && readQ ? must<Quotation>(sb().from('quotations').select('*').eq('id', m.quotation_id).single()) : null,
     readPl ? must<PickList[]>(sb().from('pick_lists').select('*').eq('mt_id', id).order('created_at')) : [],
     readPo ? must<Data['pos']>(sb().from('po_items').select('po_id, purchase_orders(no, status)').eq('mt_id', id)) : [],
     readRo && m.mt_kind === 'RO' ? must<Data['ros']>(sb().from('ro_items').select('ro_id, repair_orders(no, status)').eq('mt_id', id)) : [],
   ])
-  return { m, items, jo, q, pls, pos, ros, sqNo: await quotationNo('SQ', m.sq_id) }
+  return { m, items, jo, pls, pos, ros }
 }
 
 interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
@@ -45,24 +43,24 @@ interface EditState { hd: { requirement: string; requirement_other: string; cust
 
 export default function MtDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session, pages } = useAuth(); const act = useAction()
-  const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'quotation'), canRead(role, 'ro')), [id, role])
+  const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'ro')), [id, role])
   const [check, setCheck] = useState<Record<string, { sys: number; all: number; v: number }> | null>(null)
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const [cancel, setCancel] = useState(false); const [unapp, setUnapp] = useState(false); const [close, setClose] = useState(false)
   const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; locked: number; remarks: string }> | null>(null)
-  const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[], borrow_reason: '' }); const [needBorrow, setNeedBorrow] = useState(false)
+  const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[] })
   // edit MT: pemilik mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
   // Purchasing mengubah PN / qty pembelian lewat pengajuan perubahan item (MtItemChanges).
   const [editReq, setEditReq] = useState(false); const [editOpen, setEditOpen] = useState(false)
   const [ed, setEd] = useState<EditState | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
-  const { m, items, jo, q, pls, pos, ros, sqNo } = data
+  const { m, items, jo, pls, pos, ros } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setUnapp(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
     try {
-      // stok bebas = Available − cadangan RQ/SQ lain − qty yang sudah dijanjikan ke MT lain (cadangan project MT ini tetap dapat dipakai)
+      // stok bebas = stok eligible − qty yang sudah dikunci MT lain
       // per PN + UOM (stok tidak dikonversi antar UOM)
       const fr = Object.fromEntries((await rpc<{ part_number_id: string; uom: string; available: number; free: number }[]>('mt_stock_free', { p_mt: m.id })).map((r) => [`${r.part_number_id}|${r.uom}`, r]))
       const used: Record<string, number> = {}
@@ -173,7 +171,6 @@ export default function MtDetail() {
           <KVGrid>
             <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO" v={m.header_wo || '-'} mono />
             <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
-            {m.quotation_id && <KV k="Quotation" v={q ? <Link className="text-brand-600 hover:underline" to={`/sales/q/${q.id}`}>{q.no}</Link> : 'Terhubung (tidak ada akses)'} />}
             <KV k="Stock check" v={fmtDateTime(m.checked_at)} /><KV k="Approved by" v={m.approved_by_name ? `${m.approved_by_name} · ${fmtDateTime(m.approved_at)}` : '-'} />
             {m.note && <KV k="Catatan" v={m.note} />}
           </KVGrid>
@@ -190,19 +187,17 @@ export default function MtDetail() {
             {pos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada PO.</p> : <ul className="divide-y divide-ink-100">{[...new Map(pos.map((p) => [p.po_id, p])).values()].map((p) => <li key={p.po_id}><Link to={`/purchasing/po/${p.po_id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.purchase_orders?.no ?? '-'}</DocNo><Badge>{p.purchase_orders?.status ?? '-'}</Badge></Link></li>)}</ul>}
           </Card>}
         </div>
-        <ExtraFieldsPanel canEdit={(isRequester || canDo(role, 'mt.approve')) && m.stage !== 'Closed' && m.stage !== 'Cancelled'} onSaved={reload} values={m}
-          save={(v) => ({ fn: 'mt_set_extra', args: { p_id: m.id, p: v } })} fields={[{ key: 'sq_id', label: 'SQ Number', type: 'quotation', qtype: 'SQ', qlabel: sqNo, hint: 'Referensi bila material dibeli untuk pesanan Sales (SQ). Hanya SQ yang sudah Approved.' }]} />
         <AttachmentsPanel docType="mt" docId={m.id} canUpload={canCreateMt(role, pages) || canDo(role, 'mt.approve')} />
         <AuditTrail docType="mt" docId={m.id} />
       </PageBody>
 
       <Modal open={!!check} onClose={() => setCheck(null)} size="lg" title="Stock check Store"
         footer={<><Button v="secondary" onClick={() => setCheck(null)}>Batal</Button><Button busy={act.busy} onClick={() => check && void run(() => rpc('mt_stock_check', { p_id: m.id, p_lines: Object.entries(check).map(([item_id, x]) => ({ item_id, qty_available: x.v })) }), 'Stock check dicatat; MT diteruskan ke Maintenance Manager.')}>Simpan & teruskan ke MM</Button></>}>
-        <p className="mb-3 text-[13px] text-ink-600">Stok eligible = status Available dan belum kedaluwarsa (Hold/Rejected/Expired tidak dihitung). Stok bebas = stok eligible dikurangi cadangan RQ/SQ lain dan qty yang sudah dijanjikan ke MT lain. Isi qty yang benar-benar tersedia berdasarkan pemeriksaan fisik; tidak boleh melebihi stok bebas. Setelah disimpan, qty ini dikunci untuk MT ini dan Available di Inventory Stock langsung berkurang.</p>
+        <p className="mb-3 text-[13px] text-ink-600">Stok eligible = status Available dan belum kedaluwarsa (Hold/Rejected/Expired tidak dihitung). Stok bebas = stok eligible dikurangi qty yang sudah dikunci MT lain. Isi qty yang benar-benar tersedia berdasarkan pemeriksaan fisik; tidak boleh melebihi stok bebas. Setelah disimpan, qty ini dikunci untuk MT ini dan Available di Inventory Stock langsung berkurang.</p>
         <div className="space-y-2">{items.map((i) => check?.[i.id] && (
           <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-4">
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom} · Qty balance setelah check {fmtQty(Math.max(0, check[i.id].sys - check[i.id].v))} {i.uom}</p></div>
-            <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)} {i.uom}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dicadangkan RQ/SQ lain / dijanjikan ke MT lain</span>}</p>
+            <p className="text-[13px]">Stok bebas: <b>{fmtQty(check[i.id].sys)} {i.uom}</b>{check[i.id].all > check[i.id].sys && <span className="block text-xs text-ink-500">dari {fmtQty(check[i.id].all)} Available; sisanya dikunci MT lain</span>}</p>
             <Field label="Qty tersedia">{(fid) => <NumberInput id={fid} value={check[i.id].v} onChange={(n) => setCheck({ ...check, [i.id]: { ...check[i.id], v: n } })} />}</Field>
           </div>))}</div>
       </Modal>
@@ -211,7 +206,7 @@ export default function MtDetail() {
         footer={<><Button v="secondary" onClick={() => setIssue(null)}>Batal</Button><Button busy={act.busy} disabled={!plHead.name.trim()} onClick={() => issue && void run(async () => {
           const lines = Object.entries(issue).filter(([, x]) => x.qty > 0).map(([mt_item_id, x]) => ({ mt_item_id, qty: x.qty, remarks: x.remarks }))
           if (!lines.length) throw new Error('Isi qty minimal satu item.')
-          const plId = await rpc<string>('pl_issue', { p_mt_id: m.id, p: plHead, p_lines: lines }).catch((e: Error) => { if (/dicadangkan/.test(e.message)) setNeedBorrow(true); throw e }); nav(`/picklists/${plId}`)
+          const plId = await rpc<string>('pl_issue', { p_mt_id: m.id, p: plHead, p_lines: lines }); nav(`/picklists/${plId}`)
         }, 'Pick List diterbitkan; stok berkurang dan tercatat di ledger.')}>Keluarkan material</Button></>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -221,9 +216,6 @@ export default function MtDetail() {
             <Field label="TAKE AT" hint="Kosong = jam sekarang">{(fid) => <input id={fid} type="time" className="input" value={plHead.take_at} onChange={(e) => setPlHead({ ...plHead, take_at: e.target.value })} />}</Field>
           </div>
           <div className="flex flex-wrap gap-2">{PL_CATEGORIES.map((c) => <label key={c} className="flex min-h-9 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12px]"><input type="checkbox" className="size-4 accent-brand-500" checked={plHead.categories.includes(c)} onChange={(e) => setPlHead({ ...plHead, categories: e.target.checked ? [...plHead.categories, c] : plHead.categories.filter((x) => x !== c) })} />{c}</label>)}</div>
-          {needBorrow && <Alert kind="warn" title="Pinjam stok cadangan project lain">
-            <p className="mb-2">Sebagian stok dicadangkan untuk RQ/SQ lain. Dalam keadaan darurat isi alasannya; pinjaman tercatat dan terganti otomatis saat pembelian untuk project MT ini datang.</p>
-            <input className="input" aria-label="Alasan pinjam" placeholder="Mis. AOG, menunggu PO" value={plHead.borrow_reason} onChange={(e) => setPlHead({ ...plHead, borrow_reason: e.target.value })} /></Alert>}
           {issue && Object.keys(issue).length === 0 && <Alert kind="info">Tidak ada saldo MT yang tersisa.</Alert>}
           {items.filter((i) => issue?.[i.id]).map((i) => { const x = issue![i.id]; return (
             <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-5">

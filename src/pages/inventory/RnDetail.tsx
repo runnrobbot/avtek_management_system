@@ -48,14 +48,14 @@ export default function RnDetail() {
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
-  const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; borrow_reason: string; qty: Record<string, number> } | null>(null)
+  const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; qty: Record<string, number> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
   const { r, items, comps, pdrs, temp, pls } = data
   const issueRn = () => pl && act.run(async () => {
     const lines = temp.filter((t) => (pl.qty[t.rn_item_id] ?? 0) > 0).map((t) => ({ rn_item_id: t.rn_item_id, qty: pl.qty[t.rn_item_id] }))
     if (!lines.length) { toast('error', 'Isi qty minimal satu item.'); return }
-    try { const plId = await rpc<string>('pl_issue_rn', { p_rn_id: r.id, p: { name: pl.name, wo: pl.wo, categories: pl.categories, borrow_reason: pl.borrow_reason }, p_lines: lines }); toast('success', 'Pick List lanjutan diterbitkan; stok sementara berkurang.'); nav(`/picklists/${plId}`) }
+    try { const plId = await rpc<string>('pl_issue_rn', { p_rn_id: r.id, p: { name: pl.name, wo: pl.wo, categories: pl.categories }, p_lines: lines }); toast('success', 'Pick List lanjutan diterbitkan; stok sementara berkurang.'); nav(`/picklists/${plId}`) }
     catch (e) { toast('error', (e as Error).message) }
   })
   const pdrOf = (i: RnItem) => pdrs.find((p) => p.rn_item_id === i.id)
@@ -122,7 +122,7 @@ export default function RnDetail() {
         </Card>
         <Card title="(8) Item & inspeksi" pad={false}><DataTable columns={cols} rows={items} /></Card>
         {r.source === 'RO' && (temp.length > 0 || pls.length > 0) && <Card title="Stok sementara RO (Pick List lanjutan)" subtitle="Barang yang masuk stok kembali lewat RN RO ini. Untuk barang customer (stok sementara), keluarkan lewat Pick List lanjutan agar stok kembali 0. Barang milik AVTEK cukup dibiarkan di stok."
-          actions={canDo(role, 'pl.rn') && temp.length > 0 ? <Button icon={ClipboardList} onClick={() => setPl({ name: '', wo: '', categories: [], borrow_reason: '', qty: Object.fromEntries(temp.map((t) => [t.rn_item_id, Number(t.qty_in_stock)])) })}>Buat Pick List lanjutan</Button> : undefined}>
+          actions={canDo(role, 'pl.rn') && temp.length > 0 ? <Button icon={ClipboardList} onClick={() => setPl({ name: '', wo: '', categories: [], qty: Object.fromEntries(temp.map((t) => [t.rn_item_id, Number(t.qty_in_stock)])) })}>Buat Pick List lanjutan</Button> : undefined}>
           {temp.length > 0 ? <ul className="divide-y divide-ink-100 text-[13px]">{temp.map((t) => <li key={t.rn_item_id} className="flex flex-wrap items-center gap-x-3 py-2"><span className="text-ink-500">{t.line_no}.</span><span className="font-mono">{t.pn}</span><span className="text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''}</span><span className="ml-auto">Sisa di stok <b className="tabular">{fmtQty(Number(t.qty_in_stock))} {t.uom}</b></span></li>)}</ul>
             : <p className="text-[13px] text-ink-500">Stok dari RN ini sudah 0.</p>}
           {pls.length > 0 && <p className="mt-3 text-[13px]">Pick List lanjutan: {pls.map((x, k) => <span key={x.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/picklists/${x.id}`}>{x.no}</Link></span>)}</p>}
@@ -144,7 +144,6 @@ export default function RnDetail() {
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{t.pn}</p><p className="text-xs text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''} · sisa {fmtQty(Number(t.qty_in_stock))} {t.uom}</p></div>
             <Field label="Qty keluar">{(fid) => <NumberInput id={fid} value={pl.qty[t.rn_item_id] ?? 0} onChange={(n) => setPl({ ...pl, qty: { ...pl.qty, [t.rn_item_id]: n } })} />}</Field>
           </div>)}
-          <Field label="Alasan pinjam stok cadangan (hanya bila diminta sistem)">{(fid) => <input id={fid} className="input" value={pl.borrow_reason} onChange={(e) => setPl({ ...pl, borrow_reason: e.target.value })} />}</Field>
         </div>}
       </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}

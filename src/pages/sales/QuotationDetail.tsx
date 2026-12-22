@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Ban, CheckCircle2, Eye, Flag, Link2, Pencil, RotateCcw, Send, Undo2, XCircle, PenLine } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo, canRead } from '@/lib/roles'
+import { canDo } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty, today } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
-import type { JobOrder, MaterialTicket, PartNumber, PnRequest, Quotation, QuotationForward, QuotationItem, QuotationRevision, QuotationStatus } from '@/lib/types'
+import type { PartNumber, PnRequest, Quotation, QuotationItem, QuotationRevision, QuotationStatus } from '@/lib/types'
 import { quoteNo } from '@/lib/quotation'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -18,26 +18,20 @@ import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
-import { ProductionProgress } from '@/components/ProductionProgress'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
-import { SqStockPanel } from '@/components/SqStockPanel'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
-  const [items, fwd, reqs, jos, mts] = await Promise.all([
+  const [items, reqs] = await Promise.all([
     must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')),
-    must<QuotationForward[]>(sb().from('quotation_forwards').select('*').eq('quotation_id', id).order('forwarded_at', { ascending: false })),
     must<PnRequest[]>(sb().from('pn_requests').select('*').eq('quotation_id', id)),
-    must<JobOrder[]>(sb().from('job_orders').select('*').eq('quotation_id', id)),
-    must<MaterialTicket[]>(sb().from('material_tickets').select('*').eq('quotation_id', id)),
   ])
   // pengajuan PN yang dipakai bersama (dibuat dari MT / quotation lain untuk PN yang sama)
   const shared = items.flatMap((i) => (i.pn_request_id && !reqs.some((r) => r.id === i.pn_request_id) ? [i.pn_request_id] : []))
   if (shared.length) reqs.push(...await must<PnRequest[]>(sb().from('pn_requests').select('*').in('id', shared)))
-  const linked = await rpc<{ doc: 'po' | 'ro' | 'mt' | 'do'; id: string; no: string; status: string; doc_date: string }[]>('quotation_linked_docs', { p_id: id }).catch(() => [])
   const revs = await must<QuotationRevision[]>(sb().from('quotation_revisions').select('*').eq('quotation_id', id).order('rev', { ascending: false })).catch(() => [] as QuotationRevision[])
-  return { q, items, fwd, reqs, jos, mts, linked, revs }
+  return { q, items, reqs, revs }
 }
 
 export default function QuotationDetail() {
@@ -51,7 +45,7 @@ export default function QuotationDetail() {
   const [fin, setFin] = useState<'close' | 'reopen' | null>(null); const [view, setView] = useState<QuotationRevision | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Quotation tidak ditemukan.')} retry={reload} /></PageBody>
-  const { q, items, reqs, jos, mts, linked, revs } = data
+  const { q, items, reqs, revs } = data
   const qno = quoteNo(q); const closed = !!q.closed_at
   const sales = canDo(role, 'quotation.manage')
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setWoOpen(false); setLink(null); setSignOpen(false); setFin(null); reload() } catch (e) { toast('error', (e as Error).message) } })
@@ -99,9 +93,8 @@ export default function QuotationDetail() {
         <Card><Stepper steps={steps} /></Card>
         {q.status === 'Draft' && unlinked.length > 0 && <Alert kind={unlinked.some((i) => i.pn_status === 'Rejected') ? 'error' : 'warn'} title={`${unlinked.length} PN baru belum disetujui Engineering`}>
           Quotation dapat dikirim ke customer setelah Engineering mendaftarkan PN tersebut di Master Part Number (menu Pengajuan PN). PN yang ditolak diubah lewat tombol Ubah: pilih PN dari Master atau perbaiki PN.</Alert>}
-        {q.status === 'Submitted' && <Alert kind="info" title="Menunggu approval customer">Quotation belum menjadi pekerjaan produksi. Data tetap di proses Sales sampai approval dicatat.</Alert>}
-        {q.status === 'Approved' && unlinked.length > 0 && <Alert kind="warn" title={`${unlinked.length} PN belum terdaftar di Master`}>Pengajuan sudah diteruskan ke Engineering. Penerusan ke produksi menunggu PN terdaftar, atau Sales menautkan baris ke PN yang sudah ada.</Alert>}
-        {q.type === 'SQ' && !closed && (q.status === 'Draft' || q.status === 'Submitted' || q.status === 'Approved') && <SqStockPanel qid={q.id} status={q.status} stamp={q.updated_at} />}
+        {q.status === 'Submitted' && <Alert kind="info" title="Menunggu approval customer">Catat approval beserta No. WO customer setelah customer menyetujui.</Alert>}
+        {q.status === 'Approved' && unlinked.length > 0 && <Alert kind="warn" title={`${unlinked.length} PN belum terdaftar di Master`}>Pengajuan sudah diteruskan ke Engineering. Sales juga dapat menautkan baris ke PN yang sudah ada.</Alert>}
         <Card title="Informasi quotation">
           <KVGrid>
             <KV k="Jenis" v={q.type} /><KV k="Tanggal" v={fmtDate(q.quote_date)} /><KV k="Customer" v={q.customer_snapshot.name} />
@@ -129,22 +122,9 @@ export default function QuotationDetail() {
           </dl>
         </Card>
         <CurrencyPanel doc="quotation" id={q.id} currency={q.currency} printCur={q.print_currency} rate={q.fx_rate} printRate={q.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Dokumen lanjutan">
-            <div className="space-y-3 text-[13px]">
-              {jos.length === 0 && mts.length === 0 && linked.length === 0 && <p className="text-ink-500">Belum ada dokumen yang merujuk quotation ini.</p>}
-              {linked.map((d) => <p key={d.doc + d.id}>{d.doc === 'po' ? 'Purchase Order' : d.doc === 'ro' ? 'Repair Order' : d.doc === 'do' ? 'Delivery Order' : 'Material Ticket'}{' '}
-                {canRead(role, d.doc) ? <Link className="font-mono text-brand-600 hover:underline" to={d.doc === 'mt' ? `/mt/${d.id}` : d.doc === 'do' ? `/delivery/${d.id}` : `/purchasing/${d.doc}/${d.id}`}>{d.no}</Link> : <span className="font-mono font-semibold">{d.no}</span>}{' '}
-                <Badge>{d.status}</Badge> <span className="text-xs text-ink-500">{fmtDate(d.doc_date)}</span></p>)}
-              {jos.map((j) => <p key={j.id}>Job Order <Link className="font-mono text-brand-600 hover:underline" to={`/jo/${j.id}`}>{j.jo_no}</Link></p>)}
-              {mts.map((m) => <p key={m.id}>Material Ticket <Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link> <Badge>{m.stage}</Badge></p>)}
-            </div>
-          </Card>
-          <Card title="Pengajuan PN ke Engineering">
-            {reqs.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada.</p> : <ul className="space-y-2 text-[13px]">{reqs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><DocNo>{r.pn}</DocNo><span>{r.description}</span><Badge>{r.status}</Badge>{r.response_note && <span className="text-ink-500">· {r.response_note}</span>}</li>)}</ul>}
-          </Card>
-        </div>
-        <ProductionProgress kind="quotation" id={q.id} />
+        <Card title="Pengajuan PN ke Engineering">
+          {reqs.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada.</p> : <ul className="space-y-2 text-[13px]">{reqs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><DocNo>{r.pn}</DocNo><span>{r.description}</span><Badge>{r.status}</Badge>{r.response_note && <span className="text-ink-500">· {r.response_note}</span>}</li>)}</ul>}
+        </Card>
         <Card title="Tanda tangan">
           <div className="grid gap-4 sm:grid-cols-2 text-[13px]">
             <div><p className="mb-1 text-xs font-semibold text-ink-700">Authorized Signature</p>{q.prepared_signature ? <img src={q.prepared_signature} alt="Tanda tangan Sales" className="h-20 max-w-60 object-contain" /> : <p className="text-ink-500">Belum ada tanda tangan digital.</p>}<p className="mt-1">{q.prepared_by_name}{q.prepared_by_title && <span className="text-ink-500"> · {q.prepared_by_title}</span>}</p></div>
@@ -189,7 +169,7 @@ export default function QuotationDetail() {
           if (csig) await rpc('quotation_customer_sign', { p_id: q.id, p_name: signer, p_signature: csig })
         }, 'Approval customer dicatat.')}>Simpan approval</Button></>}>
         <div className="space-y-3">
-          <Field label="No. WO Customer / Kontrak" required hint="Nomor WO / PO / kontrak dari customer. Tercetak di bawah Approved by Customer dan menjadi kunci laporan biaya proyek. Unggah buktinya pada Dokumen pendukung.">{(fid) => <input id={fid} className="input" value={apRef} onChange={(e) => setApRef(e.target.value)} />}</Field>
+          <Field label="No. WO Customer / Kontrak" required hint="Nomor WO / PO / kontrak dari customer. Tercetak di bawah Approved by Customer. Unggah buktinya pada Dokumen pendukung.">{(fid) => <input id={fid} className="input" value={apRef} onChange={(e) => setApRef(e.target.value)} />}</Field>
           <Field label="Tanggal WO / approval" required>{(fid) => <input id={fid} type="date" className="input" value={apDate} onChange={(e) => setApDate(e.target.value)} />}</Field>
           <Field label="Nama penanda tangan customer" hint="Wajib bila menambahkan tanda tangan.">{(fid) => <input id={fid} className="input" value={signer} onChange={(e) => setSigner(e.target.value)} />}</Field>
           <SignaturePad label="Tanda tangan digital customer (opsional)" value={csig} onChange={setCsig} />

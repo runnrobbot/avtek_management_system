@@ -8,11 +8,11 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { MT_KINDS_BY_SOURCE, canCreateMt, mtSources, salesOn } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
-import { MAT_CATEGORIES, MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber, type Quotation, type QuotationItem } from '@/lib/types'
+import { MAT_CATEGORIES, MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
-import { JoPicker, PnPicker, QuotationPicker } from '@/components/shared'
+import { JoPicker, PnPicker } from '@/components/shared'
 import { MT_SOURCE_LABEL } from './MtList'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
@@ -37,12 +37,11 @@ export default function MtForm() {
   const lock = MT_KINDS.find((k) => k.value === kind)?.lock
   // Priority diganti Requirement (Repair / Support / RO / Inspection / Sales / Others); kolom Notes dihapus — catatan per item lewat Remarks
   const [unit, setUnit] = useState(''); const [reqOther, setReqOther] = useState(''); const [ecd, setEcd] = useState('')
-  const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
-  // AT-011R2: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO / quotation, tetap dapat diubah
+  const [jo, setJo] = useState<JobOrder | null>(null)
+  // AT-011R2: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO, tetap dapat diubah
   const [requirement, setRequirement] = useState<MtRequirement | ''>('')
   const [hd, setHd] = useState({ customer: '', description: '', header_pn: '', header_sn: '', header_wo: '' })
   const pickJo = (j: JobOrder | null) => { setJo(j); if (j) setHd({ customer: j.customer_name || hd.customer, description: j.part_description, header_pn: j.pn, header_sn: j.sn, header_wo: j.cust_ro || hd.header_wo }) }
-  const pickQuote = (q: Quotation | null) => { setQuote(q); if (q) setHd((x) => ({ ...x, customer: x.customer || (q.customer_snapshot?.name ?? ''), header_wo: x.header_wo || (q.customer_approval_ref ?? '') })) }
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).neq('code', 'SUP').order('code')).catch(() => []), [])
   const hasSeries = (series.data?.length ?? 0) > 0
@@ -54,35 +53,9 @@ export default function MtForm() {
     catch (e) { setPnErr((e as Error).message) }
   })
   useEffect(() => { if (source && !hasSeries) setUnit(UNIT_DEFAULT[source]) }, [source, hasSeries])
-  // dari halaman quotation: muat quotation & itemnya sebagai usulan baris MT (PN di luar Master masuk sebagai PN baru / PENDING)
-  useEffect(() => {
-    const qid = sp.get('quotation'); if (!qid || !salesOn()) return
-    void (async () => {
-      // lewat RPC (0083): Store / Production tidak punya akses baca tabel quotation
-      const one = async (t: 'RQ' | 'SQ') => (await rpc<Quotation[]>('mt_quote_options', { p_type: t, p_search: '', p_id: qid }))[0]
-      const q = (await one('SQ')) ?? (await one('RQ'))
-      if (!q) throw new Error('Quotation tidak ditemukan atau belum disetujui customer.')
-      pickQuote(q); await fillFromQuote(q)
-    })().catch((e: Error) => setErr(e.message))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const fillFromQuote = async (q: Quotation | null) => {
-    if (!q) return
-    // baris quotation tanpa harga lewat RPC (0083); data Master PN dibaca terpisah (semua role boleh membaca Master PN)
-    const raw = await rpc<Pick<QuotationItem, 'part_number_id' | 'pn' | 'description' | 'qty' | 'uom'>[]>('mt_quote_lines', { p_id: q.id })
-    const ids = [...new Set(raw.map((i) => i.part_number_id).filter((x): x is string => !!x))]
-    const pns = new Map((ids.length ? await must<PartNumber[]>(sb().from('part_numbers').select('*').in('id', ids)) : []).map((p) => [p.id, p]))
-    const items = raw.map((i) => ({ ...i, qty: Number(i.qty), part_numbers: i.part_number_id ? pns.get(i.part_number_id) ?? null : null }))
-    const ls = items.filter((i) => i.part_numbers || i.pn.trim()).map((i) => i.part_numbers
-      ? { ...blank(), pn: i.part_numbers, uom: i.uom || i.part_numbers.uom, qty: i.qty }
-      : { ...blank(), newPn: { ...blankPn(), pn: i.pn.trim(), description: i.description, uom: i.uom || 'Each' }, qty: i.qty })
-    if (ls.length) setLines(ls)
-    const nNew = ls.filter((l) => l.newPn).length
-    if (nNew) setErr(`${nNew} item quotation belum terdaftar di Master PN; baris tersebut akan berstatus PENDING sampai diverifikasi Engineering.`)
-  }
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
-  // stok bebas per PN + UOM = stok fisik − dikunci MT lain − cadangan RQ/SQ lain (UOM otomatis dari PN, dapat diganti)
-  const loadAvail = async (i: number, p: PartNumber, uom: string) => { try { const a = await rpc<number>('stock_free', { p_pn: p.id, p_uom: uom || p.uom, p_quotation: quote?.id ?? jo?.quotation_id ?? null }); setLines((x) => x.map((l, k) => (k === i && l.pn?.id === p.id && (l.uom || p.uom) === (uom || p.uom) ? { ...l, avail: a } : l))) } catch { /* info stok opsional */ } }
+  // stok bebas per PN + UOM = stok fisik − dikunci MT lain (UOM otomatis dari PN, dapat diganti)
+  const loadAvail = async (i: number, p: PartNumber, uom: string) => { try { const a = await rpc<number>('stock_free', { p_pn: p.id, p_uom: uom || p.uom }); setLines((x) => x.map((l, k) => (k === i && l.pn?.id === p.id && (l.uom || p.uom) === (uom || p.uom) ? { ...l, avail: a } : l))) } catch { /* info stok opsional */ } }
   const pickPn = async (i: number, p: PartNumber | null) => {
     setL(i, { pn: p, uom: p?.uom ?? '', avail: undefined })
     if (p) await loadAvail(i, p, p.uom)
@@ -106,11 +79,10 @@ export default function MtForm() {
     if (requirement === 'Others' && !reqOther.trim()) return setErr('Requirement Others wajib diisi keterangannya.')
     if (!lock && !/^[A-Z]{2,5}$/.test(unit)) return setErr(hasSeries ? 'Pilih seri / kode unit MT terlebih dahulu.' : 'Kode unit wajib 2–5 huruf kapital.')
     if (!lock && unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.')
-    if ((source === 'SQ' || source === 'RQ') && !quote) return setErr(`Pilih ${source} yang sudah disetujui customer.`)
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
     try {
-      const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, requirement_other: requirement === 'Others' ? reqOther.trim() : '', ...hd, unit_code: lock ?? unit, quotation_id: quote?.id ?? null, jo_id: jo?.id ?? null, ecd: ecd || null },
+      const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, requirement_other: requirement === 'Others' ? reqOther.trim() : '', ...hd, unit_code: lock ?? unit, jo_id: jo?.id ?? null, ecd: ecd || null },
         p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id, uom: l.uom || l.pn!.uom }), qty: l.qty, sn: l.sn.trim(), remarks: l.remarks })) })
       toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -126,7 +98,7 @@ export default function MtForm() {
         </Card>
         <Card title="Header">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { const s = e.target.value as MtSource; setSource(s); setQuote(null); if (kind && !MT_KINDS_BY_SOURCE[s].includes(kind)) setKind('') }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
+            <Field label="Sumber permintaan" required>{(id) => <select id={id} className="input" value={source} onChange={(e) => { const s = e.target.value as MtSource; setSource(s); if (kind && !MT_KINDS_BY_SOURCE[s].includes(kind)) setKind('') }}>{sources.map((s) => <option key={s} value={s}>{MT_SOURCE_LABEL[s]}</option>)}</select>}</Field>
             <Field label="Jenis MT" required hint={kind === 'Support' ? 'Tools, test bench, pendukung produksi. Nomor: MT.SUP.0001/MM/YY/<SERI>' : kind === 'RO' ? 'Barang transit untuk diservis vendor: tanpa stock check, dapat ditarik ke Repair Order setelah approval MM. Nomor: MT.0001/MM/YY/RO' : lock ? `Nomor: MT.0001/MM/YY/${lock}` : kind === 'Repair' ? 'Nomor: MT.0001/MM/YY/<SERI>' : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value as MtKind | '')}><option value="">Pilih jenis MT…</option>{MT_KINDS.filter((k) => source && MT_KINDS_BY_SOURCE[source].includes(k.value)).map((k) => <option key={k.value} value={k.value}>{k.value}</option>)}</select>}</Field>
             <Field label="Seri MT (kode unit)" required hint={lock ? `Dikunci otomatis untuk jenis ${kind}.` : hasSeries ? 'Pilih seri sebelum melanjutkan.' : 'Kode unit 2–5 huruf, mis. PRP, BRK, AVI.'}>{(id) => lock
               ? <input id={id} className="input font-mono" value={lock} disabled readOnly />
@@ -135,10 +107,9 @@ export default function MtForm() {
               : <input id={id} className="input uppercase" maxLength={5} value={unit} onChange={(e) => setUnit(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="PRP / BRK / AVI" />}</Field>
             <Field label="3. Requirement" required hint={requirement ? undefined : 'Wajib dipilih sebelum melanjutkan.'}>{(id) => <select id={id} className="input" value={requirement} onChange={(e) => setRequirement(e.target.value as MtRequirement | '')}><option value="">Pilih requirement…</option>{MT_REQUIREMENTS.filter((r) => r !== 'Sales' || salesOn() || requirement === 'Sales').map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
             {requirement === 'Others' && <Field label="Keterangan Others" required hint="Diketik manual, ikut tercetak.">{(id) => <input id={id} className="input" maxLength={100} value={reqOther} onChange={(e) => setReqOther(e.target.value)} placeholder="mis. KALIBRASI" />}</Field>}
-            {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint={source === 'SQ' ? 'Hanya SQ yang disetujui customer dan belum dipakai MT aktif lain (satu SQ untuk satu MT).' : 'Hanya quotation yang disetujui customer.'} className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} forMt value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
-            <Field label="WO" hint="WO customer, terisi otomatis dari Customer RO/WO JO (atau WO customer SQ/RQ). Tercetak di samping nomor JO (4. JO / WO)." className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input font-mono" maxLength={200} value={hd.header_wo} onChange={(e) => setHd({ ...hd, header_wo: e.target.value })} />}</Field>
-            <Field label="5. Customer" hint="Terisi otomatis dari JO / quotation." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
+            <Field label="WO" hint="WO customer, terisi otomatis dari Customer RO/WO JO. Tercetak di samping nomor JO (4. JO / WO)." className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input font-mono" maxLength={200} value={hd.header_wo} onChange={(e) => setHd({ ...hd, header_wo: e.target.value })} />}</Field>
+            <Field label="5. Customer" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
             <Field label="6. Description" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.description} onChange={(e) => setHd({ ...hd, description: e.target.value })} />}</Field>
             <Field label="7. Part Number" hint="Terisi otomatis dari JO." className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={hd.header_pn} onChange={(e) => setHd({ ...hd, header_pn: e.target.value })} />}</Field>
             <Field label="7. SN" className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={hd.header_sn} onChange={(e) => setHd({ ...hd, header_sn: e.target.value })} />}</Field>

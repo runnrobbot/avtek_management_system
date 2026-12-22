@@ -8,7 +8,7 @@ import { attachmentUrl, listAttachments, must, rpc, uploadAttachment } from '@/s
 import { bytes, fmtDateTime } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/roles'
 import { searchTerm } from '@/lib/rules'
-import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Quotation, Vendor } from '@/lib/types'
+import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Vendor } from '@/lib/types'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Skeleton } from './ui/primitives'
 import { AsyncCombobox, type Option } from './ui/Combobox'
 import { Modal, useToast } from './ui/overlay'
@@ -190,26 +190,6 @@ export function JoPicker({ value, label, onChange, id, openOnly = true }: { valu
     return rows.map((j) => ({ value: j.id, label: j.jo_no, sub: `${j.customer_name} · ${j.part_description} ${j.sn ? '· SN ' + j.sn : ''}` }))
   }, [openOnly])
   return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder="Cari nomor JO…" />
-}
-/** `forMt`: pemilih di Buat MT lewat RPC mt_quote_options (0083) agar Store / Production dapat memilih tanpa akses halaman Quotation;
-    hanya Approved; SQ yang sama yang sudah dipakai MT aktif disembunyikan (satu SQ untuk satu MT aktif). */
-export function QuotationPicker({ type, value, label, onChange, id, approvedOnly = true, forMt = false }: { type: 'RQ' | 'SQ'; value: string | null; label?: string; onChange: (q: Quotation | null) => void; id?: string; approvedOnly?: boolean; forMt?: boolean }) {
-  const cache = useRef(new Map<string, Quotation>())
-  const search = useCallback(async (q: string): Promise<Option[]> => {
-    let rows: Quotation[]
-    if (forMt) {
-      rows = await rpc<Quotation[]>('mt_quote_options', { p_type: type, p_search: q.trim() })
-    } else {
-      let r = sb().from('quotations').select('*').eq('type', type).order('created_at', { ascending: false }).limit(30)
-      if (approvedOnly) r = r.eq('status', 'Approved')
-      const s = searchTerm(q); if (s) r = r.or(`no.ilike.*${s}*,subject.ilike.*${s}*`)
-      rows = await must<Quotation[]>(r)
-    }
-    rows.forEach((x) => cache.current.set(x.id, x))
-    return rows.map((x) => ({ value: x.id, label: x.no, sub: [x.customer_snapshot.name, x.type === 'SQ' ? x.subject : '', x.status].filter(Boolean).join(' · ') }))
-  }, [type, approvedOnly, forMt])
-  return <AsyncCombobox id={id} value={value} label={label} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)} placeholder={`Cari ${type} (Approved)…`}
-    emptyHint={forMt && type === 'SQ' ? 'Tidak ada SQ Approved yang cocok dan belum dipakai MT lain.' : `Tidak ada ${type} berstatus Approved yang cocok.`} />
 }
 
 export const DocNo = ({ children }: { children: string }) => <span className="font-mono text-[12.5px] font-medium text-ink-900">{children}</span>

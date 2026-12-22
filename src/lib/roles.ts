@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, customer: ALL, vendor: ALL,
@@ -29,7 +29,6 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'proje
   so: ['store', 'maintenance_manager'],
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
-  project_cost: ['maintenance_manager'],      // laporan Finance: bawaan MM, dapat dibuka per divisi
   any: ALL,                                   // Dashboard, Audit Trail, Profil
 }
 
@@ -65,7 +64,6 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'jo', label: 'Job Order (AT-009)' },
   { key: 'qs', label: 'Quality System (6 register)' },
   { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
-  { key: 'project_cost', label: 'Laporan Biaya per Proyek (RQ/SQ)', note: 'Menampilkan nilai jual RQ/SQ dan harga PO/RO.' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 
@@ -73,9 +71,9 @@ export type PageAccess = Partial<Record<string, boolean>> | null
    dan disimpan di sini agar canRead/canDo di seluruh aplikasi ikut menyembunyikan alur Sales saat OFF. */
 let salesModule = true
 export const setSalesModule = (on: boolean) => { salesModule = on }
-/** Modul Sales (RQ/SQ) aktif? Saat OFF: halaman RQ/SQ & Laporan Biaya Proyek tersembunyi, MT tanpa sumber SQ/RQ, DO komponen merujuk US Component. */
+/** Modul Sales (RQ/SQ) aktif? Saat OFF: halaman RQ/SQ tersembunyi dan MT tanpa sumber SQ/RQ. */
 export const salesOn = () => salesModule
-const SALES_PAGES = new Set<string>(['quotation', 'project_cost'])
+const SALES_PAGES = new Set<string>(['quotation'])
 const SALES_ACTIONS = new Set<string>(['quotation.manage'])
 
 /** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */
@@ -100,7 +98,7 @@ export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =
 export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
 /** Sumber MT yang tersedia (SQ/RQ disembunyikan saat Modul Sales OFF). */
 export const mtSources = (): MtSource[] => (salesModule ? MT_SOURCES : MT_SOURCES.filter((s) => s !== 'SQ' && s !== 'RQ'))
-/** Jenis MT per sumber: Production → Repair/Support/RO/Inspection · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
+/** Jenis MT per sumber: Production → Repair/Support/RO · Store → Support · Project SQ → Sales · Project RQ → Inspection. */
 export const MT_KINDS_BY_SOURCE: Record<MtSource, MtKind[]> = {
-  PRODUCTION: ['Repair', 'Support', 'RO', 'Inspection'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
+  PRODUCTION: ['Repair', 'Support', 'RO'], FLOATING: ['Support'], SQ: ['Sales'], RQ: ['Inspection'], PPIC_HANGAR: [], PPIC_WORKSHOP: [],
 }

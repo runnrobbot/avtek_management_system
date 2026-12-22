@@ -16,11 +16,11 @@ interface PoRow { id: string; no: string; po_date: string; status: string; vendo
 interface RoRow { id: string; no: string; ro_date: string; status: string; vendor_name: string; exp_awb: string; imp_awb: string; qty: number; qty_received: number }
 interface MatBlock { mts: MtRow[]; pick_lists: PlRow[]; pos: PoRow[] }
 export interface JoBlock extends MatBlock {
-  jo: { id: string; jo_no: string; jo_date: string; ecd: string | null; status: string; shop: string; customer_name: string; part_description: string; pn: string; sn: string; main_work: string; quotation_id: string | null; quotation_no: string | null }
+  jo: { id: string; jo_no: string; jo_date: string; ecd: string | null; status: string; shop: string; customer_name: string; part_description: string; pn: string; sn: string; main_work: string }
   us: { id: string; status: string; svc: string; mh_plan: number; mh_actual: number; stage_note: string; target_svc: string | null; description: string; sn: string } | null
   ros: RoRow[]; pdrs: { id: string; no: string; pdr_date: string; status: string; part_name: string; pn: string }[]; dos: { id: string; no: string; do_date: string; deliver_to: string }[]
 }
-interface Progress { jobs: JoBlock[]; direct: MatBlock | null }
+interface Progress { jobs: JoBlock[] }
 
 const OPEN_DOC = ['Issued', 'Partially Received']
 const isLate = (j: JoBlock['jo'], us: JoBlock['us']) => j.status === 'Open' && !!j.ecd && j.ecd < new Date().toISOString().slice(0, 10) && us?.status !== 'Delivered'
@@ -69,16 +69,11 @@ function Material({ b }: { b: MatBlock }) {
   </>
 }
 
-function JoCard({ b, showJo }: { b: JoBlock; showJo: boolean }) {
+function JoCard({ b }: { b: JoBlock }) {
   const late = isLate(b.jo, b.us)
   return (
     <div className="space-y-4 rounded-xl border border-ink-200 p-4">
-      {showJo && <div className="flex flex-wrap items-center gap-2">
-        <Doc to={`/jo/${b.jo.id}`} read="jo">{`JO ${b.jo.jo_no}`}</Doc><Badge>{b.jo.status}</Badge><Badge tone={b.jo.shop === 'Hangar' ? 'dark' : 'brand'}>{b.jo.shop === 'Hangar' ? 'Hangar' : 'Bizhub'}</Badge>
-        <span className="text-[12.5px] text-ink-600">{b.jo.part_description}{b.jo.sn && ` · S/N ${b.jo.sn}`}</span>
-        <span className={`ml-auto text-[12.5px] ${late ? 'font-semibold text-signal-600' : 'text-ink-500'}`}>ECD {fmtDate(b.jo.ecd)}{late && ' · terlambat'}</span>
-      </div>}
-      {!showJo && late && <p className="text-[12.5px] font-semibold text-signal-600">Melewati ECD {fmtDate(b.jo.ecd)}.</p>}
+      {late && <p className="text-[12.5px] font-semibold text-signal-600">Melewati ECD {fmtDate(b.jo.ecd)}.</p>}
       <Stepper steps={joSteps(b)} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Group title="US Component" empty={!b.us}>{b.us && <>
@@ -95,22 +90,13 @@ function JoCard({ b, showJo }: { b: JoBlock; showJo: boolean }) {
   )
 }
 
-/** Panel "Progres Produksi": dari JO (apa yang dikerjakan) atau dari RQ/SQ (apa saja yang berjalan di produksi). Tanpa harga. */
-export function ProductionProgress({ kind, id }: { kind: 'jo' | 'quotation'; id: string }) {
-  const { data, error, loading, reload } = useAsync(async () => (await rpc<Progress | null>('production_progress', { p_kind: kind, p_id: id })) ?? { jobs: [], direct: null }, [kind, id])
-  const direct = data?.direct && (data.direct.mts.length || data.direct.pos.length || data.direct.pick_lists.length) ? data.direct : null
+/** Panel "Progres Produksi" pada JO: apa yang dikerjakan, dari MT sampai pengiriman. Tanpa harga. */
+export function ProductionProgress({ id }: { id: string }) {
+  const { data, error, loading, reload } = useAsync(async () => (await rpc<Progress | null>('production_progress', { p_kind: 'jo', p_id: id })) ?? { jobs: [] }, [id])
   return (
-    <Card title={<span className="inline-flex items-center gap-2"><Factory size={15} />Progres Produksi</span>}
-      subtitle={kind === 'jo' ? 'Pekerjaan dan material untuk JO ini, dari MT sampai pengiriman.' : 'RQ/SQ tidak wajib untuk produksi. Bagian ini menampilkan pekerjaan produksi yang terhubung dengan quotation ini.'}>
+    <Card title={<span className="inline-flex items-center gap-2"><Factory size={15} />Progres Produksi</span>} subtitle="Pekerjaan dan material untuk JO ini, dari MT sampai pengiriman.">
       {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={3} /> : (
-        <div className="space-y-4">
-          {data!.jobs.map((b) => <JoCard key={b.jo.id} b={b} showJo={kind === 'quotation'} />)}
-          {direct && <div className="space-y-3 rounded-xl border border-ink-200 p-4">
-            <p className="text-[13px] font-semibold text-ink-800">Material langsung dari quotation (tanpa JO)</p>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><Material b={direct} /></div>
-          </div>}
-          {!data!.jobs.length && !direct && <p className="text-[13px] text-ink-500">Belum ada JO atau material produksi yang terhubung dengan quotation ini.</p>}
-        </div>
+        <div className="space-y-4">{data!.jobs.map((b) => <JoCard key={b.jo.id} b={b} />)}</div>
       )}
     </Card>
   )

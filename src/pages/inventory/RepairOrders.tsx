@@ -8,7 +8,6 @@ import { listAll, must, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
 import { CostPanel } from '@/components/CostPanel'
-import { ExtraFieldsPanel, quotationNo } from '@/components/ExtraFieldsPanel'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { poDiscOf, roTotals, vendorLines } from '@/lib/rules'
@@ -212,12 +211,11 @@ function RoDetail() {
     const comp = r.us_component_id ? await must<UsComponent>(sb().from('us_components').select('*').eq('id', r.us_component_id).single()) : null
     const mts = await must<{ mt_id: string; material_tickets: { no: string } | null }[]>(sb().from('ro_items').select('mt_id, material_tickets(no)').eq('ro_id', id).not('mt_id', 'is', null))
     const dos = canRead(role, 'do') ? await must<{ id: string; no: string; do_date: string }[]>(sb().from('delivery_orders').select('id, no, do_date').eq('ro_id', id).order('created_at')) : null
-    const rqNo = await quotationNo('RQ', r.rq_id)
-    return { r, items, comp, dos, rqNo, mts: [...new Map(mts.map((x) => [x.mt_id, x.material_tickets?.no ?? '-'])).entries()] }
+    return { r, items, comp, dos, mts: [...new Map(mts.map((x) => [x.mt_id, x.material_tickets?.no ?? '-'])).entries()] }
   }, [id, role])
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RO tidak ditemukan.')} retry={reload} /></PageBody>
-  const { r, items, comp, dos, rqNo, mts } = data
+  const { r, items, comp, dos, mts } = data
   const tot = roTotals(items, r.vat_rate, r.discount)
   const cols: Column<RoItem>[] = [
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
@@ -253,9 +251,6 @@ function RoDetail() {
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
         <EximPanel doc="ro" id={r.id} />
         <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} />
-        <ExtraFieldsPanel canEdit={false} onSaved={reload} values={r} currency={r.currency || 'IDR'} save={(v) => ({ fn: 'po_ro_set_extra', args: { p_doc: 'ro', p_id: r.id, p: v } })} fields={[
-          { key: 'rq_id', label: 'RQ No.', type: 'quotation', qtype: 'RQ', qlabel: rqNo, hint: 'Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut.' },
-        ]} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
         <AuditTrail docType="ro" docId={r.id} />
       </PageBody>

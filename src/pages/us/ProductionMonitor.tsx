@@ -14,7 +14,7 @@ import { LegacyRegister, ProgressBoard } from './ProgressBoard'
 /** Baris RPC production_monitor: satu per JO, tanpa harga. */
 interface MonitorRow {
   id: string; jo_no: string; jo_date: string; ecd: string; status: 'Open' | 'Closed'; shop: ShopLine; customer_name: string; part_description: string; pn: string; sn: string; main_work: string
-  quotation_id: string | null; quotation_no: string | null; us_component_id: string | null; us_status: string | null; mh_plan: number | null; mh_actual: number | null
+  us_component_id: string | null; us_status: string | null; mh_plan: number | null; mh_actual: number | null
   mt_total: number; mt_waiting: number; mt_approved: number; mt_closed: number; po_open: number; ro_open: number; pdr_open: number; delivered: boolean; late: boolean
 }
 type Kpi = 'late' | 'mt' | 'buy' | 'pdr' | ''
@@ -32,13 +32,12 @@ export default function ProductionMonitor() {
   const base = useMemo(() => (data ?? []).filter((r) => !shop || r.shop === shop), [data, shop])
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase(); const k = KPIS.find((x) => x.key === kpi)
-    return base.filter((r) => (!k || k.test(r)) && (!s || [r.jo_no, r.customer_name, r.part_description, r.pn, r.sn, r.quotation_no ?? '', r.main_work].some((v) => v.toLowerCase().includes(s))))
+    return base.filter((r) => (!k || k.test(r)) && (!s || [r.jo_no, r.customer_name, r.part_description, r.pn, r.sn, r.main_work].some((v) => v.toLowerCase().includes(s))))
   }, [base, q, kpi])
   const cols: Column<MonitorRow>[] = [
     { key: 'no', header: 'JO', mobile: 'title', cell: (r) => <span className="flex flex-wrap items-center gap-2"><DocNo>{r.jo_no}</DocNo><Badge tone={r.shop === 'Hangar' ? 'dark' : 'brand'}>{r.shop === 'Hangar' ? 'Hangar' : 'Bizhub'}</Badge></span> },
     { key: 'cust', header: 'Customer', cell: (r) => r.customer_name },
     { key: 'part', header: 'Pekerjaan', cell: (r) => <>{r.part_description || r.main_work}<span className="block font-mono text-[11.5px] text-ink-500">{r.pn}{r.sn && ` · S/N ${r.sn}`}</span></> },
-    { key: 'rq', header: 'RQ', cell: (r) => r.quotation_no ? <span className="font-mono text-[12px]">{r.quotation_no}</span> : <span className="text-ink-400">Tanpa RQ</span> },
     { key: 'ecd', header: 'ECD', cell: (r) => <span className={r.late ? 'font-semibold text-signal-600' : ''}>{fmtDate(r.ecd)}{r.late && ' · terlambat'}</span> },
     { key: 'us', header: 'Pengerjaan', cell: (r) => r.us_status ? <span className="flex flex-col items-start gap-0.5"><Badge>{r.us_status}</Badge>{r.mh_plan ? <span className="text-[11px] text-ink-500">MH {fmtQty(r.mh_actual)} / {fmtQty(r.mh_plan)}</span> : null}</span> : <span className="text-ink-400">Tanpa komponen</span> },
     { key: 'mt', header: 'MT', cell: (r) => r.mt_total ? <span className="text-[12.5px]">{r.mt_closed}/{r.mt_total} selesai{r.mt_waiting > 0 && <span className="block text-amber-700">{r.mt_waiting} menunggu approval</span>}</span> : <span className="text-ink-400">-</span> },
@@ -65,7 +64,7 @@ export default function ProductionMonitor() {
           ))}
         </div>
         <Card pad={false}>
-          <Toolbar><SearchInput value={q} onChange={setQ} placeholder="JO, customer, part, PN, S/N, RQ" />
+          <Toolbar><SearchInput value={q} onChange={setQ} placeholder="JO, customer, part, PN, S/N" />
             <FilterSelect label="Jalur" value={shop} onChange={setShop} options={[{ value: 'Workshop', label: 'Bizhub (Workshop)' }, { value: 'Hangar', label: 'Hangar' }]} />
             <FilterSelect label="Status JO" value={status} onChange={setStatus} options={['Open', 'Closed']} /></Toolbar>
           <DataTable columns={cols} rows={rows} loading={loading} error={error} retry={reload} onRowClick={(r) => nav(`/jo/${r.id}`)}

@@ -9,7 +9,6 @@ import { poDiscOf, roTotals, searchTerm, vendorLines } from '@/lib/rules'
 import { DiscInput } from '@/components/PoCostFields'
 import type { MaterialTicket, MtItem, OtherCost, RepairOrder, RoItem, Vendor } from '@/lib/types'
 import { VendorPicker } from '@/components/shared'
-import { QuotationRefPicker, quotationNo } from '@/components/ExtraFieldsPanel'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
@@ -19,12 +18,11 @@ import { NumberInput } from '@/components/ui/NumberInput'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
-import { salesOn } from '@/lib/roles'
 import { ItemNotesField, RO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /* Edit RO sekaligus (Firman 22 Des, seperti Edit PO): vendor & ketentuan, Bill/Ship To, Comments, Notes item, PPN, Discount (nominal / %),
    currency & kurs, item (S/N, description, qty, UOM, remarks, harga, rincian paket, hapus, tambah dari MT jenis RO), tanda tangan,
-   RQ No., kurs & biaya IDR (Exim diisi per item di Dashboard Exim, 0105). Disimpan lewat satu RPC ro_update (satu transaksi, 0102).
+   kurs & biaya IDR (Exim diisi per item di Dashboard Exim, 0105). Disimpan lewat satu RPC ro_update (satu transaksi, 0102).
    Setelah ada Receiving Notice: vendor, currency, qty, UOM, tambah/hapus item terkunci; harga tetap dapat diubah. */
 type RoLine = RoItem & { material_tickets: { no: string } | null }
 interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; sn: string; uom: string; qty: number; unit_price: number; remarks: string; detail: boolean; rest?: number }
@@ -36,7 +34,7 @@ async function load(id: string) {
   const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
   const items = await must<RoLine[]>(sb().from('ro_items').select('*, material_tickets(no)').eq('ro_id', id).order('line_no'))
   const rn = items.length ? await must<{ id: string }[]>(sb().from('rn_items').select('id').in('ro_item_id', items.map((i) => i.id)).limit(1)) : []
-  return { r, items, hasRn: rn.length > 0, rqNo: await quotationNo('RQ', r.rq_id) }
+  return { r, items, hasRn: rn.length > 0 }
 }
 
 export default function RoEdit() {
@@ -48,14 +46,13 @@ export default function RoEdit() {
   const [disc, setDisc] = useState<{ disc_pct: number | null; other_amount: number }>({ disc_pct: null, other_amount: 0 })
   const [vat, setVat] = useState(0)
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
-  const [rq, setRq] = useState({ rq_id: null as string | null, label: undefined as string | undefined })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
   const [notes, setNotes] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!data) return
-    const { r, items, rqNo } = data
+    const { r, items } = data
     setH({ vendor_name: r.vendor_name, vendor_lines: r.vendor_lines.join('\n'), bill_lines: r.bill_lines.join('\n'), ship_lines: r.ship_lines.join('\n'), reference: r.reference,
       buyer: r.buyer, ship_via: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, comments: r.comments.join('\n'), signer_name: r.signer_name ?? '', signer_title: r.signer_title ?? '' })
     setVendor({ id: r.vendor_id, name: r.vendor_name })
@@ -64,7 +61,6 @@ export default function RoEdit() {
       unit_price: Number(i.unit_price), remarks: i.remarks ?? '', detail: !!i.package_detail })))
     setDisc({ disc_pct: r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct), other_amount: Number(r.discount) })
     setVat(Number(r.vat_rate)); setCur(r.currency || 'IDR'); setCv(currencyState(r))
-    setRq({ rq_id: r.rq_id, label: rqNo ?? undefined })
     setCost({ cost_fx_rate: Number(r.cost_fx_rate ?? 0), other_costs: r.other_costs ?? [] })
   }, [data])
 
@@ -107,7 +103,6 @@ export default function RoEdit() {
         p: { header: { ...hh, vendor_name: hh.vendor_name.trim(), vendor_id: vendor.id, vendor_lines: split(hh.vendor_lines), bill_lines: split(hh.bill_lines), ship_lines: split(hh.ship_lines), comments: split(hh.comments), item_notes: notes, vat_rate: vat, discount: tot.discount },
           disc: { pct: disc.disc_pct, amount: disc.disc_pct === null ? disc.other_amount : null },
           currency: { currency: cur, ...currencyPayload(cv, cur) }, print: { signer_name, signer_title },
-          ...(salesOn() ? { extra: { rq_id: rq.rq_id ?? '' } } : {}),
           costs: { cost_fx_rate: cur === 'IDR' || !cost.cost_fx_rate ? null : cost.cost_fx_rate, other_costs: cost.other_costs } } })
       toast('success', `RO ${r.no} diperbarui.`); nav(`/purchasing/ro/${r.id}`)
     } catch (e) { setErr((e as Error).message) }
@@ -175,8 +170,6 @@ export default function RoEdit() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="sm:col-span-2 lg:col-span-4">{area('comments', 'Comments or Special Instruction (satu per baris, dicetak)')}</div>
             {txt('signer_name', 'Authorized Signature — nama', 'sm:col-span-2')}{txt('signer_title', 'Jabatan', 'sm:col-span-2')}
-            {salesOn() && <Field label="RQ No." hint="Hanya RQ yang sudah Approved. Dipakai bila RO tidak berasal dari MT/JO/US Component; yang berasal dari sana otomatis tertaut." className="sm:col-span-2">{(fid) =>
-              <QuotationRefPicker id={fid} type="RQ" value={rq.rq_id} label={rq.label} onChange={(q) => setRq({ rq_id: q?.id ?? null, label: q?.no })} />}</Field>}
           </div>
         </Card>
 

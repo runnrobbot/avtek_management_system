@@ -10,7 +10,7 @@ const BRAKE: ProgressCategory = { id: 'brake', name: 'Brake', sort_no: 1, active
 const comp = (o: Partial<UsComponent>): UsComponent => ({
   id: 'x', received_date: '2026-10-01', rn_id: 'r', rn_item_id: 'i', customer_id: null, customer_name: 'NAM AIR', civ_mil: 'Civil', description: 'MAIN WHEEL BRAKE ASSY', pn: '2606672-4', sn: 'B-1021', manufacturer: 'HONEYWELL', reason: 'LEAK', docs_attached: [],
   manual_ref: 'CMM 32-40-08, Rev. 15', capability: 'Capable', shop: 'Brake', shop_line: 'Workshop', scope: 'Overhaul', status: 'WIP', svc: 'Not Assessed', svc_date: null, svc_note: '', release_docs_by: null, release_docs_at: null, release_auth_by: null, release_auth_at: null,
-  mh_plan: 24, mh_actual: 10.5, production_stages: {}, target_svc: null, project_code: '', customer_wo: 'WO/IN513', quotation_id: null, jo_id: 'j', stage_note: '', created_at: '', updated_at: '', progress_category_id: null, ...o,
+  mh_plan: 24, mh_actual: 10.5, production_stages: {}, target_svc: null, project_code: '', customer_wo: 'WO/IN513', jo_id: 'j', stage_note: '', created_at: '', updated_at: '', progress_category_id: null, ...o,
 })
 const link = (id: string, o: Partial<UsLink> = {}): UsLink => ({ id, rn_no: 'RN.US.0012/10/26', jo_no: `JO.${id}/10/26`, jo_date: '2026-10-03', jo_ecd: '2026-12-10', jo_status: 'Open', main_work: 'Overhaul', mt_total: 0, mt_open: 0, po_open: 0, pdr_open: 0, ros: [], dos: [], ...o })
 const full = Object.fromEntries(Object.keys(BRAKE.weights).map((s) => [s, { pct: 100 }]))
