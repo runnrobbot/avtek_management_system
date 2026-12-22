@@ -124,7 +124,8 @@ export interface MtItem {
   qty_available: number | null; qty_stock?: number | null; qty_issued: number; qty_returned: number; qty_ordered: number; qty_received: number; supplier: string; remarks: string
   /** PN baru yang diketik pemohon: Pending sampai Engineering mendaftarkannya (part_number_id masih kosong). */
   pn_status: 'OK' | 'Pending' | 'Rejected'; pn_request_id: string | null
-  /** PN awal sebelum interchange oleh Purchasing (kosong bila tidak pernah diganti). */ original_pn?: string
+  /** PN awal sebelum interchange (kosong bila tidak pernah diganti / sudah kembali ke PN awal). */ original_pn?: string
+  /** PN sebelum perubahan terakhir, tampil sebagai "Interchange dari …" (0110). */ previous_pn?: string
   /** Kelebihan qty PO di atas kebutuhan MT (MOQ) yang sudah disetujui MM dan belum dipakai. */ moq_extra?: number
 }
 

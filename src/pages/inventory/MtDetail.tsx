@@ -125,7 +125,7 @@ export default function MtDetail() {
   const cols: Column<MtItem>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
     { key: 'pn', header: 'P/N', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>
-      {i.original_pn && <span className="block text-[11px] text-amber-700">Interchange dari {i.original_pn}</span>}
+      {(i.previous_pn ?? i.original_pn) && <span className="block text-[11px] text-amber-700">Interchange dari {i.previous_pn ?? i.original_pn}</span>}
       {Number(i.moq_extra ?? 0) > 0 && <span className="block text-[11px] text-emerald-700">MOQ disetujui: +{fmtQty(Number(i.moq_extra))} {i.uom}</span>}
 </> },
     { key: 'sn', header: 'S/N', cell: (i) => i.sn ? <span className="font-mono text-[12px]">{i.sn}</span> : '-' },

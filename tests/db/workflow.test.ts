@@ -1971,6 +1971,25 @@ describe('Batal approval MT & approval MT RO (0109)', () => {
   })
 })
 
+describe('Keterangan interchange item MT (0110)', () => {
+  it('mengikuti perubahan PN terakhir dan hilang saat kembali ke PN awal', async () => {
+    const pn = {} as Record<string, string>
+    for (const k of ['A', 'B', 'C']) pn[k] = (await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('ICH-${k}', 'Interchange', 'EA', 'CONSUMABLE') returning id`)).id
+    const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: pn.A, qty: 1 }]])
+    const i = (await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [m])).id
+    const edit = async (k: string, qty = 1) => {
+      await t.rpc(u.maintenance_manager, 'mt_update', [m, {}, [{ id: i, part_number_id: pn[k], qty }]])
+      return t.one(u.store, 'select pn, previous_pn prev, original_pn first from public.mt_items where id = $1', [i])
+    }
+    expect(await edit('B')).toEqual({ pn: 'ICH-B', prev: 'ICH-A', first: 'ICH-A' })
+    expect(await edit('B', 2)).toEqual({ pn: 'ICH-B', prev: 'ICH-A', first: 'ICH-A' })   // hanya qty berubah: tetap
+    expect(await edit('A')).toEqual({ pn: 'ICH-A', prev: '', first: '' })
+    await edit('B')
+    expect(await edit('C')).toEqual({ pn: 'ICH-C', prev: 'ICH-B', first: 'ICH-A' })
+    expect(await edit('A')).toEqual({ pn: 'ICH-A', prev: '', first: '' })
+  })
+})
+
 describe('Exim per item (0105): data Exim lama per PO/RO dipindahkan ke semua itemnya', () => {
   it('Export & Import per dokumen menjadi dua isian yang mencakup seluruh item; catatan ikut; dokumen tanpa data tidak dibuat', async () => {
     const mig = readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/20260101010500_exim_per_item.sql'), 'utf8')
