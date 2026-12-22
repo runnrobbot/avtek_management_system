@@ -24,7 +24,6 @@ export interface Spec {
   valign?: Record<string, 'top' | 'bottom'>   // perataan vertikal sel (bawaan: tengah)
   nudge?: Record<string, number>       // px: geser teks sel ke bawah (+) / atas (−) tanpa mengubah tinggi baris & garis
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
-  noPad?: boolean                      // true = tanpa baris item kosong pengisi halaman (RO: tabel secukupnya seperti PO)
   itemSpan?: string[]                  // kolom item yang digabung ke bawah untuk baris berurutan dengan `_pkg` sama (harga paket RO); teks dari baris pertama di halaman itu
 }
 /* Baris item dengan kunci `_wide: 'B:G'` digabung dari kolom B sampai G (mis. Notes item RO); teks dari kolom pertama. */
@@ -132,7 +131,7 @@ export function paginateGrow(spec: Spec, bound: Bound, zoom: number): Part[] {
   const m = L.margins; const A = ((11.69 - (m.top || 0) - (m.bottom || 0)) * 96 / zoom) * 0.97
   const h = itemHeights(spec, bound); const n = h.length
   const rowL = RH[l]; const core = Ht + Hh + h.reduce((x, y) => x + y, 0) + Hb       // tanpa baris kosong
-  if (core <= A) return [{ kind: 'only', lo: 0, hi: n, pad: spec.noPad ? 0 : Math.max(0, Math.min(cap - n, Math.floor((A - core) / rowL))) }]
+  if (core <= A) return [{ kind: 'only', lo: 0, hi: n, pad: Math.max(0, Math.min(cap - n, Math.floor((A - core) / rowL))) }]
   // Selisih kecil karena catatan panjang: rapatkan huruf catatan (≥ OV_MIN) agar tetap satu halaman.
   const fitBottom = A - Ht - Hh - h.reduce((x, y) => x + y, 0)
   const RF = rowHeights(spec, bound, fitBottom)

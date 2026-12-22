@@ -56,6 +56,9 @@ describe('Konversi mata uang cetak', () => {
     const nh = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: n.bound, itemsChunk: n.bound.items }))
     expect(nh.match(/colspan="6"/gi)?.length).toBe(2)   // B..G
     expect(n.bound.items.slice(0, 2).map((x) => x._pkg)).toEqual(['0', '0'])
+    // Firman (22 Des): tabel RO tetap punya baris kosong sampai 10 baris template, dengan atau tanpa notes
+    expect(paginateGrow(RO_SPEC, n.bound, pageZoom('RO', false))).toMatchObject([{ kind: 'only', hi: 5, pad: 5 }])
+    expect(paginateGrow(RO_SPEC, r.bound, pageZoom('RO', false))).toMatchObject([{ kind: 'only', hi: 4, pad: 6 }])
     const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
     expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)
   })
