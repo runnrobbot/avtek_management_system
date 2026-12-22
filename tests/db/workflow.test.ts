@@ -1415,6 +1415,10 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(await reserved(id.qA)).toBe(3)
     const qB = await sq('RES-B')
     const b = await mtFor(qB, 4)
+    // 0108: selama dikunci MT project A, tidak dapat dipinjam sama sekali; setelah MT A ditutup tinggal cadangan RQ/SQ yang boleh dipinjam dengan alasan
+    await fails(t.rpc(u.store, 'pl_issue', [b.mt, { name: 'Bayu', borrow_reason: 'AOG' }, [{ mt_item_id: b.mi, qty: 2 }]]), /dikunci untuk MT lain \(MT\./)
+    await t.rpc(u.maintenance_manager, 'mt_close', [id.mtA, 'dilepas untuk AOG'])
+    expect(await reserved(id.qA)).toBe(3)
     await fails(t.rpc(u.store, 'pl_issue', [b.mt, { name: 'Bayu' }, [{ mt_item_id: b.mi, qty: 2 }]]), /dicadangkan untuk project lain.*Pinjam stok cadangan/)
     expect(await avail()).toBe(3)
     const pl = await t.rpc<string>(u.store, 'pl_issue', [b.mt, { name: 'Bayu', borrow_reason: 'AOG pesawat customer B' }, [{ mt_item_id: b.mi, qty: 2 }]])
@@ -1428,8 +1432,7 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, cadangan pro
     expect(await avail()).toBe(5)
     await t.rpc(u.store, 'pl_issue', [b.mt, { name: 'Bayu' }, [{ mt_item_id: b.mi, qty: 2 }]])
     expect(await reserved(qB)).toBe(0)
-    const miA = await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [id.mtA])
-    await t.rpc(u.store, 'pl_issue', [id.mtA, { name: 'Andi' }, [{ mt_item_id: miA.id, qty: 3 }]])   // milik sendiri: tanpa alasan
+    await t.rpc(u.store, 'stock_reserve_set', [id['RES-1'], id.qA, 0, 'MT ditutup'])
     expect(await reserved(id.qA)).toBe(0)
     // cadangan manual: Store/Purchasing, wajib keterangan
     await fails(t.rpc(u.store, 'stock_reserve_set', [id['RES-1'], qB, 1, '']), /Keterangan wajib/)
@@ -1838,6 +1841,85 @@ describe('Laporan US Component (0107)', () => {
       expect(d.history.some((h) => h.id === id.comp && h.note === 'Tunggu O-ring' && Number(h.progress) > 0)).toBe(true)
     }
     await fails(t.rpc(u.sales, 'us_component_report', []), /Akses ditolak/)
+  })
+})
+
+describe('Kunci stok MT sejak stock check (0108)', () => {
+  let pn = ''; const S = 'S-LOCK'
+  const mk = async (qty: number, by: string = u.production) => {
+    const mt = await t.rpc<string>(by, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: by === u.store ? 'FLOATING' : 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: pn, qty }]])
+    const i = await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [mt])
+    const no = (await t.one<{ no: string }>(u.store, 'select no from public.material_tickets where id = $1', [mt])).no
+    return { mt, i: i.id, no }
+  }
+  const check = (x: { mt: string; i: string }, qty: number) => t.rpc(u.store, 'mt_stock_check', [x.mt, [{ item_id: x.i, qty_available: qty }]])
+  const ok = (x: { mt: string }) => t.rpc(u.maintenance_manager, 'mt_decide', [x.mt, 'Approved', ''])
+  const issue = (x: { mt: string; i: string }, qty: number) => t.rpc<string>(u.store, 'pl_issue', [x.mt, { name: 'Andi' }, [{ mt_item_id: x.i, qty }]])
+  const row = () => t.one(u.store, 'select qty_available::int av, qty_onhand::int phy, qty_locked_mt::int mt, qty_reserved::int res from public.v_stock_summary where part_number_id = $1', [pn])
+  const limit = async (x: { mt: string }) => Number((await t.one<{ m: string }>(u.store, 'select max_issue::text m from public.mt_stock_issue($1)', [x.mt])).m)
+  let a: Awaited<ReturnType<typeof mk>>; let b: typeof a
+
+  it('Available turun saat stock check, stok fisik tetap; MT lain tidak dapat menjanjikan atau mengeluarkan stok terkunci', async () => {
+    pn = (await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('${S}', 'Lock', 'EA', 'CONSUMABLE') returning id`)).id
+    // dua lot: pengeluaran satu baris dapat terpecah ke beberapa lot
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO LOCK' }, [{ part_number_id: pn, qty: 2, sn: '' }, { part_number_id: pn, qty: 3, sn: '' }]])
+    expect(await row()).toEqual({ av: 5, phy: 5, mt: 0, res: 0 })
+    a = await mk(3); b = await mk(4)
+    await check(a, 3)
+    expect(await row()).toEqual({ av: 2, phy: 5, mt: 3, res: 0 })
+    expect(await t.as(u.store, 'select mt_no, qty::int from public.stock_mt_locks($1)', [pn])).toEqual([{ mt_no: a.no, qty: 3 }])
+    expect(Number(await t.rpc(u.production, 'stock_free', [pn, 'EA', null]))).toBe(2)
+    await fails(check(b, 4), /melebihi|bebas/)
+    await check(b, 2)
+    expect(await row()).toEqual({ av: 0, phy: 5, mt: 5, res: 0 })
+    await ok(a); await ok(b)
+    expect(await limit(b)).toBe(2)
+    // dokumen tanpa MT (DO ke vendor, Pick List RN RO) juga ditolak; koreksi stok tidak dibatasi
+    const lot = (await t.one<{ id: string }>(u.store, 'select id from public.stock_lots where part_number_id = $1 order by qty limit 1', [pn])).id
+    for (const mv of ['DELIVERY', 'ISSUE']) await fails(t.sql(`select public._lot_move($1, '${mv}', -1, 'Available', 'do', gen_random_uuid(), 'DO-X')`, [lot]), /sudah dikunci untuk MT lain/)
+    await fails(issue(b, 4), new RegExp(`sebanyak 2 sudah dikunci untuk MT lain \\(${a.no}\\)`))
+    expect(await row()).toEqual({ av: 0, phy: 5, mt: 5, res: 0 })   // ditolak = tidak ada yang terpotong
+  })
+
+  it('MT mengeluarkan qty kuncinya sendiri; Available tidak terpotong dua kali', async () => {
+    await issue(b, 2)
+    expect(await row()).toEqual({ av: 0, phy: 3, mt: 3, res: 0 })
+    await fails(issue(b, 1), /sudah dikunci untuk MT lain/)
+    await fails(t.rpc(u.maintenance_manager, 'mt_cancel', [b.mt, 'x']), /sudah dikeluarkan lewat Pick List/)
+  })
+
+  it('MT Approved dibatalkan pemohon / MM: qty kembali ke Available dan dapat dipakai MT lain', async () => {
+    await fails(t.rpc(u.engineering, 'mt_cancel', [a.mt, 'x']), /Hanya pemohon atau Maintenance Manager/)
+    await fails(t.rpc(u.maintenance_manager, 'mt_cancel', [a.mt, ' ']), /Alasan pembatalan wajib/)
+    await t.rpc(u.maintenance_manager, 'mt_cancel', [a.mt, 'prioritas lain'])
+    expect(await row()).toEqual({ av: 3, phy: 3, mt: 0, res: 0 })
+    await fails(t.rpc(u.production, 'mt_cancel', [a.mt, 'x']), /berstatus Cancelled tidak dapat dibatalkan/)
+    await issue(b, 2)   // kekurangan MT B kini boleh diambil dari stok bebas
+    expect(await row()).toEqual({ av: 1, phy: 1, mt: 0, res: 0 })
+  })
+
+  it('MT dengan PO aktif tidak dapat dibatalkan; setelah PO dibatalkan boleh', async () => {
+    const c = await mk(3); await check(c, 1); await ok(c)
+    expect(await row()).toEqual({ av: 0, phy: 1, mt: 1, res: 0 })
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V' }, [{ mt_item_id: c.i, qty: 2, unit_price: 1 }]])
+    await fails(t.rpc(u.production, 'mt_cancel', [c.mt, 'x']), /sudah dibuatkan PO/)
+    await t.sql(`update public.purchase_orders set status = 'Cancelled' where id = $1`, [po])
+    await t.rpc(u.production, 'mt_cancel', [c.mt, 'batal'])
+    expect(await row()).toEqual({ av: 1, phy: 1, mt: 0, res: 0 })
+    expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
+  })
+
+  it('MT ditolak / ditutup melepas kunci; UOM item diganti sesudah check tidak membawa kunci lama', async () => {
+    const d = await mk(1); await check(d, 1)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [d.mt, 'Rejected', 'tidak perlu'])
+    expect(await row()).toEqual({ av: 1, phy: 1, mt: 0, res: 0 })
+    const e = await mk(1); await check(e, 1); await ok(e)
+    await t.rpc(u.maintenance_manager, 'mt_close', [e.mt, 'selesai'])
+    expect(await row()).toEqual({ av: 1, phy: 1, mt: 0, res: 0 })
+    const f = await mk(1); await check(f, 1)
+    await t.sql(`update public.mt_items set uom = 'Box' where id = $1`, [f.i])
+    expect(await t.one(u.store, 'select qty_available::int a, qty_stock s from public.mt_items where id = $1', [f.i])).toEqual({ a: 0, s: null })
+    await t.rpc(u.production, 'mt_cancel', [f.mt, 'uji'])
   })
 })
 

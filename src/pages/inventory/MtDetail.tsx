@@ -49,7 +49,7 @@ export default function MtDetail() {
   const [check, setCheck] = useState<Record<string, { sys: number; all: number; v: number }> | null>(null)
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
-  const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; remarks: string }> | null>(null)
+  const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; locked: number; remarks: string }> | null>(null)
   const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[], borrow_reason: '' }); const [needBorrow, setNeedBorrow] = useState(false)
   // edit MT: pemilik mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
   // Purchasing mengubah PN / qty pembelian lewat pengajuan perubahan item (MtItemChanges).
@@ -59,7 +59,6 @@ export default function MtDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
   const { m, items, jo, q, pls, pos, ros, sqNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const sysAvail = async () => Object.fromEntries(await Promise.all(items.map(async (i) => [i.id, i.part_number_id ? await rpc<number>('stock_available', { p_pn: i.part_number_id, p_uom: i.uom }) : 0] as const)))
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
     try {
@@ -71,8 +70,13 @@ export default function MtDetail() {
     } catch (e) { toast('error', (e as Error).message) }
   })
   const openIssue = () => act.run(async () => {
-    try { const s = await sysAvail(); setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => [i.id, { sys: s[i.id], qty: Math.min(mtBalance(i), s[i.id]), remarks: '' }]))); setPlHead((h) => ({ ...h, wo: h.wo || m.header_wo || jo?.wo || jo?.cust_ro || '' })) }
-    catch (e) { toast('error', (e as Error).message) }
+    try {
+      // batas per PN + UOM: stok yang dikunci MT lain tidak dapat diambil (0108); baris dengan PN sama berbagi batas
+      const lim = Object.fromEntries((await rpc<{ part_number_id: string; uom: string; onhand: number; max_issue: number }[]>('mt_stock_issue', { p_mt: m.id })).map((r) => [`${r.part_number_id}|${r.uom}`, r]))
+      const used: Record<string, number> = {}
+      setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => { const k = `${i.part_number_id}|${i.uom}`; const sys = Math.max(0, Number(lim[k]?.max_issue ?? 0) - (used[k] ?? 0)); const qty = Math.min(mtBalance(i), sys); used[k] = (used[k] ?? 0) + qty; return [i.id, { sys, locked: Math.max(0, Number(lim[k]?.onhand ?? 0) - Number(lim[k]?.max_issue ?? 0)), qty, remarks: '' }] })))
+      setPlHead((h) => ({ ...h, wo: h.wo || m.header_wo || jo?.wo || jo?.cust_ro || '' }))
+    } catch (e) { toast('error', (e as Error).message) }
   })
   const need = items.reduce((n, i) => n + purchaseNeed(i), 0)
   // MT terkunci untuk edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
@@ -82,6 +86,9 @@ export default function MtDetail() {
   const isRequester = me === m.requested_by
   const live = m.stage === 'Submitted' || m.stage === 'Pending Approval' || m.stage === 'Approved'
   // MT terkunci untuk pengajuan edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
+  // batal: pemohon atau MM, selama belum ada Pick List dan belum ada PO / RO aktif (0108); sesudah itu pakai Tutup MT
+  const canCancel = (isRequester || isMM) && !m.edit_open && ['Submitted', 'Pending Approval', 'Approved'].includes(m.stage) && !pls.length && !ros.length
+    && !pos.some((p) => p.purchase_orders?.status !== 'Cancelled') && !items.some((i) => i.qty_issued > 0 || i.qty_ordered > 0)
   const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && isRequester
   const canOpen = isMM && live && !m.edit_open && !!m.edit_requested_at && !hasPo
   const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
@@ -144,7 +151,7 @@ export default function MtDetail() {
           {canDo(role, 'po.create') && m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
           {canDo(role, 'ro.create') && m.stage === 'Approved' && m.mt_kind === 'RO' && items.some((i) => i.qty_request > i.qty_ordered) && <Button v="secondary" icon={Wrench} onClick={() => nav(`/purchasing/ro/new?mt=${m.id}`)}>Buat RO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
-          {isRequester && !m.edit_open && (m.stage === 'Submitted' || m.stage === 'Pending Approval' || (isRo && m.stage === 'Approved' && !roNos.length)) && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
+          {canCancel && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
@@ -184,7 +191,7 @@ export default function MtDetail() {
 
       <Modal open={!!check} onClose={() => setCheck(null)} size="lg" title="Stock check Store"
         footer={<><Button v="secondary" onClick={() => setCheck(null)}>Batal</Button><Button busy={act.busy} onClick={() => check && void run(() => rpc('mt_stock_check', { p_id: m.id, p_lines: Object.entries(check).map(([item_id, x]) => ({ item_id, qty_available: x.v })) }), 'Stock check dicatat; MT diteruskan ke Maintenance Manager.')}>Simpan & teruskan ke MM</Button></>}>
-        <p className="mb-3 text-[13px] text-ink-600">Stok eligible = status Available dan belum kedaluwarsa (Hold/Rejected/Expired tidak dihitung). Stok bebas = stok eligible dikurangi cadangan RQ/SQ lain dan qty yang sudah dijanjikan ke MT lain. Isi qty yang benar-benar tersedia berdasarkan pemeriksaan fisik; tidak boleh melebihi stok bebas.</p>
+        <p className="mb-3 text-[13px] text-ink-600">Stok eligible = status Available dan belum kedaluwarsa (Hold/Rejected/Expired tidak dihitung). Stok bebas = stok eligible dikurangi cadangan RQ/SQ lain dan qty yang sudah dijanjikan ke MT lain. Isi qty yang benar-benar tersedia berdasarkan pemeriksaan fisik; tidak boleh melebihi stok bebas. Setelah disimpan, qty ini dikunci untuk MT ini dan Available di Inventory Stock langsung berkurang.</p>
         <div className="space-y-2">{items.map((i) => check?.[i.id] && (
           <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-4">
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · request {fmtQty(i.qty_request)} {i.uom} · Qty balance setelah check {fmtQty(Math.max(0, check[i.id].sys - check[i.id].v))} {i.uom}</p></div>
@@ -213,7 +220,7 @@ export default function MtDetail() {
           {issue && Object.keys(issue).length === 0 && <Alert kind="info">Tidak ada saldo MT yang tersisa.</Alert>}
           {items.filter((i) => issue?.[i.id]).map((i) => { const x = issue![i.id]; return (
             <div key={i.id} className="grid items-end gap-2 rounded-lg border border-ink-200 p-3 sm:grid-cols-5">
-              <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · saldo MT {fmtQty(mtBalance(i))} · stok {fmtQty(x.sys)}</p></div>
+              <div className="sm:col-span-2"><p className="font-mono text-[13px]">{i.pn}</p><p className="text-xs text-ink-500">{i.description} · saldo MT {fmtQty(mtBalance(i))} · dapat dikeluarkan {fmtQty(x.sys)}</p>{x.locked > 0 && <p className="text-xs text-gold-600">{fmtQty(x.locked)} {i.uom} lainnya dikunci untuk MT lain</p>}</div>
               <Field label="Qty keluar">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setIssue({ ...issue!, [i.id]: { ...x, qty: n } })} />}</Field>
               <Field label="Remarks" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={x.remarks} placeholder={`MT ${m.no}`} onChange={(e) => setIssue({ ...issue!, [i.id]: { ...x, remarks: e.target.value } })} />}</Field>
             </div>) })}
@@ -264,9 +271,11 @@ export default function MtDetail() {
               onAdd={(its: ImportedItem[]) => setEd((e) => e && { ...e, items: mergeImported(e.items, (x) => !x.id && !x.part_number_id, its.map(({ row: r, pn: p }, k) => ({ key: `i${Date.now()}-${k}`, part_number_id: p!.id, pn: p!.pn, uom: r.uom || p!.uom, qty: r.qty, sn: r.sn, remarks: r.remarks, locked: false, min: 0 }))) })} /></div>
         </div>}
       </Modal>
-      <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan.')} />
+      <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan; stok yang dikunci sudah dibebaskan.')}>
+        <p>Qty yang dikunci MT ini sejak stock check langsung kembali ke Available di Inventory Stock dan dapat dipakai MT lain.</p>
+      </ConfirmDialog>
       <ConfirmDialog open={close} title="Tutup MT dengan saldo tersisa" busy={act.busy} note={{ label: 'Alasan penutupan', required: true }} onClose={() => setClose(false)} onConfirm={(note) => void run(() => rpc('mt_close', { p_id: m.id, p_note: note }), 'MT ditutup.')}>
-        <p>Sisa saldo tidak akan dikeluarkan lagi. Tidak dapat dilakukan bila masih ada item PO dari MT ini yang belum diterima.</p>
+        <p>Sisa saldo tidak akan dikeluarkan lagi dan stok yang masih dikunci MT ini kembali ke Available. Tidak dapat dilakukan bila masih ada item PO dari MT ini yang belum diterima.</p>
       </ConfirmDialog>
     </>
   )

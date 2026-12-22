@@ -81,8 +81,8 @@ export default function MtForm() {
     if (nNew) setErr(`${nNew} item quotation belum terdaftar di Master PN; baris tersebut akan berstatus PENDING sampai diverifikasi Engineering.`)
   }
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
-  // stok eligible per PN + UOM (UOM otomatis dari PN, dapat diganti)
-  const loadAvail = async (i: number, p: PartNumber, uom: string) => { try { const a = await rpc<number>('stock_available', { p_pn: p.id, p_uom: uom || p.uom }); setLines((x) => x.map((l, k) => (k === i && l.pn?.id === p.id && (l.uom || p.uom) === (uom || p.uom) ? { ...l, avail: a } : l))) } catch { /* info stok opsional */ } }
+  // stok bebas per PN + UOM = stok fisik − dikunci MT lain − cadangan RQ/SQ lain (UOM otomatis dari PN, dapat diganti)
+  const loadAvail = async (i: number, p: PartNumber, uom: string) => { try { const a = await rpc<number>('stock_free', { p_pn: p.id, p_uom: uom || p.uom, p_quotation: quote?.id ?? jo?.quotation_id ?? null }); setLines((x) => x.map((l, k) => (k === i && l.pn?.id === p.id && (l.uom || p.uom) === (uom || p.uom) ? { ...l, avail: a } : l))) } catch { /* info stok opsional */ } }
   const pickPn = async (i: number, p: PartNumber | null) => {
     setL(i, { pn: p, uom: p?.uom ?? '', avail: undefined })
     if (p) await loadAvail(i, p, p.uom)
@@ -160,7 +160,7 @@ export default function MtForm() {
                       <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <UomInput id={id} value={l.newPn!.uom} onChange={(v) => setL(i, { newPn: { ...l.newPn!, uom: v } })} />}</Field>
                     </> : <>
                       <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-5">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} onRequestNew={(q) => setL(i, { pn: null, avail: undefined, newPn: { ...blankPn(), pn: q.trim().toUpperCase() } })} />}</Field>
-                      <div className="text-[12px] text-ink-600 sm:col-span-4 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok eligible: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.uom || l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
+                      <div className="text-[12px] text-ink-600 sm:col-span-4 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok bebas: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.uom || l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
                       <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => { setL(i, { uom: v, avail: undefined }); if (l.pn) void loadAvail(i, l.pn, v) }} />}</Field>
                     </>}
                     <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>

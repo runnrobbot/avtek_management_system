@@ -226,7 +226,10 @@ export interface StockSummary {
   qty_available: number; qty_expired: number; qty_hold: number; lot_count: number
   /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
   /** Jumlah stok tersedia seluruh PN alternate (Alt. PN) yang terdaftar di Master. */ qty_alt_available: number
+  /** Stok fisik eligible; qty_available = qty_onhand − qty_locked_mt − qty_reserved (0108). */ qty_onhand: number; qty_locked_mt: number; qty_reserved: number
 }
+/** MT yang mengunci stok suatu PN sejak stock check (0108). */
+export interface StockMtLock { mt_id: string; mt_no: string; stage: string; uom: string; qty: number; requested_by_name: string; checked_at: string | null; jo_no: string | null }
 export interface LedgerRow {
   id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number
   doc_type: string; doc_id: string; doc_no: string; doc_line_id: string | null; jo_id: string | null; mt_id: string | null; note: string; created_by: string
