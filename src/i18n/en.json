@@ -2824,5 +2824,10 @@
 "Tidak ada MT jenis RO yang cocok.": "No matching RO-type MT.",
 "Ubah item, hapus, atau tambah item dari MT jenis RO yang disetujui. Rincian paket: harga 0, ikut harga item di atasnya.": "Edit, delete, or add items from approved RO-type MTs. Package detail: price 0, follows the price of the item above.",
 "Vendor & ketentuan (AT-107)": "Vendor & terms (AT-107)",
-"Vendor, currency, qty, UOM, serta tambah/hapus item terkunci. Harga dan isian lain tetap dapat diubah.": "Vendor, currency, qty, UOM, and adding/deleting items are locked. Prices and other fields can still be changed."
+"Vendor, currency, qty, UOM, serta tambah/hapus item terkunci. Harga dan isian lain tetap dapat diubah.": "Vendor, currency, qty, UOM, and adding/deleting items are locked. Prices and other fields can still be changed.",
+"Notes item {0}": "Item note {0}",
+"Notes item maksimal 20 baris.": "Item notes are limited to 20 rows.",
+"Notes item tidak valid.": "Invalid item notes.",
+"Tambah notes": "Add note",
+"Tiap notes dicetak satu baris di tabel item, di bawah item terakhir (digabung Full Description s.d. Remaks, tebal); teks panjang turun baris.": "Each note prints as one row in the item table below the last item (merged from Full Description to Remarks, bold); long text wraps."
 }

@@ -76,7 +76,7 @@ export interface POPrint {
 }
 
 // ---------- RO · AT-TBA
-export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number; /** rincian paket (0100): harga ikut item utama di atasnya */ detail?: boolean }[]; commentLines: string[]; discount: number; discPct?: number | null; vatRate: number; /** Notes item (0101): satu baris di bawah item terakhir, kolom Full Description */ itemNote?: string }
+export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number; /** rincian paket (0100): harga ikut item utama di atasnya */ detail?: boolean }[]; commentLines: string[]; discount: number; discPct?: number | null; vatRate: number; /** Notes item (0103): tiap notes satu baris di bawah item terakhir, Full Description s.d. Remaks */ itemNotes?: string[] }
 /* Total RO memakai roTotals (lib/rules, sama dengan layar): Sub Total → Discount (x%) → Total (= Sub Total − Discount) → Tax PPn x% → Grand Total
    (urutan contoh RO.034.11.2026, Firman 22 Des; layoutPatch roTotals5). Harga paket: item rincian tanpa nomor, harga item utama digabung setinggi paket. */
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I41'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11, grow: true } }, itemSpan: ['H', 'I'],
@@ -97,9 +97,10 @@ export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
     return { A: i.detail && k !== lead ? '' : String(no), B: b(i.desc), C: b(i.pn), D: b(i.sn), E: b(String(i.qty)), F: b(i.uom), G: b(i.remarks),
       H: acct(cur, L.price, 2), I: acct(cur, round2(L.qty * L.price), 2), _pkg: pkg }
   })
-  // Notes item (Firman 22 Des): baris di dalam tabel item, satu baris kosong di bawah item terakhir, hanya kolom Full Description, tebal; tinggi baris mengikuti teks
+  // Notes item (Firman 22 Des): setelah satu baris kosong di bawah item terakhir, tiap notes satu baris tebal, digabung Full Description s.d. Remaks; tinggi baris mengikuti teks
   const blank = { A: '', B: '', C: '', D: '', E: '', F: '', G: '', H: '', I: '', _pkg: '' }
-  if (p.itemNote?.trim()) rows.push(blank, { ...blank, B: BOLD + p.itemNote.trim() })
+  const notes = (p.itemNotes ?? []).map((s) => s.trim()).filter(Boolean)
+  if (notes.length) rows.push(blank, ...notes.map((s) => ({ ...blank, B: BOLD + s, _wide: 'B:G' })))
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 

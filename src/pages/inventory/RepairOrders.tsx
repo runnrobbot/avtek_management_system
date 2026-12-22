@@ -26,7 +26,7 @@ import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
-import RoEdit from './RoEdit'
+import RoEdit, { ItemNotesField } from './RoEdit'
 
 // Teks Bill To / Ship To diambil dari workbook FORM REPIR ORDER (AT-TBA) sebagai nilai awal yang dapat disunting.
 const BILL = 'PT Avtek Transutama\nJl. Kemukus No 32 Blok A18\nJakarta 11110\nPhone : +6221 6900088\nAttn :  Accounting Dept.'
@@ -93,8 +93,9 @@ const roRest = (i: Pick<MtItem, 'qty_request' | 'qty_ordered'>) => Math.max(0, i
 function RoForm() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const [vendor, setVendor] = useState<Vendor | null>(null)
-  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', item_note: '', discount: 0, disc_pct: null as number | null, vat_rate: 0 })
+  const [h, setH] = useState({ vendor_name: '', vendor_lines: '', bill_lines: BILL, ship_lines: SHIP, reference: '', eo_no: '', buyer: '', ship_via: '', method: '', terms: '', fob: '', scope: '', comments: '', discount: 0, disc_pct: null as number | null, vat_rate: 0 })
   const [lines, setLines] = useState<Line[]>([]); const [err, setErr] = useState<string | null>(null)
+  const [notes, setNotes] = useState<string[]>([])
   const [cur, setCur] = useState('IDR'); const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   // MT jenis RO yang disetujui MM dan masih punya qty yang belum dibuatkan RO
   const pending = useAsync(async () => (await must<PendingRoMt[]>(sb().from('material_tickets').select('id, no, mt_date, requested_by_name, header_customer, header_pn, header_sn, header_description, mt_items!mt_items_mt_id_fkey(*)')
@@ -128,7 +129,7 @@ function RoForm() {
     if (used[0].detail) return setErr('Item pertama RO tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.')
     if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
     try {
-      const { disc_pct, item_note, ...hh } = h
+      const { disc_pct, ...hh } = h
       const id = await rpc<string>('ro_create', { p: { ...hh, discount: tot.discount, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
         p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks, unit_price: l.unit_price })) })
       if (used.some((l) => l.detail)) {
@@ -136,7 +137,7 @@ function RoForm() {
         const its = await must<{ id: string; line_no: number }[]>(sb().from('ro_items').select('id, line_no').eq('ro_id', id).order('line_no'))
         await rpc('ro_set_package', { p_id: id, p_detail: its.filter((_, k) => used[k]?.detail).map((x) => x.id) })
       }
-      if (item_note.trim()) await rpc('ro_set_item_note', { p_id: id, p_note: item_note })
+      if (notes.some((x) => x.trim())) await rpc('ro_set_item_notes', { p_id: id, p_notes: notes })
       if (disc_pct !== null) await rpc('ro_set_disc_pct', { p_id: id, p_pct: disc_pct, p_amount: null })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
@@ -187,8 +188,7 @@ function RoForm() {
               <Field label="Remaks" className="sm:col-span-4 lg:col-span-9">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
               <label className="flex items-center gap-2 pb-2 text-[12.5px] sm:col-span-2 lg:col-span-3" title="Harga paket: harga dicantumkan pada item utama di atasnya; item ini dicetak tanpa nomor dan tanpa harga."><input type="checkbox" className="size-4 accent-brand-500" checked={!!l.detail} disabled={!l.use} onChange={(e) => setL(l.key, { detail: e.target.checked, ...(e.target.checked ? { unit_price: 0 } : {}) })} />Rincian paket (harga ikut item di atasnya)</label>
             </div>))}</div>}
-          <Field label="Notes item" className="mt-4" hint="Dicetak satu baris di dalam tabel item, tepat di bawah item terakhir (kolom Full Description); teks panjang turun baris.">{(id) =>
-            <textarea id={id} className="input min-h-16 text-[12.5px]" value={h.item_note} onChange={(e) => setH({ ...h, item_note: e.target.value })} />}</Field>
+          <div className="mt-4"><ItemNotesField value={notes} onChange={setNotes} /></div>
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
             <div className="flex justify-between text-ink-500"><dt>Discount{h.disc_pct !== null ? ` (${h.disc_pct}%)` : ''}</dt><dd className="tabular">{fmtMoney(tot.discount, cur)}</dd></div>
@@ -245,7 +245,8 @@ function RoDetail() {
             <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
-          {r.item_note ? <p className="whitespace-pre-line border-t border-ink-100 px-4 py-3 text-[12.5px]"><span className="text-ink-500">Notes item: </span>{r.item_note}</p> : null}
+          {(r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : []).length > 0 && <div className="border-t border-ink-100 px-4 py-3 text-[12.5px]"><p className="text-ink-500">Notes item</p>
+            <ol className="ml-4 list-decimal">{(r.item_notes?.length ? r.item_notes : [r.item_note!]).map((x, k) => <li key={k} className="whitespace-pre-line font-semibold">{x}</li>)}</ol></div>}
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>

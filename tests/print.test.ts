@@ -47,12 +47,14 @@ describe('Konversi mata uang cetak', () => {
     const flat = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items.map((x) => ({ ...x, _pkg: '' })) }))
     expect(n3(h) - n3(flat)).toBe(2)   // Unit Price + Total Price item utama
     expect(h).toContain('Grand Total'); expect(h).toContain('>Total<')
-    // Notes item (0101): satu baris setelah item terakhir, hanya kolom Full Description
+    // Notes item (0103): baris kosong, lalu tiap notes satu baris tebal digabung Full Description s.d. Remaks
     const n = bindRO({ ...({ signerName: 'X', signerTitle: 'D', no: 'RO.1', date: '2026-12-22', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'IDR', commentLines: [], discount: 0, vatRate: 0 }),
-      items: [it('A', 10), it('B', 0, true)], itemNote: '  Harga paket termasuk ongkir  ' })
-    expect(n.bound.items.at(-1)).toMatchObject({ A: '', B: BOLD + 'Harga paket termasuk ongkir', C: '', H: '', I: '', _pkg: '' })
-    expect(n.bound.items.at(-2)).toMatchObject({ A: '', B: '', H: '', _pkg: '' })   // satu baris kosong sebelum notes
-    expect(n.bound.items).toHaveLength(4)
+      items: [it('A', 10), it('B', 0, true)], itemNotes: ['  Harga paket termasuk ongkir  ', ' ', 'Notes kedua'] })
+    expect(n.bound.items.slice(-2)).toMatchObject([{ A: '', B: BOLD + 'Harga paket termasuk ongkir', H: '', _wide: 'B:G' }, { B: BOLD + 'Notes kedua', _wide: 'B:G' }])
+    expect(n.bound.items.at(-3)).toMatchObject({ A: '', B: '', H: '', _pkg: '' })   // satu baris kosong sebelum notes
+    expect(n.bound.items).toHaveLength(5)
+    const nh = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: n.bound, itemsChunk: n.bound.items }))
+    expect(nh.match(/colspan="6"/gi)?.length).toBe(2)   // B..G
     expect(n.bound.items.slice(0, 2).map((x) => x._pkg)).toEqual(['0', '0'])
     const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
     expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)

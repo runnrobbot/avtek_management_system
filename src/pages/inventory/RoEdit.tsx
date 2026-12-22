@@ -51,14 +51,16 @@ export default function RoEdit() {
   const [rq, setRq] = useState({ rq_id: null as string | null, label: undefined as string | undefined })
   const [ei, setEi] = useState<EximData>({ imp_awb: '', imp_ship_date: null, imp_shipper: '', exim_note: '' })
   const [cost, setCost] = useState({ cost_fx_rate: 0, other_costs: [] as OtherCost[] })
+  const [notes, setNotes] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!data) return
     const { r, items, rqNo } = data
     setH({ vendor_name: r.vendor_name, vendor_lines: r.vendor_lines.join('\n'), bill_lines: r.bill_lines.join('\n'), ship_lines: r.ship_lines.join('\n'), reference: r.reference, eo_no: r.eo_no ?? '',
-      buyer: r.buyer, ship_via: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, comments: r.comments.join('\n'), item_note: r.item_note ?? '', signer_name: r.signer_name ?? '', signer_title: r.signer_title ?? '' })
+      buyer: r.buyer, ship_via: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, comments: r.comments.join('\n'), signer_name: r.signer_name ?? '', signer_title: r.signer_title ?? '' })
     setVendor({ id: r.vendor_id, name: r.vendor_name })
+    setNotes(r.item_notes?.length ? r.item_notes : r.item_note ? [r.item_note] : [])
     setLines(items.map((i) => ({ key: ++seq, id: i.id, mt_item_id: i.mt_item_id ?? null, mt_no: i.material_tickets?.no ?? '', pn: i.pn, description: i.description, sn: i.sn, uom: i.uom, qty: Number(i.qty),
       unit_price: Number(i.unit_price), remarks: i.remarks ?? '', detail: !!i.package_detail })))
     setDisc({ disc_pct: r.disc_pct === null || r.disc_pct === undefined ? null : Number(r.disc_pct), other_amount: Number(r.discount) })
@@ -104,7 +106,7 @@ export default function RoEdit() {
     try {
       await rpc('ro_update', { p_id: r.id,
         p_items: lines.map((l) => ({ id: l.id, mt_item_id: l.id ? undefined : l.mt_item_id, description: l.description, sn: l.sn, qty: l.qty, uom: l.uom, unit_price: l.detail ? 0 : l.unit_price, remarks: l.remarks, package_detail: l.detail })),
-        p: { header: { ...hh, vendor_name: hh.vendor_name.trim(), vendor_id: vendor.id, vendor_lines: split(hh.vendor_lines), bill_lines: split(hh.bill_lines), ship_lines: split(hh.ship_lines), comments: split(hh.comments), vat_rate: vat, discount: tot.discount },
+        p: { header: { ...hh, vendor_name: hh.vendor_name.trim(), vendor_id: vendor.id, vendor_lines: split(hh.vendor_lines), bill_lines: split(hh.bill_lines), ship_lines: split(hh.ship_lines), comments: split(hh.comments), item_notes: notes, vat_rate: vat, discount: tot.discount },
           disc: { pct: disc.disc_pct, amount: disc.disc_pct === null ? disc.other_amount : null },
           currency: { currency: cur, ...currencyPayload(cv, cur) }, print: { signer_name, signer_title },
           ...(salesOn() ? { extra: { rq_id: rq.rq_id ?? '' } } : {}), exim: eximPayload(ei),
@@ -150,7 +152,7 @@ export default function RoEdit() {
               </div>))}
             {!hasRn && <div className="flex items-center gap-2"><Plus size={15} className="text-ink-400" />
               <div className="w-full max-w-md"><AsyncCombobox value={null} search={searchMt} onChange={(op) => op && void addMt(op.value, op.label ?? '').catch((e: Error) => setErr(e.message))} placeholder="Tambah item dari MT jenis RO (cari nomor)…" emptyHint="Tidak ada MT jenis RO yang cocok." /></div></div>}
-            {area('item_note', 'Notes item', '', 'Dicetak satu baris di dalam tabel item, tepat di bawah item terakhir (kolom Full Description); teks panjang turun baris.')}
+            <ItemNotesField value={notes} onChange={setNotes} />
           </div>
         </Card>
 
@@ -207,5 +209,23 @@ export default function RoEdit() {
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(`/purchasing/ro/${r.id}`)}>Batal</Button><Button icon={Save} busy={act.busy} onClick={() => void save()}>Simpan perubahan</Button></div>
       </PageBody>
     </>
+  )
+}
+
+/** Notes item RO (0103): beberapa notes; tiap notes dicetak satu baris tebal di bawah item terakhir (Full Description s.d. Remaks). */
+export function ItemNotesField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const set = (k: number, s: string) => onChange(value.map((x, i) => (i === k ? s : x)))
+  return (
+    <div className="space-y-2">
+      <p className="text-[12.5px] font-medium text-ink-700">Notes item</p>
+      <p className="text-[12px] text-ink-500">Tiap notes dicetak satu baris di tabel item, di bawah item terakhir (digabung Full Description s.d. Remaks, tebal); teks panjang turun baris.</p>
+      {value.map((s, k) => (
+        <div key={k} className="flex items-start gap-2">
+          <span className="pt-2 text-xs text-ink-500">{k + 1}.</span>
+          <textarea aria-label={`Notes item ${k + 1}`} className="input min-h-14 flex-1 text-[12.5px]" value={s} onChange={(e) => set(k, e.target.value)} />
+          <Button size="sm" v="ghost" icon={Trash2} onClick={() => onChange(value.filter((_, i) => i !== k))}>Hapus</Button>
+        </div>))}
+      <Button size="sm" v="secondary" icon={Plus} disabled={value.length >= 20} onClick={() => onChange([...value, ''])}>Tambah notes</Button>
+    </div>
   )
 }

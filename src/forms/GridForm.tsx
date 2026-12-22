@@ -26,6 +26,7 @@ export interface Spec {
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
   itemSpan?: string[]                  // kolom item yang digabung ke bawah untuk baris berurutan dengan `_pkg` sama (harga paket RO); teks dari baris pertama di halaman itu
 }
+/* Baris item dengan kunci `_wide: 'B:G'` digabung dari kolom B sampai G (mis. Notes item RO); teks dari kolom pertama. */
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
 
 const colN = (s: string) => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
@@ -115,7 +116,8 @@ export function itemHeights(spec: Spec, bound: Bound): number[] {
   const fs = (c: any) => (L.styles[c.s].sz || 11) * 96 / 72; const RH = rowHeights(spec, bound)
   return bound.items.map((it, i) => {
     const tr = spec.items!.styleRow ? spec.items!.styleRow - L.area.r1 : f + Math.min(i, cap - 1); let h = RH[tr]
-    L.cells.filter((c: any) => c.r === tr).forEach((c: any) => { const txt = (it[colLetter(c.a)] || '').replace('\u0001', ' '); if (!txt) return; const px = fs(c); const w = L.cols.slice(c.c, c.c + c.cs).reduce((x: number, y: number) => x + y, 0) - 8; const cpl = Math.max(4, Math.floor(w / (px * 0.6))); const lines = txt.split('\n').reduce((n: number, s: string) => n + Math.max(1, Math.ceil(s.length / cpl)), 0); h = Math.max(h, lines * px * 1.22 + 3) })
+    const wd = it._wide ? it._wide.split(':').map(colN) : null
+    L.cells.filter((c: any) => c.r === tr).forEach((c: any) => { const txt = (it[colLetter(c.a)] || '').replace('\u0001', ' ').replace(BOLD, ''); if (!txt) return; const px = fs(c); const span = wd && colN(colLetter(c.a)) === wd[0] ? wd[1] - wd[0] + 1 : c.cs; const w = L.cols.slice(c.c, c.c + span).reduce((x: number, y: number) => x + y, 0) - 8; const cpl = Math.max(4, Math.floor(w / (px * 0.6))); const lines = txt.split('\n').reduce((n: number, s: string) => n + Math.max(1, Math.ceil(s.length / cpl)), 0); h = Math.max(h, lines * px * 1.22 + 3) })
     return h
   })
 }
@@ -193,9 +195,14 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         if (!c) return <td key={'e' + ci} style={{ padding: 0 }} />
         const span = itemIdx !== undefined && !!spec.itemSpan?.includes(colLetter(c.a))
         if (span && spanHidden.has(itemIdx)) return null
+        const wide = itemIdx !== undefined && shown[itemIdx]?._wide ? shown[itemIdx]._wide.split(':').map(colN) : null
+        const cn = colN(colLetter(c.a))
+        if (wide && cn > wide[0] && cn <= wide[1]) return null
+        const wideCs = wide && cn === wide[0] ? wide[1] - wide[0] + 1 : 0
         const centered = itemIdx === undefined && !!spec.center?.includes(c.a)
         const txt = centered ? cellText(c, itemIdx).trim() : cellText(c, itemIdx)
         const st = { ...sty(c.s) }
+        if (wideCs) { const last = byRC[tr + ',' + (ci + wideCs - 1)]; if (last) st.borderRight = sty(last.s).borderRight }
         if (centered) st.textAlign = 'center'
         if (itemIdx === undefined && spec.padLeft?.[c.a]) st.paddingLeft = 3 + spec.padLeft[c.a]
         if (itemIdx === undefined && spec.valign?.[c.a]) { st.verticalAlign = spec.valign[c.a]; if (spec.valign[c.a] === 'bottom') st.paddingBottom = 2 }
@@ -219,7 +226,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         }
         const dy = itemIdx === undefined ? spec.nudge?.[c.a] : undefined
         if (span && spanOf[itemIdx!]) st.verticalAlign = 'middle'
-        return <td key={c.a} rowSpan={span && spanOf[itemIdx!] ? spanOf[itemIdx!] : c.rs > 1 ? c.rs : undefined} colSpan={c.cs > 1 ? c.cs : undefined} style={st}>{dy ? <span style={{ position: 'relative', top: dy }}>{renderText(txt)}</span> : renderText(txt)}</td>
+        return <td key={c.a} rowSpan={span && spanOf[itemIdx!] ? spanOf[itemIdx!] : c.rs > 1 ? c.rs : undefined} colSpan={wideCs > 1 ? wideCs : c.cs > 1 ? c.cs : undefined} style={st}>{dy ? <span style={{ position: 'relative', top: dy }}>{renderText(txt)}</span> : renderText(txt)}</td>
       })}
     </tr>
   )

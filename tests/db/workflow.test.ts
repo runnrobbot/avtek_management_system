@@ -1740,12 +1740,16 @@ describe('RO: harga paket (0100)', () => {
     await t.rpc(u.purchasing, 'ro_set_package', [ro, arr([its[2].id])])
     expect((await t.one<{ n: number }>(u.purchasing, 'select count(*)::int n from public.ro_items where ro_id = $1 and package_detail', [ro])).n).toBe(1)
     expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and to_status like 'Rincian paket%'`, [ro])).n).toBe(2)
-    // 0101: Notes item satu per RO (dirapikan, tercatat di audit), tidak untuk Store
+    // 0101/0103: Notes item (daftar; RPC lama ro_set_item_note = satu notes), dirapikan, tercatat di audit, tidak untuk Store
     await fails(t.rpc(u.store, 'ro_set_item_note', [ro, 'x']), /Akses ditolak/)
     await t.rpc(u.purchasing, 'ro_set_item_note', [ro, '  Harga paket termasuk ongkir  '])
     await t.rpc(u.purchasing, 'ro_set_item_note', [ro, 'Harga paket termasuk ongkir'])
-    expect((await t.one<{ item_note: string }>(u.purchasing, 'select item_note from public.repair_orders where id = $1', [ro])).item_note).toBe('Harga paket termasuk ongkir')
-    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and details ->> 'field' = 'item_note'`, [ro])).n).toBe(1)
+    const notes = async () => (await t.one<{ item_notes: string[] }>(u.purchasing, 'select item_notes from public.repair_orders where id = $1', [ro])).item_notes
+    expect(await notes()).toEqual(['Harga paket termasuk ongkir'])
+    await t.rpc(u.purchasing, 'ro_set_item_notes', [ro, ['Harga paket termasuk ongkir', '  ', ' Notes kedua ']])
+    expect(await notes()).toEqual(['Harga paket termasuk ongkir', 'Notes kedua'])
+    await fails(t.rpc(u.purchasing, 'ro_set_item_notes', [ro, Array.from({ length: 21 }, (_, i) => 'N' + i)]), /maksimal 20/)
+    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and details ->> 'field' = 'item_notes'`, [ro])).n).toBe(2)
   })
 })
 
@@ -1759,11 +1763,11 @@ describe('RO: Edit RO lengkap (0102)', () => {
     await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: its[0].id, qty: 4, unit_price: 100 }]]), /melebihi sisa MT/)
     await fails(t.rpc(u.purchasing, 'ro_update', [ro, {}, [{ id: its[0].id, qty: 1, unit_price: 100, package_detail: true }, { id: its[1].id, qty: 2, unit_price: 50 }]]), /Item pertama/)
     // qty item 1 → 3, item 2 dihapus (qty kembali ke MT), item baru dari MT c sebagai rincian paket
-    await t.rpc(u.purchasing, 'ro_update', [ro, { header: { vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', ' ', 'B'], item_note: ' Paket ', vat_rate: 11 }, disc: { pct: 10 } },
+    await t.rpc(u.purchasing, 'ro_update', [ro, { header: { vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', ' ', 'B'], item_notes: [' Paket ', '', 'Kedua'], vat_rate: 11 }, disc: { pct: 10 } },
       [{ id: its[0].id, qty: 3, unit_price: 1000, sn: ' SN-1 ', remarks: 'PLATING' }, { mt_item_id: c, qty: 1, unit_price: 77, package_detail: true, description: 'BLADE CLAMP' }]])
     expect(await ord(a)).toBe(3); expect(await ord(b)).toBe(0); expect(await ord(c)).toBe(1)
-    expect(await t.one(u.purchasing, 'select vendor_name, buyer, comments, item_note, vat_rate::text v, disc_pct::text p, discount::text d from public.repair_orders where id = $1', [ro]))
-      .toEqual({ vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', 'B'], item_note: 'Paket', v: '11.00', p: '10.0000', d: '300.00' })
+    expect(await t.one(u.purchasing, 'select vendor_name, buyer, comments, item_notes, vat_rate::text v, disc_pct::text p, discount::text d from public.repair_orders where id = $1', [ro]))
+      .toEqual({ vendor_name: 'Vendor Baru', buyer: 'SGT', comments: ['A', 'B'], item_notes: ['Paket', 'Kedua'], v: '11.00', p: '10.0000', d: '300.00' })
     expect((await t.as<{ line_no: number; sn: string; p: string; d: boolean; description: string }>(u.purchasing, 'select line_no, sn, unit_price::text p, package_detail d, description from public.ro_items where ro_id = $1 order by line_no', [ro]))
       .map((r) => [r.line_no, r.sn, Number(r.p), r.d])).toEqual([[1, 'SN-1', 1000, false], [2, '', 0, true]])
     expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and action = 'Edit'`, [ro])).n).toBe(1)
