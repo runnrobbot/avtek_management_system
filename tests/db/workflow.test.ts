@@ -1740,5 +1740,11 @@ describe('RO: harga paket (0100)', () => {
     await t.rpc(u.purchasing, 'ro_set_package', [ro, arr([its[2].id])])
     expect((await t.one<{ n: number }>(u.purchasing, 'select count(*)::int n from public.ro_items where ro_id = $1 and package_detail', [ro])).n).toBe(1)
     expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and to_status like 'Rincian paket%'`, [ro])).n).toBe(2)
+    // 0101: Notes item satu per RO (dirapikan, tercatat di audit), tidak untuk Store
+    await fails(t.rpc(u.store, 'ro_set_item_note', [ro, 'x']), /Akses ditolak/)
+    await t.rpc(u.purchasing, 'ro_set_item_note', [ro, '  Harga paket termasuk ongkir  '])
+    await t.rpc(u.purchasing, 'ro_set_item_note', [ro, 'Harga paket termasuk ongkir'])
+    expect((await t.one<{ item_note: string }>(u.purchasing, 'select item_note from public.repair_orders where id = $1', [ro])).item_note).toBe('Harga paket termasuk ongkir')
+    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and details ->> 'field' = 'item_note'`, [ro])).n).toBe(1)
   })
 })

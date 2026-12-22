@@ -2791,5 +2791,10 @@
 "Rincian paket": "Package detail",
 "Rincian paket (harga ikut item di atasnya)": "Package detail (price follows the item above)",
 "Rincian paket disimpan.": "Package details saved.",
-"Simpan rincian paket": "Save package details"
+"Simpan rincian paket": "Save package details",
+"Dicetak satu baris di dalam tabel item, tepat di bawah item terakhir (kolom Full Description); teks panjang turun baris.": "Printed as one row inside the item table, right below the last item (Full Description column); long text wraps.",
+"Notes item": "Item notes",
+"Notes item disimpan.": "Item notes saved.",
+"Notes item:": "Item notes:",
+"Simpan notes": "Save notes"
 }

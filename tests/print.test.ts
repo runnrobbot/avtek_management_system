@@ -47,6 +47,11 @@ describe('Konversi mata uang cetak', () => {
     const flat = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items.map((x) => ({ ...x, _pkg: '' })) }))
     expect(n3(h) - n3(flat)).toBe(2)   // Unit Price + Total Price item utama
     expect(h).toContain('Grand Total'); expect(h).toContain('>Total<')
+    // Notes item (0101): satu baris setelah item terakhir, hanya kolom Full Description
+    const n = bindRO({ ...({ signerName: 'X', signerTitle: 'D', no: 'RO.1', date: '2026-12-22', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'IDR', commentLines: [], discount: 0, vatRate: 0 }),
+      items: [it('A', 10), it('B', 0, true)], itemNote: '  Harga paket termasuk ongkir  ' })
+    expect(n.bound.items.at(-1)).toMatchObject({ A: '', B: 'Harga paket termasuk ongkir', C: '', H: '', I: '', _pkg: '' })
+    expect(n.bound.items.slice(0, 2).map((x) => x._pkg)).toEqual(['0', '0'])
     const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
     expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)
   })

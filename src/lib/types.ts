@@ -179,7 +179,7 @@ export interface PoItem {
 }
 export interface RepairOrder {
   id: string; no: string; ro_date: string; reference: string; vendor_name: string; vendor_lines: string[]; bill_lines: string[]; ship_lines: string[]; buyer: string; ship_via: string
-  method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; disc_pct?: number | null; vat_rate: number; us_component_id: string | null; jo_id: string | null
+  method: string; terms: string; fob: string; scope: string; comments: string[]; discount: number; disc_pct?: number | null; /** Notes item (0101) */ item_note?: string; vat_rate: number; us_component_id: string | null; jo_id: string | null
   vendor_id: string | null; currency: string; print_currency: string | null; fx_rate: number | null; print_fx_rate?: number | null; eo_no: string; freight_cost: number; duty_tax: number; exim_currency: string
   /** Freight Cost Ekspor (IDR); freight_cost = Freight Cost Impor. */ exp_freight_cost?: number
   /** MT jenis RO sumber item (MT pertama). */ mt_id?: string | null
