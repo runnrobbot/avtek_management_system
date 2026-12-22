@@ -2884,5 +2884,8 @@
 "Semua item": "All items",
 "Semua item PO/RO dari terbit sampai Export/Import dan penerimaan RN. Data Exim diisi per item: satu isian Export/Import untuk item terpilih, boleh lintas PO/RO.": "All PO/RO items from issue through Export/Import and RN receipt. Exim data is entered per item: one Export/Import entry for the selected items, may span several POs/ROs.",
 "Total biaya isian ini:": "Total cost of this entry:",
-"Ubah data {0}": "Edit {0} data"
+"Ubah data {0}": "Edit {0} data",
+"Item yang sudah memiliki JO tidak ditampilkan.": "Items that already have a JO are not shown.",
+"Komponen ini sudah memiliki JO dan tidak dapat di-issue JO lagi.": "This component already has a JO and cannot be issued another JO.",
+"RN {0} sudah diterbitkan JO dan tidak dapat di-issue JO lagi.": "RN {0} has already been issued a JO and cannot be issued another JO."
 }
