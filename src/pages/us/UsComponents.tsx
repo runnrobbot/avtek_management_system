@@ -4,8 +4,7 @@ import { ArrowLeft, BadgeCheck, ClipboardEdit, Download, Gauge, Plane, Plus, Tru
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { listAll, must, rpc } from '@/services/db'
-import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
+import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, today } from '@/lib/format'
 import type { DeliveryOrder, JobOrder, RepairOrder, StageMh, SvcResult, UsComponent, UsStatus } from '@/lib/types'
@@ -16,31 +15,21 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { UsReportModal } from '@/components/UsReportModal'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { MaterialUsage } from './JobOrders'
 import { CategorySelect, PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct, useProgressCategories } from '@/components/ProgressChart'
-import type { ProgressCategory } from '@/lib/types'
 import { NumberInput } from '@/components/ui/NumberInput'
 
 const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
 
-type UsRow = UsComponent & { job_orders: { jo_no: string } | null }
-/** Laporan progress US Component (diperbarui manual oleh PPIC). Progress berbobot sesuai jenis komponen (0090). */
-const report = (cat: (id: string | null) => ProgressCategory | undefined): CsvColumn<UsRow>[] => [
-  { header: 'Tanggal masuk', value: (c) => c.received_date }, { header: 'Customer', value: (c) => c.customer_name }, { header: 'Customer WO', value: (c) => c.customer_wo },
-  { header: 'Komponen', value: (c) => c.description }, { header: 'P/N', value: (c) => c.pn }, { header: 'S/N', value: (c) => c.sn },
-  { header: 'Job No.', value: (c) => c.job_orders?.jo_no ?? '' }, { header: 'Capability', value: (c) => c.capability }, { header: 'Shop', value: (c) => c.shop },
-  { header: 'Status', value: (c) => c.status }, { header: 'Jenis komponen', value: (c) => cat(c.progress_category_id)?.name ?? '' },
-  { header: 'Progress %', value: (c) => stagePct(c.production_stages, cat(c.progress_category_id)?.weights) }, { header: 'Remarks PPIC', value: (c) => c.stage_note }, { header: 'SVC', value: (c) => c.svc },
-  { header: 'Target SVC', value: (c) => c.target_svc }, { header: 'Mhrs plan', value: (c) => c.mh_plan }, { header: 'Mhrs actual', value: (c) => c.mh_actual },
-  { header: 'Terakhir diperbarui', value: (c) => c.updated_at?.slice(0, 10) },
-]
+const SEARCH = ['description', 'pn', 'sn', 'customer_name', 'customer_wo']
 
 function UsList() {
-  const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const toast = useToast(); const exp = useAction()
+  const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const [report, setReport] = useState(false)
   const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState(''); const cats = useProgressCategories()
-  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
+  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', searchCols: SEARCH, eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
   const cols: Column<UsComponent & { job_orders: { jo_no: string } | null }>[] = [
     { key: 'desc', header: 'Komponen', mobile: 'title', cell: (c) => <><b>{c.description}</b><span className="block font-mono text-[11.5px] text-ink-500">{c.pn} · SN {c.sn || '-'}</span></> },
     { key: 'date', header: 'Masuk', sortKey: 'received_date', cell: (c) => fmtDate(c.received_date) },
@@ -52,18 +41,10 @@ function UsList() {
     { key: 'prog', header: 'Progress', cell: (c) => <div className="min-w-36 text-[12.5px]"><PctBar pct={stagePct(c.production_stages, cats.weightsOf(c.progress_category_id))} />{c.stage_note && <span className="mt-0.5 block text-ink-500">{c.stage_note}</span>}</div> },
     { key: 'svc', header: 'SVC', cell: (c) => <Badge>{c.svc}</Badge> },
   ]
-  const exportReport = () => exp.run(async () => {
-    try {
-      const rows = await listAll<UsRow>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', search: t.search, searchCols: ['description', 'pn', 'sn', 'customer_name', 'customer_wo'], eq: { status, svc }, order: { col: 'received_date', asc: true } })
-      if (!rows.length) return toast('warning', 'Tidak ada data US Component untuk diunduh.')
-      downloadExcelCsv(`Laporan Progress US Component ${today()}.csv`, toTsv(rows, report((id) => (id ? cats.byId.get(id) : undefined))))
-      toast('success', `Laporan diunduh (${rows.length} komponen).`)
-    } catch (e) { toast('error', (e as Error).message) }
-  })
   return (
     <>
       <PageHeader title="US Component Monitoring" crumbs={[{ label: 'US Component' }]} subtitle="Komponen unserviceable milik customer — monitoring tersendiri, tidak menambah stok Inventory Material. Entri terbentuk dari Receiving Notice sumber US."
-        actions={<><Button v="secondary" icon={Download} busy={exp.busy} onClick={() => void exportReport()}>Unduh laporan</Button>
+        actions={<><Button v="secondary" icon={Download} onClick={() => setReport(true)}>Unduh laporan</Button>
           {canDo(role, 'rn.create') && <Button icon={Plus} onClick={() => nav('/receiving/new?source=US')}>Terima komponen (RN US)</Button>}</>} />
       <PageBody>
         <Card pad={false}>
@@ -75,6 +56,7 @@ function UsList() {
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(c) => nav(`/us/${c.id}`)} empty={<EmptyState icon={Plane} title="Belum ada US Component" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
+        {report && <UsReportModal onClose={() => setReport(false)} search={t.search} searchCols={SEARCH} status={status} svc={svc} cats={cats} />}
       </PageBody>
     </>
   )

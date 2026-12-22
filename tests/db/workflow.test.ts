@@ -1825,6 +1825,22 @@ describe('RO: Edit RO lengkap (0102)', () => {
   })
 })
 
+describe('Laporan US Component (0107)', () => {
+  it('us_component_report: dokumen terkait + riwayat progress; terbaca pembaca US Component saja', async () => {
+    type Rep = { links: { id: string; rn_no: string; jo_no: string | null; mt_total: number; ros: unknown[]; dos: { no: string; date: string }[]; pdr_open: number }[]; history: { id: string; by: string; progress: number | null; note: string }[] }
+    for (const r of ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'] as const) {
+      const d = await t.rpc<Rep>(u[r], 'us_component_report', [])
+      expect(d.links.length).toBe((await t.sql<{ n: number }>('select count(*)::int n from public.us_components'))[0].n)
+      const k = d.links.find((x) => x.id === id.comp)!
+      const db = (await t.sql<{ jo: string; rn: string; dono: string; mt: number }>(`select j.jo_no jo, n.no rn, (select o.no from public.delivery_orders o where o.us_component_id = c.id) dono,
+        (select count(*)::int from public.material_tickets m where m.jo_id = c.jo_id) mt from public.us_components c join public.job_orders j on j.id = c.jo_id join public.receiving_notices n on n.id = c.rn_id where c.id = $1`, [id.comp]))[0]
+      expect(k).toMatchObject({ jo_no: db.jo, rn_no: db.rn, mt_total: db.mt }); expect(k.dos.map((x) => x.no)).toEqual([db.dono])
+      expect(d.history.some((h) => h.id === id.comp && h.note === 'Tunggu O-ring' && Number(h.progress) > 0)).toBe(true)
+    }
+    await fails(t.rpc(u.sales, 'us_component_report', []), /Akses ditolak/)
+  })
+})
+
 describe('Exim per item (0105): data Exim lama per PO/RO dipindahkan ke semua itemnya', () => {
   it('Export & Import per dokumen menjadi dua isian yang mencakup seluruh item; catatan ikut; dokumen tanpa data tidak dibuat', async () => {
     const mig = readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/20260101010500_exim_per_item.sql'), 'utf8')

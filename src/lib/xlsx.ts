@@ -23,7 +23,7 @@ function concat(parts: Uint8Array[]) {
 }
 
 /** ZIP tanpa kompresi (stored); Excel membukanya seperti xlsx biasa. */
-function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
+export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   const local: Uint8Array[] = []; const central: Uint8Array[] = []; let off = 0
   for (const f of files) {
     const name = enc.encode(f.name); const crc = crc32(f.data); const sz = f.data.length
@@ -44,11 +44,11 @@ function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
 }
 
 // eslint-disable-next-line no-control-regex
-const xml = (s: string) => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26) } return s }
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
-const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+export const xml = (s: string) => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26) } return s }
+export const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+export const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+export const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 function sheetXml(s: SheetSpec): string {
   const width = Math.max(s.widths?.length ?? 0, ...s.rows.map((r) => r.length), 1)
@@ -84,8 +84,10 @@ export function writeXlsx(sheets: SheetSpec[]): Uint8Array {
   return zip(files.map((f) => ({ name: f.name, data: enc.encode(f.data) })))
 }
 
-export function downloadXlsx(filename: string, sheets: SheetSpec[]) {
-  const url = URL.createObjectURL(new Blob([writeXlsx(sheets) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+export const downloadXlsx = (filename: string, sheets: SheetSpec[]) => saveXlsx(filename, writeXlsx(sheets))
+
+export function saveXlsx(filename: string, file: Uint8Array) {
+  const url = URL.createObjectURL(new Blob([file as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a'); a.href = url; a.download = filename
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)

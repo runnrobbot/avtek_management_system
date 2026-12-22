@@ -1039,5 +1039,18 @@
 "po customer",
 "wo customer",
 "line",
-"PO/RO"
+"PO/RO",
+"DO No.",
+"ECD JO",
+"Excel (.xlsx)",
+"CSV (.csv)",
+"Filter",
+"Man-hours",
+"Mhrs actual {0}",
+"Mhrs plan {0}",
+"PT AVTEK TRANSUTAMA - {0} - {1}",
+"RN No.",
+"Total MT",
+"Civil / Military",
+"PT AVTEK TRANSUTAMA"
 ]
