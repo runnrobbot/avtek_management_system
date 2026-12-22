@@ -97,8 +97,9 @@ export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
     return { A: i.detail && k !== lead ? '' : String(no), B: b(i.desc), C: b(i.pn), D: b(i.sn), E: b(String(i.qty)), F: b(i.uom), G: b(i.remarks),
       H: acct(cur, L.price, 2), I: acct(cur, round2(L.qty * L.price), 2), _pkg: pkg }
   })
-  // Notes item (Firman 22 Des): baris di dalam tabel item, tepat di bawah item terakhir, hanya kolom Full Description; tinggi baris mengikuti teks
-  if (p.itemNote?.trim()) rows.push({ A: '', B: p.itemNote.trim(), C: '', D: '', E: '', F: '', G: '', H: '', I: '', _pkg: '' })
+  // Notes item (Firman 22 Des): baris di dalam tabel item, satu baris kosong di bawah item terakhir, hanya kolom Full Description, tebal; tinggi baris mengikuti teks
+  const blank = { A: '', B: '', C: '', D: '', E: '', F: '', G: '', H: '', I: '', _pkg: '' }
+  if (p.itemNote?.trim()) rows.push(blank, { ...blank, B: BOLD + p.itemNote.trim() })
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 
