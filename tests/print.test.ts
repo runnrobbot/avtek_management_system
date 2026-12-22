@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
 import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
-import { PODoc, poNotesUnits, poPageItems } from '@/print/PoDoc'
+import { PODoc, poNotesUnits, poPageItems, poBlankRows } from '@/print/PoDoc'
 import { BOLD, GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO, RO_SPEC } from '@/forms/dto'
 import { LAYOUTS } from '@/forms/layoutPatch'
@@ -80,6 +80,16 @@ describe('cetak AT-069 (PO)', () => {
     expect(h).toContain('Harga termasuk ongkir'); expect(h).toContain('Notes kedua')
     expect(poNotesUnits(d.itemNotes)).toBe(3)
     expect(poPageItems(po(8).items, 0)).toHaveLength(1); expect(poPageItems(po(8).items, 10).length).toBeGreaterThan(1)   // notes ikut dihitung di halaman terakhir
+  })
+  it('tabel PO diisi baris kosong sampai 10 baris seperti RO, di bawah notes; tidak menambah halaman', () => {
+    const plain = (n: number, p: Partial<POPrint> = {}) => { const d = po(n, p); return { ...d, items: d.items.map((i) => ({ ...i, desc: 'ITEM', remarks: '' })) } }
+    expect(poBlankRows(plain(2))).toBe(8)
+    const d = plain(2, { itemNotes: ['Notes A', 'Notes B'] }); expect(poBlankRows(d)).toBe(5)
+    const [h] = html(d); const after = h.slice(h.indexOf('Notes B'), h.indexOf('Comments or Special'))
+    expect(after.match(/<tr/g)?.length).toBe(5 + 1)   // 5 baris kosong + baris pertama tabel total
+    expect(poBlankRows(plain(12))).toBe(0)
+    expect(poBlankRows(plain(1, { commentLines: Array.from({ length: 14 }, () => 'x') }))).toBeLessThan(3)
+    expect(html(po(30)).join('')).not.toContain('NaN')
   })
   it('memuat semua isian (1)–(29) seperti contoh: Sub Total, Disc, Shipping Cost, Bank fee, Hazmat, Grand Total, tick box', () => {
     const [h] = html(po(1))

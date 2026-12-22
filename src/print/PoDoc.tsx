@@ -33,6 +33,18 @@ export function poPageItems(items: POPrint['items'], tail = 0): POPrint['items']
   }
 }
 
+/** Baris kosong di bawah item / notes agar tabel terisi 10 baris seperti RO (Firman 22 Des); hanya untuk PO satu halaman.
+    Berkurang bila ruang halaman terpakai teks yang membungkus, Comments panjang, atau blok alamat panjang, supaya tetap satu halaman. */
+export function poBlankRows(d: POPrint): number {
+  const wrap = (s: string, n: number) => s.split('\n').reduce((k, x) => k + Math.max(1, Math.ceil(x.length / n)), 0)
+  const notes = (d.itemNotes ?? []).filter((s) => s.trim())
+  const rows = d.items.reduce((n, i) => n + (i.remarks?.trim() ? 2 : 1), 0) + (notes.length ? notes.length + 1 : 0)
+  const used = d.items.reduce((n, i) => n + Math.max(wrap(i.desc, 28), wrap(i.pn, 18)) + (i.remarks?.trim() ? wrap(i.remarks.trim(), 28) : 0), 0) + poNotesUnits(d.itemNotes)
+  const comments = Math.max(0, [d.internalRef, ...d.commentLines].reduce((n, s) => n + wrap(s, 60), 0) - 4)
+  const address = Math.max(0, wrap(d.vendorLines.join('\n'), 46) - 7, wrap(d.billLines.join('\n'), 28) - 7, wrap(d.shipLines.join('\n'), 30) + (d.attn.trim() ? 1 : 0) - 7)
+  return Math.max(0, Math.min(10 - rows, CAP.firstLast - used - comments - Math.ceil(address * 1.2)))
+}
+
 /** Mata uang rata kiri, angka rata kanan; harga satuan sampai 4 desimal (min. 2), nol tampil "-". */
 const price = (n: number) => { const s = String(Math.round(n * 10000) / 10000); const d = s.includes('.') ? s.split('.')[1].length : 0; return num(n, Math.max(2, Math.min(4, d))) }
 /** fit = jumlah karakter yang muat pada ukuran huruf normal; angka panjang (mis. IDR milyaran) dikecilkan agar tidak keluar garis kolom. */
@@ -57,7 +69,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
   const t = poTotals(d.items.map((i) => ({ qty: i.qty, unit_price: i.price })), d.vatRate, d.disc, { shipping: d.shipping, bank: d.bank, misc: d.misc, discPct: d.discPct })
   const base = d.items.indexOf(items[0])
   const notes = (d.itemNotes ?? []).map((s) => s.trim()).filter(Boolean)
-  const filler = Math.max(0, (first && last ? 3 : 0) - items.length - (notes.length ? notes.length + 1 : 0))
+  const filler = first && last ? poBlankRows(d) : 0
   // urutan (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → Grand Total; Vat tetap hanya dicetak bila > 0
   const totalRows = poTotalRows(t, d.vatRate, d.discPct, { misc: 'Misc Charges/ Hazmat Fee' })
   return (
@@ -107,10 +119,10 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
             const rem = i.remarks?.trim() ? <tr key={`r${n}`} style={{ height: 15 }}><td style={td()} /><td style={td({ whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}>{i.remarks.trim()}</td>{[0, 1, 2, 3, 4, 5, 6].map((x) => <td key={x} style={td()} />)}</tr> : null
             return rem ? [row, rem] : [row]
           })}
-          {Array.from({ length: filler }, (_, k) => <tr key={`f${k}`} style={{ height: 16 }}>{COLS.map((_, x) => <td key={x} style={td()} />)}</tr>)}
           {/* Notes item (Firman 22 Des, skema sama dengan RO): satu baris kosong, lalu tiap notes satu baris tebal, Full Description s.d. Lead Time */}
           {last && notes.length > 0 && <tr key="nb" style={{ height: 16 }}>{COLS.map((_, x) => <td key={x} style={td()} />)}</tr>}
           {last && notes.map((s, k) => <tr key={`n${k}`} style={{ height: 16 }}><td style={td()} /><td colSpan={6} style={td({ fontWeight: 700, whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}>{s}</td><td style={td()} /><td style={td()} /></tr>)}
+          {Array.from({ length: filler }, (_, k) => <tr key={`f${k}`} style={{ height: 16 }}>{COLS.map((_, x) => <td key={x} style={td()} />)}</tr>)}
         </tbody>
       </table>
 
