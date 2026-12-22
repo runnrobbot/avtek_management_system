@@ -6,7 +6,7 @@ import type { Pdr } from '@/lib/types'
 import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
 import { PODoc, poPageItems } from '@/print/PoDoc'
 import { GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
-import { bindRO } from '@/forms/dto'
+import { bindRO, RO_SPEC } from '@/forms/dto'
 import { LAYOUTS } from '@/forms/layoutPatch'
 import { LAYOUTS as RAW } from '@/forms/layouts'
 import { convert, printCurrency, rateLine, ratesNeeded } from '@/lib/currency'
@@ -32,7 +32,21 @@ describe('Konversi mata uang cetak', () => {
   })
   it('cetak RO memakai mata uang dokumen (bukan selalu IDR); SQ USD tampil 2 desimal', () => {
     const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'USD', items: [{ desc: 'A', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 1611.23 }], commentLines: [], discount: 0, vatRate: 0 })
-    expect(r.bound.cells.I40.startsWith('USD')).toBe(true)
+    expect(r.bound.cells.I41.startsWith('USD')).toBe(true)
+  })
+  it('RO harga paket (0100, contoh RO.034.11.2026): rincian tanpa nomor, harga item utama digabung setinggi paket; total 5 baris', () => {
+    const it = (desc: string, price: number, detail = false) => ({ desc, pn: 'P', sn: '', qty: 1, uom: 'EA', remarks: 'PLATTING', price, detail })
+    const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.034', date: '2026-11-23', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'IDR',
+      items: [it('CADMIUM PLATTING', 14600000), it('1. Propeller Hub', 0, true), it('2. Mounting Plate', 0, true), it('LAIN', 100)], commentLines: ['NOTE: paket'], discount: 730000, discPct: 5, vatRate: 11 })
+    expect(r.bound.items.map((x) => x.A)).toEqual(['1', '', '', '2'])
+    expect(r.bound.items.map((x) => x._pkg)).toEqual(['0', '0', '0', ''])
+    expect(r.bound.cells).toMatchObject({ E38: 'Discount 5%', E40: 'Tax PPn 11%' })
+    expect(r.bound.cells.I39).toMatch(/13[.,]870[.,]100/)
+    const h = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items }))
+    const n3 = (x: string) => x.match(/rowspan="3"/gi)?.length ?? 0
+    const flat = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items.map((x) => ({ ...x, _pkg: '' })) }))
+    expect(n3(h) - n3(flat)).toBe(2)   // Unit Price + Total Price item utama
+    expect(h).toContain('Grand Total'); expect(h).toContain('>Total<')
     const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
     expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)
   })

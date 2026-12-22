@@ -76,16 +76,27 @@ export interface POPrint {
 }
 
 // ---------- RO · AT-TBA
-export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
-/* Total RO memakai roTotals (lib/rules, sama dengan layar): Grand Total = (Sub Total − Discount) + PPN. */
-export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11, grow: true } },
+export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number; /** rincian paket (0100): harga ikut item utama di atasnya */ detail?: boolean }[]; commentLines: string[]; discount: number; discPct?: number | null; vatRate: number }
+/* Total RO memakai roTotals (lib/rules, sama dengan layar): Sub Total → Discount (x%) → Total (= Sub Total − Discount) → Tax PPn x% → Grand Total
+   (urutan contoh RO.034.11.2026, Firman 22 Des; layoutPatch roTotals5). Harga paket: item rincian tanpa nomor, harga item utama digabung setinggi paket. */
+export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I41'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11, grow: true } }, itemSpan: ['H', 'I'],
   // Pak Donny (22 Des): nama vendor panjang memakai kolom B–C dan dibungkus bila masih panjang, tidak menimpa Bill To (tidak saling menimpa); Comments memanjang sesuai isi (EO, referensi tambahan)
   merge: Object.fromEntries([14, 15, 16, 17, 18, 19].map((r) => [`B${r}`, `B${r}:C${r}`])), fit: [14, 15, 16, 17, 18, 19].map((r) => `B${r}`) }
+const pctTxt = (n: number) => String(Number(n)).replace('.', ',')
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.discount); const cur = p.cur || 'IDR'
-  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, t.ppn, 2), I40: acct(cur, t.grand, 2) }
+  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, round2(t.sub - t.discount), 2), I40: acct(cur, t.ppn, 2), I41: acct(cur, t.grand, 2),
+    E38: p.discPct !== null && p.discPct !== undefined ? `Discount ${pctTxt(p.discPct)}%` : 'Discount', E40: `Tax PPn ${pctTxt(p.vatRate)}%` }
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
-  const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, C: i.pn, D: i.sn, E: String(i.qty), F: i.uom, G: i.remarks, H: acct(cur, i.price, 2), I: acct(cur, round2(i.qty * i.price), 2) }))
+  // paket = item utama + rincian berurutan di bawahnya; nomor Item No. hanya untuk item bukan-rincian
+  let no = 0, lead = -1
+  const rows = p.items.map((i, k) => {
+    if (!i.detail || lead < 0) { lead = k; no++ }
+    const L = p.items[lead]; const pkg = p.items[k + 1]?.detail || i.detail ? String(lead) : ''
+    const b = (s: string) => (pkg && k === lead && s ? BOLD + s : s)
+    return { A: i.detail && k !== lead ? '' : String(no), B: b(i.desc), C: b(i.pn), D: b(i.sn), E: b(String(i.qty)), F: b(i.uom), G: b(i.remarks),
+      H: acct(cur, L.price, 2), I: acct(cur, round2(L.qty * L.price), 2), _pkg: pkg }
+  })
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 

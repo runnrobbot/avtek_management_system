@@ -1,4 +1,4 @@
-﻿import { readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TestDb, type Role } from './harness'
@@ -1721,5 +1721,24 @@ describe('MT: WO customer (0097)', () => {
     const mtJo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'PRP', jo_id: ji }, [{ part_number_id: id['2606672-4'], qty: 1 }]])
     const mtWo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'PRP', jo_id: ji, header_wo: 'WO-MANUAL' }, [{ part_number_id: id['2606672-4'], qty: 1 }]])
     expect((await t.sql<{ header_wo: string }>('select header_wo from public.material_tickets where id = any($1) order by header_wo', [[mtJo, mtWo]])).map((r) => r.header_wo)).toEqual(['WO-JO-77', 'WO-MANUAL'])
+  })
+})
+
+describe('RO: harga paket (0100)', () => {
+  const arr = (xs: string[]) => `{${xs.join(',')}}`   // literal uuid[] (harness mengirim array sebagai JSON)
+  it('rincian paket berharga 0, item pertama bukan rincian, tercatat di audit', async () => {
+    const a = await roMtItem('2606672-4', 1), b = await roMtItem('2606672-4', 1), c = await roMtItem('2606672-4', 1)
+    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'PT. SIDIK' }, [{ mt_item_id: a, qty: 1, unit_price: 14600000 }, { mt_item_id: b, qty: 1, unit_price: 5 }, { mt_item_id: c, qty: 1, unit_price: 0 }]])
+    const its = await t.as<{ id: string }>(u.purchasing, 'select id from public.ro_items where ro_id = $1 order by line_no', [ro])
+    await fails(t.rpc(u.purchasing, 'ro_set_package', [ro, arr([its[0].id])]), /Item pertama/)
+    await fails(t.rpc(u.store, 'ro_set_package', [ro, arr([its[1].id])]), /Akses ditolak/)
+    await t.rpc(u.purchasing, 'ro_set_package', [ro, arr([its[1].id, its[2].id])])
+    expect((await t.as<{ d: boolean; p: string }>(u.purchasing, 'select package_detail d, unit_price::text p from public.ro_items where ro_id = $1 order by line_no', [ro])).map((r) => [r.d, Number(r.p)]))
+      .toEqual([[false, 14600000], [true, 0], [true, 0]])
+    // harga rincian tetap 0 walau dikoreksi
+    await fails(t.rpc(u.purchasing, 'doc_correct', ['ro', ro, { items: [{ id: its[1].id, unit_price: 99 }] }, 'harga']), /Tidak ada perubahan/)
+    await t.rpc(u.purchasing, 'ro_set_package', [ro, arr([its[2].id])])
+    expect((await t.one<{ n: number }>(u.purchasing, 'select count(*)::int n from public.ro_items where ro_id = $1 and package_detail', [ro])).n).toBe(1)
+    expect((await t.one<{ n: number }>(u.purchasing, `select count(*)::int n from public.audit_log where doc_id = $1 and to_status like 'Rincian paket%'`, [ro])).n).toBe(2)
   })
 })

@@ -24,6 +24,7 @@ export interface Spec {
   valign?: Record<string, 'top' | 'bottom'>   // perataan vertikal sel (bawaan: tengah)
   nudge?: Record<string, number>       // px: geser teks sel ke bawah (+) / atas (−) tanpa mengubah tinggi baris & garis
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
+  itemSpan?: string[]                  // kolom item yang digabung ke bawah untuk baris berurutan dengan `_pkg` sama (harga paket RO); teks dari baris pertama di halaman itu
 }
 export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
 
@@ -169,6 +170,13 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   const shown = grow ? all.slice(p.lo, p.hi) : all
   const count = spec.items ? (grow ? shown.length + (p.kind === 'only' ? (p.pad ?? Math.max(0, cap - shown.length)) : 0) : cap) : 0
   const hStart = spec.head ? spec.head[0] - r1 : f, hEnd = spec.head ? spec.head[1] - r1 : f - 1
+  // harga paket: baris item berurutan dengan _pkg sama digabung (rowSpan) pada kolom itemSpan, per halaman
+  const spanOf: Record<number, number> = {}; const spanHidden = new Set<number>()
+  if (spec.itemSpan) for (let i = 0; i < shown.length; i++) {
+    const g = shown[i]._pkg; if (!g || (i > 0 && shown[i - 1]._pkg === g)) continue
+    let j = i; while (j + 1 < shown.length && shown[j + 1]._pkg === g) j++
+    if (j > i) { spanOf[i] = j - i + 1; for (let k = i + 1; k <= j; k++) spanHidden.add(k) }
+  }
   const styleCache: Record<string, CSSProperties> = {}
   const sty = (id: string) => (styleCache[id] ||= css(extraStyles[id] ?? L.styles[id]))
   const cellText = (c: any, itemIdx?: number): string => {
@@ -183,6 +191,8 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
       {Array.from({ length: ncols }, (_, ci) => ci).filter((ci) => !covered.has(tr + ',' + ci)).map((ci) => {
         const c = byRC[tr + ',' + ci]
         if (!c) return <td key={'e' + ci} style={{ padding: 0 }} />
+        const span = itemIdx !== undefined && !!spec.itemSpan?.includes(colLetter(c.a))
+        if (span && spanHidden.has(itemIdx)) return null
         const centered = itemIdx === undefined && !!spec.center?.includes(c.a)
         const txt = centered ? cellText(c, itemIdx).trim() : cellText(c, itemIdx)
         const st = { ...sty(c.s) }
@@ -208,7 +218,8 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
           if (need > w) st.fontSize = `${Math.max(fsz * 0.7, (fsz * w) / need).toFixed(1)}px`
         }
         const dy = itemIdx === undefined ? spec.nudge?.[c.a] : undefined
-        return <td key={c.a} rowSpan={c.rs > 1 ? c.rs : undefined} colSpan={c.cs > 1 ? c.cs : undefined} style={st}>{dy ? <span style={{ position: 'relative', top: dy }}>{renderText(txt)}</span> : renderText(txt)}</td>
+        if (span && spanOf[itemIdx!]) st.verticalAlign = 'middle'
+        return <td key={c.a} rowSpan={span && spanOf[itemIdx!] ? spanOf[itemIdx!] : c.rs > 1 ? c.rs : undefined} colSpan={c.cs > 1 ? c.cs : undefined} style={st}>{dy ? <span style={{ position: 'relative', top: dy }}>{renderText(txt)}</span> : renderText(txt)}</td>
       })}
     </tr>
   )

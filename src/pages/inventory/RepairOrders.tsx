@@ -87,7 +87,7 @@ function RoList() {
 }
 
 /** Baris RO dari item MT jenis RO. Qty dibatasi sisa MT yang belum dibuatkan RO. */
-interface Line { key: string; mt: Pick<MaterialTicket, 'id' | 'no'>; item: MtItem; sn: string; qty: number; remarks: string; unit_price: number; use: boolean; /** UOM RO (otomatis dari MT, dapat diganti). */ uom: string }
+interface Line { key: string; mt: Pick<MaterialTicket, 'id' | 'no'>; item: MtItem; sn: string; qty: number; remarks: string; unit_price: number; use: boolean; /** UOM RO (otomatis dari MT, dapat diganti). */ uom: string; /** rincian paket: harga 0, ikut item di atasnya (0100) */ detail?: boolean }
 type PendingRoMt = Pick<MaterialTicket, 'id' | 'no' | 'mt_date' | 'requested_by_name' | 'header_customer' | 'header_pn' | 'header_sn' | 'header_description'> & { mt_items: MtItem[] }
 const roRest = (i: Pick<MtItem, 'qty_request' | 'qty_ordered'>) => Math.max(0, i.qty_request - i.qty_ordered)
 function RoForm() {
@@ -125,11 +125,17 @@ function RoForm() {
     if (!used.length) return setErr('RO minimal berisi satu item dari Material Ticket jenis RO yang disetujui.')
     const bad = used.find((l) => !(l.qty > 0) || l.qty > roRest(l.item) || l.unit_price < 0)
     if (bad) return setErr(`${bad.item.pn} (MT ${bad.mt.no}): qty harus > 0 dan ≤ sisa MT (${fmtQty(roRest(bad.item))}); harga ≥ 0.`)
+    if (used[0].detail) return setErr('Item pertama RO tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.')
     if (currencyError(cv, cur)) return setErr(currencyError(cv, cur))
     try {
       const { disc_pct, ...hh } = h
       const id = await rpc<string>('ro_create', { p: { ...hh, discount: tot.discount, vendor_id: vendor?.id ?? null, vendor_lines: split(h.vendor_lines), bill_lines: split(h.bill_lines), ship_lines: split(h.ship_lines), comments: split(h.comments) },
         p_items: used.map((l) => ({ mt_item_id: l.item.id, sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks, unit_price: l.unit_price })) })
+      if (used.some((l) => l.detail)) {
+        // item RO bernomor urut sesuai urutan kiriman (line_no 1..n)
+        const its = await must<{ id: string; line_no: number }[]>(sb().from('ro_items').select('id, line_no').eq('ro_id', id).order('line_no'))
+        await rpc('ro_set_package', { p_id: id, p_detail: its.filter((_, k) => used[k]?.detail).map((x) => x.id) })
+      }
       if (disc_pct !== null) await rpc('ro_set_disc_pct', { p_id: id, p_pct: disc_pct, p_amount: null })
       const cp = currencyPayload(cv, cur); if (cur !== 'IDR' || cp.print_currency) await rpc('doc_set_currency', { p_doc: 'ro', p_id: id, p: { currency: cur, ...cp } })
       toast('success', 'Repair Order diterbitkan.'); nav(`/purchasing/ro/${id}`)
@@ -175,9 +181,10 @@ function RoForm() {
               <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} disabled={!l.use} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>
               <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <NumberInput id={id} disabled={!l.use} value={l.qty} onChange={(n) => setL(l.key, { qty: n })} />}</Field>
               <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
-              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.unit_price} disabled={!l.use} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
+              <Field label="Unit price" className="sm:col-span-2 lg:col-span-2">{(id) => <MoneyInput id={id} value={l.detail ? 0 : l.unit_price} disabled={!l.use || l.detail} onChange={(n) => setL(l.key, { unit_price: n })} />}</Field>
               <div className="flex justify-end lg:col-span-2"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</Button></div>
-              <Field label="Remaks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
+              <Field label="Remaks" className="sm:col-span-4 lg:col-span-9">{(id) => <input id={id} className="input" value={l.remarks} disabled={!l.use} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
+              <label className="flex items-center gap-2 pb-2 text-[12.5px] sm:col-span-2 lg:col-span-3" title="Harga paket: harga dicantumkan pada item utama di atasnya; item ini dicetak tanpa nomor dan tanpa harga."><input type="checkbox" className="size-4 accent-brand-500" checked={!!l.detail} disabled={!l.use} onChange={(e) => setL(l.key, { detail: e.target.checked, ...(e.target.checked ? { unit_price: 0 } : {}) })} />Rincian paket (harga ikut item di atasnya)</label>
             </div>))}</div>}
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, cur)}</dd></div>
@@ -190,6 +197,31 @@ function RoForm() {
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan RO</Button></div>
       </PageBody>
     </>
+  )
+}
+
+/* Harga paket (0100): tandai item rincian paket — harga 0, dicetak tanpa nomor; harga item utama di atasnya digabung setinggi paket. */
+function RoPackageEdit({ roId, items, onSaved }: { roId: string; items: RoItem[]; onSaved: () => void }) {
+  const toast = useToast(); const act = useAction()
+  const was = items.filter((i) => i.package_detail).map((i) => i.id)
+  const [sel, setSel] = useState<string[]>(was)
+  useEffect(() => { setSel(items.filter((i) => i.package_detail).map((i) => i.id)) }, [items])
+  const dirty = sel.length !== was.length || sel.some((x) => !was.includes(x))
+  const lost = items.filter((i) => sel.includes(i.id) && !i.package_detail && Number(i.unit_price) > 0)
+  const save = () => act.run(async () => {
+    await rpc('ro_set_package', { p_id: roId, p_detail: sel })
+    toast('success', 'Rincian paket disimpan.'); onSaved()
+  })
+  return (
+    <div className="border-t border-ink-100 px-4 py-3">
+      <p className="text-[12.5px] font-medium">Harga paket</p>
+      <p className="mb-2 text-[12px] text-ink-500">Centang item yang menjadi rincian paket: harganya 0 dan dicetak tanpa nomor; harga item utama di atasnya dicetak satu kali setinggi paket. Tambahkan keterangan paket di Comments.</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">{items.map((i, k) => (
+        <label key={i.id} className="flex items-center gap-2 text-[12.5px]"><input type="checkbox" className="size-4 accent-brand-500" disabled={k === 0} checked={sel.includes(i.id)}
+          onChange={(e) => setSel(e.target.checked ? [...sel, i.id] : sel.filter((x) => x !== i.id))} /><span className="font-mono">{i.line_no}. {i.pn}</span></label>))}</div>
+      {lost.length > 0 && <p className="mt-2 text-[12px] text-signal-600">{`Harga item ${lost.map((i) => i.line_no + '. ' + i.pn).join(', ')} akan menjadi 0.`}</p>}
+      <div className="mt-2 flex justify-end"><Button v="secondary" busy={act.busy} disabled={!dirty} onClick={() => void save()}>Simpan rincian paket</Button></div>
+    </div>
   )
 }
 
@@ -234,7 +266,7 @@ function RoDetail() {
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty/UOM', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remaks', cell: (i) => i.remarks || '-' },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, r.currency || 'IDR') },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, r.currency || 'IDR')) },
     { key: 'rcv', header: 'Diterima', align: 'right', cell: (i) => fmtQty(i.qty_received) },
   ]
   return (
@@ -262,6 +294,7 @@ function RoDetail() {
             <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
           </dl>
           {canDo(role, 'ro.create') && r.status !== 'Cancelled' && <RoDiscEdit r={r} sub={tot.sub} onSaved={reload} />}
+          {canDo(role, 'ro.create') && r.status !== 'Cancelled' && items.length > 1 && <RoPackageEdit roId={r.id} items={items} onSaved={reload} />}
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={canDo(role, 'ro.create') && r.status !== 'Cancelled'} editCurrency onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>

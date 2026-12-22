@@ -191,7 +191,7 @@ export interface RepairOrder {
   /** Isian tambahan (tidak dicetak). */ rq_id: string | null; pib_cn: string; ph_storage_cost: number
   cost_fx_rate: number | null; other_costs: OtherCost[]; created_by?: string
 }
-export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number; mt_id?: string | null; mt_item_id?: string | null }
+export interface RoItem { id: string; ro_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string; unit_price: number; qty_received: number; mt_id?: string | null; mt_item_id?: string | null; /** rincian paket: harga ikut item utama di atasnya (0100) */ package_detail?: boolean }
 
 export type InspectionStatus = 'Pending' | 'Hold' | 'Accepted' | 'Rejected' | 'N/A'
 export interface MissingItem { desc: string; pn: string; qty: string; part_number_id?: string | null; /** PN baru yang menunggu Engineering (0096) */ pn_request_id?: string | null }

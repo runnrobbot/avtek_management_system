@@ -39,4 +39,22 @@ function roComments(L: any) {
   return { ...L, cells, styles }
 }
 
-export const LAYOUTS: Record<string, any> = { ...RAW, SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roComments(RAW.RO) }
+/* RO: blok total 5 baris seperti contoh RO.034.11.2026 (Firman 22 Des): Sub Total (37), Discount (38), Total (39), Tax PPn (40),
+   Grand Total (41). Baris 41 (kosong di template) dipakai untuk Grand Total dengan gaya Grand Total lama; baris 39–40 mengambil gaya baris Discount. */
+function roTotals5(L: any) {
+  const by = (a: string) => L.cells.find((c: any) => c.a === a)
+  const e38 = by('E38'), i38 = by('I38'), e40 = by('E40'), i40 = by('I40'), e41 = by('E41')
+  const cells = L.cells.filter((c: any) => !['F41', 'G41', 'H41'].includes(c.a)).map((c: any) => {
+    if (c.a === 'E39') return { ...c, t: 'Total', s: e38.s }
+    if (c.a === 'I39') return { ...c, s: i38.s }
+    if (c.a === 'E40') return { ...c, t: 'Tax PPn', s: e38.s }
+    if (c.a === 'I40') return { ...c, s: i38.s }
+    if (c.a === 'E41') return { ...c, cs: e40.cs, t: 'Grand Total', s: e40.s }
+    if (c.a === 'I41') return { ...c, s: i40.s }
+    return c
+  })
+  if (!e41) throw new Error('RO layout: E41 tidak ada')
+  return { ...L, cells }
+}
+
+export const LAYOUTS: Record<string, any> = { ...RAW, SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }

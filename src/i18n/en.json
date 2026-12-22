@@ -2780,5 +2780,16 @@
 "Mengurangi total sebelum PPN. Nominal; atau pilih % untuk persen dari Sub Total.": "Reduces the total before VAT. Amount; or choose % for a percentage of the Sub Total.",
 "RO {0} sudah dibatalkan dan tidak dapat diedit.": "RO {0} has been cancelled and cannot be edited.",
 "Simpan Discount": "Save Discount",
-"Ubah Discount": "Change Discount"
+"Ubah Discount": "Change Discount",
+"Centang item yang menjadi rincian paket: harganya 0 dan dicetak tanpa nomor; harga item utama di atasnya dicetak satu kali setinggi paket. Tambahkan keterangan paket di Comments.": "Tick the items that are package details: their price is 0 and they print without an item number; the price of the main item above prints once, spanning the package. Add the package note in Comments.",
+"Harga item {0} akan menjadi 0.": "The price of item {0} will become 0.",
+"Harga paket": "Package price",
+"Harga paket: harga dicantumkan pada item utama di atasnya; item ini dicetak tanpa nomor dan tanpa harga.": "Package price: the price is entered on the main item above; this item prints without a number or price.",
+"Item pertama RO tidak dapat menjadi rincian paket (rincian mengikuti harga item di atasnya).": "The first RO item cannot be a package detail (a detail follows the price of the item above).",
+"Item pertama RO tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.": "The first RO item cannot be a package detail: a detail follows the price of the item above.",
+"Item tidak ditemukan pada RO ini.": "Item not found on this RO.",
+"Rincian paket": "Package detail",
+"Rincian paket (harga ikut item di atasnya)": "Package detail (price follows the item above)",
+"Rincian paket disimpan.": "Package details saved.",
+"Simpan rincian paket": "Save package details"
 }
