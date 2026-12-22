@@ -23,4 +23,20 @@ function sqLeadRemarks(L: any) {
 /* RN: salah ketik template "Identifiaction/Unserviceable Tag" (J29) → "Identification/Unserviceable Tag" (Firman 19 Des). */
 const rnFix = (L: any) => ({ ...L, cells: L.cells.map((c: any) => (c.a === 'J29' && c.t === 'Identifiaction/Unserviceable Tag' ? { ...c, t: 'Identification/Unserviceable Tag' } : c)) })
 
-export const LAYOUTS: Record<string, any> = { ...RAW, SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN) }
+/* RO: kotak "Comments or Special Instruction" (A37:D40) diperpanjang sampai baris 41 — area teks Comments — sehingga saat Comments
+   memanjang (EO, referensi tambahan; Pak Donny 22 Des) teksnya tetap di dalam garis kotak. Garis bawah pindah dari baris 40 ke 41. */
+function roComments(L: any) {
+  const styles = { ...L.styles }
+  const st = (s: string, add: Record<string, string | undefined>, id: string) => { styles[id] = { ...styles[s], ...add }; return id }
+  const cells = L.cells.map((c: any) => {
+    if (c.a === 'C40') return { ...c, s: st(c.s, { bb: undefined }, 'ro_c40') }
+    if (c.a === 'D40') return { ...c, s: st(c.s, { bb: undefined }, 'ro_d40') }
+    if (c.a === 'A41') return { ...c, s: st(c.s, { bl: 'medium', bb: 'medium' }, 'ro_a41') }
+    if (c.a === 'B41' || c.a === 'C41') return { ...c, s: st(c.s, { bb: 'medium' }, 'ro_bc41') }
+    if (c.a === 'D41') return { ...c, s: st(c.s, { br: 'medium', bb: 'medium' }, 'ro_d41') }
+    return c
+  })
+  return { ...L, cells, styles }
+}
+
+export const LAYOUTS: Record<string, any> = { ...RAW, SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roComments(RAW.RO) }

@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/Switch'
 import { useToast } from '@/components/ui/overlay'
 
 const DOCS = [
-  ['MT', 'Material Ticket (AT-011R1)', 'Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
+  ['MT', 'Material Ticket (AT-011R2)', 'Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
   ['RN-SS', 'Receiving Notice dari PO (AT-008-R2)', 'RN.0001/MM/YY/SS'], ['RN-RO', 'Receiving Notice dari RO (AT-008-R2)', 'RN.0001/MM/YY/RO'], ['RN-US', 'Receiving Notice US (AT-008-R2)', 'RN.0001/MM/YY/US'], ['PDR', 'Production Defect Report (AT-059R1)', 'PDR.0001/MM/YY'],
   ['JOW-CS', 'JO Workshop Civil Caplist (AT-009)', 'JO.0001/DD/MM/YY'], ['JOW-MC', 'JO Workshop Militer Caplist/No Cap (AT-009)', 'JO.M0001/DD/MM/YY'],
   ['JOW-CN', 'JO Workshop Civil No Cap (AT-009)', 'JO.N0001/DD/MM/YY'], ['JOW-INT', 'JO Workshop Internal (AT-009)', 'JO.I0001/DD/MM/YY'], ['JO-HR', 'Job Order Hangar (AT-009)', 'JO-HR.0001/<LOKASI>/<REG>/MM/YY'],

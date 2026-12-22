@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'project_cost' | 'qnum' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, customer: ALL, vendor: ALL,
@@ -30,6 +30,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'proje
   admin: ['maintenance_manager'],
   qs: ['quality', 'maintenance_manager'],
   project_cost: ['maintenance_manager'],      // laporan Finance: bawaan MM, dapat dibuka per divisi
+  qnum: ['maintenance_manager'],              // Register Nomor SQ/RQ (0098): bawaan MM, divisi lain dibuka MM
   any: ALL,                                   // Dashboard, Audit Trail, Profil
 }
 
@@ -52,7 +53,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'customer', label: 'Master Customer', note: 'Menu saja — data customer tetap dapat dipilih di form lain.' },
   { key: 'vendor', label: 'Master Vendor/Supplier', note: 'Menu saja — data vendor tetap dapat dipilih di form lain.' },
   { key: 'quotation', label: 'Repair & Sales Quotation (RQ/SQ)' },
-  { key: 'mt', label: 'Material Ticket (AT-011R1)' },
+  { key: 'mt', label: 'Material Ticket (AT-011R2)' },
   { key: 'po', label: 'Purchase Order (AT-069)' },
   { key: 'ro', label: 'Repair Order (AT-107)' },
   { key: 'rn', label: 'Receiving Notice (AT-008-R2)' },
@@ -66,6 +67,7 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'qs', label: 'Quality System (6 register)' },
   { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
   { key: 'project_cost', label: 'Laporan Biaya per Proyek (RQ/SQ)', note: 'Menampilkan nilai jual RQ/SQ dan harga PO/RO.' },
+  { key: 'qnum', label: 'Register Nomor SQ / RQ', note: 'Input dan impor nomor SQ/RQ beserta detail penggunaannya.' },
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 

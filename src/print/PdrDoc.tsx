@@ -4,7 +4,7 @@ import { logoUrl } from '@/forms/GridForm'
 import type { Pdr } from '@/lib/types'
 
 /* PRODUCT DISCREPANCY REPORT · Form AT-059R1 (June 05, 2024).
-   Grid 21 kolom & tinggi baris diambil dari tabel dokumen Word (twip ÷ 15 = px). Nomor blok mengikuti yang tercetak di form. */
+   Grid 21 kolom & tinggi baris diambil dari tabel dokumen Word (twip ÷ 15 = px). Nomor blok (6)–(27) tidak dicetak (Pak Donny, 22 Des). */
 const COLS = [1530, 36, 54, 180, 1170, 1350, 90, 720, 356, 94, 350, 223, 529, 158, 158, 112, 705, 268, 1187, 47, 1350].map((w) => w / 15)
 const W = COLS.reduce((a, b) => a + b, 0)
 const F = '"Times New Roman", Times, "Liberation Serif", serif'   // font dokumen Word asli
@@ -56,34 +56,34 @@ export function PDRDoc({ d }: { d: Pdr }) {
             )
           })}
           <tr>
-            {([[1, 'PART REQUISITION NUMBER(6)', d.part_req_no], [4, 'SUPLIER NAME (7)', d.supplier], [2, 'BUYER CODE (8)', d.buyer_code], [3, 'PO NUMBER (9)', d.po_no],
-              [3, 'TOTAL RECEIVED (10)', dash(d.total_received)], [4, 'TOTAL REJECTED (11)', dash(d.total_rejected)], [3, 'INSPECTION STAMP (12)', d.inspection_stamp], [1, 'AREA (13)', d.area]] as const).map(([s, l, v], i) => (
+            {([[1, 'PART REQUISITION NUMBER', d.part_req_no], [4, 'SUPLIER NAME', d.supplier], [2, 'BUYER CODE', d.buyer_code], [3, 'PO NUMBER', d.po_no],
+              [3, 'TOTAL RECEIVED', dash(d.total_received)], [4, 'TOTAL REJECTED', dash(d.total_rejected)], [3, 'INSPECTION STAMP', d.inspection_stamp], [1, 'AREA', d.area]] as const).map(([s, l, v], i) => (
               <C key={i} span={s} h={78} style={head}><div>{l}</div><div style={val}>{v}</div></C>
             ))}
           </tr>
-          <tr><C span={21} h={64}><div>DESCRIPTION OF DISCREPANCY:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (14)</div><div style={{ whiteSpace: 'pre-wrap', paddingTop: 2 }}>{d.description}</div></C></tr>
+          <tr><C span={21} h={64}><div>DESCRIPTION OF DISCREPANCY:</div><div style={{ whiteSpace: 'pre-wrap', paddingTop: 2 }}>{d.description}</div></C></tr>
           <tr>
-            <C span={6} rowSpan={2}><div>QUALITY &amp; SAFETY&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (15)</div><Sig src={d.qs_signature} name={d.qs_name} h={18} /></C>
+            <C span={6} rowSpan={2}><div>QUALITY &amp; SAFETY</div><Sig src={d.qs_signature} name={d.qs_name} h={18} /></C>
             <C span={15} h={22} style={{ verticalAlign: 'middle' }}>QUALITY AND SAFETY&nbsp; RECOMMENDATION &amp; ROUTING</C>
           </tr>
           <tr>
-            {([[3, 'RETEST', '(17)', d.rec_retest, false], [3, 'RTS', '(18)', d.rec_rts, false], [3, 'SCRAP', '(19)', d.rec_scrap, true], [3, 'CUST.DISP', '(20)', d.rec_cust_disp, true],
-              [1, 'COMPLETED', '(21)', d.rec_completed, true], [2, 'ROUTING TO', '(22)', !!d.routing_to, true]] as const).map(([s, l, n, on, box], i, a) => (
+            {([[3, 'RETEST', d.rec_retest, false], [3, 'RTS', d.rec_rts, false], [3, 'SCRAP', d.rec_scrap, true], [3, 'CUST.DISP', d.rec_cust_disp, true],
+              [1, 'COMPLETED', d.rec_completed, true], [2, 'ROUTING TO', !!d.routing_to, true]] as const).map(([s, l, on, box], i, a) => (
               <C key={l} span={s} rowSpan={2} style={{ ...head, fontSize: 9.5, padding: '1px 1px', borderLeft: i === 0 ? bd : 0, borderRight: i === a.length - 1 ? bd : 0 }}>
-                <div>{l}</div>{tick(on, box)}<div>{n}</div>
+                <div>{l}</div>{tick(on, box)}
                 {l === 'ROUTING TO' && d.routing_to && <div style={{ fontWeight: 700, wordBreak: 'break-word' }}>{d.routing_to}</div>}
               </C>
             ))}
           </tr>
-          <tr><C span={6} h={29}><div>LOGISTIC IN CHARGE:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (16)</div><Sig src={d.logistic_signature} name={d.logistic_name} h={14} /></C></tr>
-          <Lined label={'TEST AND INSPECTION RESULT:\u2003 (21)'} text={d.test_result} />
-          <Lined label={'DISPOSITION:\u2003\u2003 (22)'} text={d.disposition} />
-          <Lined label={'CORRECTIVE ACTION:\u2003\u2003 (23)'} text={d.corrective_action} />
+          <tr><C span={6} h={29}><div>LOGISTIC IN CHARGE:</div><Sig src={d.logistic_signature} name={d.logistic_name} h={14} /></C></tr>
+          <Lined label={'TEST AND INSPECTION RESULT:'} text={d.test_result} />
+          <Lined label={'DISPOSITION:'} text={d.disposition} />
+          <Lined label={'CORRECTIVE ACTION:'} text={d.corrective_action} />
           <tr>
-            <C span={6} h={90} style={head}><div>QUALITY AND SAFETY</div><div>(24)</div><Sig src={d.qa_signature} name={d.qa_name} h={30} /><div>STAMP, NAME &amp; SIGNATURE</div></C>
-            <C span={5} style={head}><div>DATE (25)</div><div style={{ ...val, paddingTop: 22 }}>{d.qa_date ? fdate(d.qa_date, 'dd mmmm yyyy') : ''}</div></C>
-            <C span={8} style={head}><div>ADDITIONAL</div><div>APPROVAL (26)</div><Sig src={d.add_signature} name={d.add_name} h={30} /><div>NAME &amp; SIGNATURE</div></C>
-            <C span={2} style={head}><div>DATE</div><div>(27)</div><div style={{ ...val, paddingTop: 22 }}>{d.add_date ? fdate(d.add_date, 'dd mmmm yyyy') : ''}</div></C>
+            <C span={6} h={90} style={head}><div>QUALITY AND SAFETY</div><Sig src={d.qa_signature} name={d.qa_name} h={30} /><div>STAMP, NAME &amp; SIGNATURE</div></C>
+            <C span={5} style={head}><div>DATE</div><div style={{ ...val, paddingTop: 22 }}>{d.qa_date ? fdate(d.qa_date, 'dd mmmm yyyy') : ''}</div></C>
+            <C span={8} style={head}><div>ADDITIONAL</div><div>APPROVAL</div><Sig src={d.add_signature} name={d.add_name} h={30} /><div>NAME &amp; SIGNATURE</div></C>
+            <C span={2} style={head}><div>DATE</div><div style={{ ...val, paddingTop: 22 }}>{d.add_date ? fdate(d.add_date, 'dd mmmm yyyy') : ''}</div></C>
           </tr>
         </tbody>
       </table>

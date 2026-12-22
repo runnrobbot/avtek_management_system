@@ -823,6 +823,10 @@ describe('Skenario demo Pak Donny', () => {
     await t.rpc(u.sales, 'quotation_transition', [sq, 'Approved', '', '2099-01-01', 'PO-CUST'])
     const mt = await t.rpc<string>(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Sales', source: 'SQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
     expect((await t.one<{ source: string; quotation_id: string }>(u.store, 'select source, quotation_id from public.material_tickets where id = $1', [mt]))).toEqual({ source: 'SQ', quotation_id: sq })
+    // 0097: WO MT bawaan dari No. WO customer SQ; dapat diubah lewat Edit MT
+    expect((await t.one<{ header_wo: string }>(u.store, 'select header_wo from public.material_tickets where id = $1', [mt])).header_wo).toBe('PO-CUST')
+    await t.rpc(u.maintenance_manager, 'mt_update', [mt, { header_wo: ' WO/BSAR/11/01/26 ' }, [{ id: (await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [mt])).id, qty: 1 }]])
+    expect((await t.one<{ header_wo: string }>(u.store, 'select header_wo from public.material_tickets where id = $1', [mt])).header_wo).toBe('WO/BSAR/11/01/26')
     await fails(t.rpc(u.store, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Inspection', source: 'RQ', unit_code: 'STR', quotation_id: sq }, [{ part_number_id: id['LPS 2'], qty: 1 }]]), /wajib merujuk/)
   })
   it('RO mencatat No. EO; penerimaan RO memakai seri RN/RO; Exim mencatat Freight Cost & Duty Tax', async () => {
@@ -1691,5 +1695,15 @@ describe('RN ↔ JO (0096): PN baru dari RN, Our Ref = nomor JO, RN Closed otoma
     await t.rpc(u.store, 'doc_correct', ['rn', rn, { header: { our_ref: 'MANUAL-REF' } }, 'Ref internal'])
     await t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', location_code: 'CGK', ac_reg: 'PK-XYZ', rn_id: rn, main_work: 'Inspection' }])
     expect((await head()).our_ref).toBe('MANUAL-REF')
+  })
+})
+
+describe('MT: WO customer (0097)', () => {
+  it('MT dari JO → WO terisi dari Customer RO/WO JO; isian WO di form MT tetap diutamakan', async () => {
+    const ji = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'INT', ecd: '2026-12-31', customer_id: id.cust, main_work: 'WO test', part_description: 'Tool', pn: 'T-9' }])
+    await t.sql(`update public.job_orders set cust_ro = 'WO-JO-77' where id = $1`, [ji])
+    const mtJo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'PRP', jo_id: ji }, [{ part_number_id: id['2606672-4'], qty: 1 }]])
+    const mtWo = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'PRP', jo_id: ji, header_wo: 'WO-MANUAL' }, [{ part_number_id: id['2606672-4'], qty: 1 }]])
+    expect((await t.sql<{ header_wo: string }>('select header_wo from public.material_tickets where id = any($1) order by header_wo', [[mtJo, mtWo]])).map((r) => r.header_wo)).toEqual(['WO-JO-77', 'WO-MANUAL'])
   })
 })

@@ -1033,5 +1033,9 @@
 "No PIB",
 "Ship Date",
 "select no, (select jsonb_object_agg(e.key, e.value) from jsonb_each(to_jsonb(d)) e where e.key = any($2)) from public.%I d where id = $1 for update",
-"update public.job_orders set %I = $2 where id = $1"
+"update public.job_orders set %I = $2 where id = $1",
+"keterangan pekerjaan",
+"nama customer",
+"po customer",
+"wo customer"
 ]

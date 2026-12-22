@@ -47,7 +47,7 @@ export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onCl
   const read = async (file: File) => {
     setReading(true); setReadErr(''); setTable(null); setResult(null); setFilter(''); setFileName(file.name); setFile(file)
     try {
-      const [t, ex] = await Promise.all([readTable(file), listAll<Rec>({ table: spec.table, order: { col: spec.key, asc: true } }, 100000)])
+      const [t, ex] = await Promise.all([readTable(file), listAll<Rec>({ table: spec.table, eq: spec.scope, order: { col: spec.key, asc: true } }, 100000)])
       if (!t.length) throw new Error('File kosong.')
       setTable(t); setExisting(ex)
     } catch (e) { setReadErr(e instanceof Error ? e.message : String(e)) } finally { setReading(false) }
@@ -65,9 +65,9 @@ export function MasterImport({ spec, onClose, onDone }: { spec: MasterSpec; onCl
     const news = todo.filter((r) => r.status === 'new')
     for (let i = 0; i < news.length; i += 200) {
       const batch = news.slice(i, i + 200)
-      const { error } = await sb().from(spec.table).insert(batch.map((r) => r.data!))
+      const { error } = await sb().from(spec.table).insert(batch.map((r) => ({ ...spec.scope, ...r.data! })))
       if (!error) { ok += batch.length; continue }
-      for (const r of batch) { const { error: e } = await sb().from(spec.table).insert(r.data!); if (e) fail.push(`${label(r)}: ${msg(toDbError(e))}`); else ok++ }
+      for (const r of batch) { const { error: e } = await sb().from(spec.table).insert({ ...spec.scope, ...r.data! }); if (e) fail.push(`${label(r)}: ${msg(toDbError(e))}`); else ok++ }
     }
     const ups = todo.filter((r) => r.status === 'update')
     for (let i = 0; i < ups.length; i += 8) {

@@ -7,6 +7,10 @@ export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'EXPENDABLE' | 'RAW MATERIA
 /** Urutan pilihan Material Category (form, filter, import Master PN). */
 export const MAT_CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'EXPENDABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
 export type DocType = 'part_number' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
+/** Register Nomor SQ / RQ (0098): nomor dicatat manual / impor Excel, terpisah dari modul Sales. */
+export interface QuoteNumber { id: string; type: 'SQ' | 'RQ'; no: string; doc_date: string | null; customer: string; description: string; customer_wo: string; note: string; created_at: string; updated_at: string }
+/** Dokumen / halaman yang memakai nomor SQ/RQ register (diisi saat nomor ditarik ke halaman lain). */
+export interface QuoteNumberUse { id: string; number_id: string; doc_type: 'po' | 'ro' | 'rn' | 'jo' | 'mt' | 'do' | 'pl' | 'pdr' | 'us'; doc_id: string; doc_no: string; used_at: string }
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string; signature?: string | null }
 
@@ -103,11 +107,11 @@ export const MT_REQUIREMENTS = ['Repair', 'Support', 'RO', 'Inspection', 'Sales'
 export type MtRequirement = (typeof MT_REQUIREMENTS)[number] | 'Procure'
 export interface MaterialTicket {
   id: string; no: string; mt_date: string; source: MtSource; unit_code: string; quotation_id: string | null; jo_id: string | null; /** isian bebas, mis. AOG / STOK / TOOLS */ priority: string
-  ecd: string | null; header_pn: string; header_sn: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
+  ecd: string | null; header_pn: string; header_sn: string; /** WO customer (0097), tercetak di bawah 4. JO. */ header_wo?: string; note: string; stage: MtStage; requested_by: string; requested_by_name: string; checked_by: string | null; checked_at: string | null
   approved_by?: string | null; approved_by_name: string | null; approved_at: string | null; approval_note: string; created_at: string
   /** Isian tambahan (tidak dicetak). */ sq_id: string | null
   /** Jenis MT (lihat MT_KINDS). */ mt_kind: MtKind
-  /** AT-011R1: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
+  /** AT-011R2: (3) Requirement, (5) Customer, (6) Description. */ requirement: MtRequirement | null; header_customer: string; header_description: string
   /** Keterangan bila Requirement = Others (diketik manual). */ requirement_other?: string
   /** Edit interchange PN: dibuka MM (MT kembali Pending Approval), ditutup saat MM approve lagi. */
   edit_open?: boolean; edit_note?: string; edit_requested_at?: string | null; edit_requested_by_name?: string; edit_for?: string | null

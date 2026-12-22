@@ -37,11 +37,11 @@ export default function MtForm() {
   // Priority diganti Requirement (Repair / Support / RO / Inspection / Sales / Others); kolom Notes dihapus — catatan per item lewat Remarks
   const [unit, setUnit] = useState(''); const [reqOther, setReqOther] = useState(''); const [ecd, setEcd] = useState('')
   const [quote, setQuote] = useState<Quotation | null>(null); const [jo, setJo] = useState<JobOrder | null>(null)
-  // AT-011R1: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO / quotation, tetap dapat diubah
+  // AT-011R2: (3) Requirement, (5) Customer, (6) Description, (7) P/N / S/N — terisi otomatis dari JO / quotation, tetap dapat diubah
   const [requirement, setRequirement] = useState<MtRequirement | ''>('')
-  const [hd, setHd] = useState({ customer: '', description: '', header_pn: '', header_sn: '' })
-  const pickJo = (j: JobOrder | null) => { setJo(j); if (j) setHd({ customer: j.customer_name || hd.customer, description: j.part_description, header_pn: j.pn, header_sn: j.sn }) }
-  const pickQuote = (q: Quotation | null) => { setQuote(q); if (q && !hd.customer) setHd((x) => ({ ...x, customer: q.customer_snapshot?.name ?? '' })) }
+  const [hd, setHd] = useState({ customer: '', description: '', header_pn: '', header_sn: '', header_wo: '' })
+  const pickJo = (j: JobOrder | null) => { setJo(j); if (j) setHd({ customer: j.customer_name || hd.customer, description: j.part_description, header_pn: j.pn, header_sn: j.sn, header_wo: j.cust_ro || hd.header_wo }) }
+  const pickQuote = (q: Quotation | null) => { setQuote(q); if (q) setHd((x) => ({ ...x, customer: x.customer || (q.customer_snapshot?.name ?? ''), header_wo: x.header_wo || (q.customer_approval_ref ?? '') })) }
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).neq('code', 'SUP').order('code')).catch(() => []), [])
   const hasSeries = (series.data?.length ?? 0) > 0
@@ -136,6 +136,7 @@ export default function MtForm() {
             {requirement === 'Others' && <Field label="Keterangan Others" required hint="Diketik manual, ikut tercetak.">{(id) => <input id={id} className="input" maxLength={100} value={reqOther} onChange={(e) => setReqOther(e.target.value)} placeholder="mis. KALIBRASI" />}</Field>}
             {(source === 'SQ' || source === 'RQ') && <Field label={`Referensi ${source}`} required hint={source === 'SQ' ? 'Hanya SQ yang disetujui customer dan belum dipakai MT aktif lain (satu SQ untuk satu MT).' : 'Hanya quotation yang disetujui customer.'} className="sm:col-span-2">{(id) => <QuotationPicker id={id} type={source} forMt value={quote?.id ?? null} label={quote?.no} onChange={(q) => { pickQuote(q); void fillFromQuote(q).catch((e: Error) => setErr(e.message)) }} />}</Field>}
             <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-2 lg:col-span-4">Referensi order — terisi otomatis dari JO</p>
+            <Field label="WO" hint="WO customer, terisi otomatis dari Customer RO/WO JO (atau WO customer SQ/RQ). Tercetak di bawah 4. JO." className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input font-mono" maxLength={200} value={hd.header_wo} onChange={(e) => setHd({ ...hd, header_wo: e.target.value })} />}</Field>
             <Field label="5. Customer" hint="Terisi otomatis dari JO / quotation." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.customer} onChange={(e) => setHd({ ...hd, customer: e.target.value })} />}</Field>
             <Field label="6. Description" hint="Terisi otomatis dari JO." className="sm:col-span-2">{(id) => <input id={id} className="input" value={hd.description} onChange={(e) => setHd({ ...hd, description: e.target.value })} />}</Field>
             <Field label="7. Part Number" hint="Terisi otomatis dari JO." className="sm:col-span-1 lg:col-span-2">{(id) => <input id={id} className="input font-mono" value={hd.header_pn} onChange={(e) => setHd({ ...hd, header_pn: e.target.value })} />}</Field>

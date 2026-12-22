@@ -78,7 +78,9 @@ export interface POPrint {
 // ---------- RO · AT-TBA
 export interface ROPrint { signerName: string; signerTitle: string; no: string; date: string; ref: string; vendorLines: string[]; billLines: string[]; shipLines: string[]; buyer: string; shipVia: string; method: string; terms: string; fob: string; cur?: string; items: { desc: string; pn: string; sn: string; qty: number; uom: string; remarks: string; price: number }[]; commentLines: string[]; discount: number; vatRate: number }
 /* Total RO memakai roTotals (lib/rules, sama dengan layar): Grand Total = (Sub Total − Discount) + PPN. */
-export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11 } } }
+export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I40'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11, grow: true } },
+  // Pak Donny (22 Des): nama vendor panjang memakai kolom B–C dan dibungkus bila masih panjang, tidak menimpa Bill To (tidak saling menimpa); Comments memanjang sesuai isi (EO, referensi tambahan)
+  merge: Object.fromEntries([14, 15, 16, 17, 18, 19].map((r) => [`B${r}`, `B${r}:C${r}`])), fit: [14, 15, 16, 17, 18, 19].map((r) => `B${r}`) }
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.discount); const cur = p.cur || 'IDR'
   const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, t.ppn, 2), I40: acct(cur, t.grand, 2) }
@@ -174,7 +176,7 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)
-export interface MTPrint { date: string; no: string; requirement: string; jo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number | null; bal: number | null; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
+export interface MTPrint { date: string; no: string; requirement: string; jo: string; /** WO customer (0097): baris baru di bawah 4. JO. */ wo: string; customer: string; description: string; pn: string; sn: string; ecd: string; items: { desc: string; pn: string; alt: string; sn: string; qty: number; issued: number | null; bal: number | null; remarks: string }[]; requestedBy: string; storeKeeper?: string; approvedBy?: string
   requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
 /** Kotak kategori Pick List (AT-074): pilihan di sistem = kotak tercetak. */
 export const PL_CATEGORIES = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']

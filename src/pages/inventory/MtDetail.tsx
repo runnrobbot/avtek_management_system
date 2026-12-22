@@ -40,7 +40,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readQ: boolean
 }
 
 interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
-interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; ecd: string }; items: EditItem[] }
+interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; header_wo: string; ecd: string }; items: EditItem[] }
 
 export default function MtDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, session, pages } = useAuth(); const act = useAction()
@@ -70,7 +70,7 @@ export default function MtDetail() {
     } catch (e) { toast('error', (e as Error).message) }
   })
   const openIssue = () => act.run(async () => {
-    try { const s = await sysAvail(); setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => [i.id, { sys: s[i.id], qty: Math.min(mtBalance(i), s[i.id]), remarks: '' }]))); setPlHead((h) => ({ ...h, wo: h.wo || jo?.wo || jo?.cust_ro || '' })) }
+    try { const s = await sysAvail(); setIssue(Object.fromEntries(items.filter((i) => mtBalance(i) > 0).map((i) => [i.id, { sys: s[i.id], qty: Math.min(mtBalance(i), s[i.id]), remarks: '' }]))); setPlHead((h) => ({ ...h, wo: h.wo || m.header_wo || jo?.wo || jo?.cust_ro || '' })) }
     catch (e) { toast('error', (e as Error).message) }
   })
   const need = items.reduce((n, i) => n + purchaseNeed(i), 0)
@@ -86,7 +86,7 @@ export default function MtDetail() {
   const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
   const isRo = m.mt_kind === 'RO'
   const startEdit = () => setEd({
-    hd: { requirement: m.requirement ?? 'Repair', requirement_other: m.requirement_other ?? '', customer: m.header_customer, description: m.header_description, header_pn: m.header_pn, header_sn: m.header_sn, ecd: m.ecd ?? '' },
+    hd: { requirement: m.requirement ?? 'Repair', requirement_other: m.requirement_other ?? '', customer: m.header_customer, description: m.header_description, header_pn: m.header_pn, header_sn: m.header_sn, header_wo: m.header_wo ?? '', ecd: m.ecd ?? '' },
     items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, uom: i.uom, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered) })),
   })
   const saveEdit = () => ed && void run(async () => {
@@ -154,9 +154,9 @@ export default function MtDetail() {
         {!m.edit_open && m.edit_requested_at && live && <Alert kind="info" title={`Pengajuan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{isMM && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
 
         {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
-        <Card title="Header (AT-011R1)">
+        <Card title="Header (AT-011R2)">
           <KVGrid>
-            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} />
+            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO" v={m.header_wo || '-'} mono />
             <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
             {m.quotation_id && <KV k="Quotation" v={q ? <Link className="text-brand-600 hover:underline" to={`/sales/q/${q.id}`}>{q.no}</Link> : 'Terhubung (tidak ada akses)'} />}
             <KV k="Stock check" v={fmtDateTime(m.checked_at)} /><KV k="Approved by" v={m.approved_by_name ? `${m.approved_by_name} · ${fmtDateTime(m.approved_at)}` : '-'} />
@@ -240,6 +240,7 @@ export default function MtDetail() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="3. Requirement">{(fid) => <select id={fid} className="input" value={ed.hd.requirement} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, requirement: e.target.value } })}>{MT_REQUIREMENTS.map((r) => <option key={r}>{r}</option>)}{ed.hd.requirement === 'Procure' && <option>Procure</option>}</select>}</Field>
             {ed.hd.requirement === 'Others' && <Field label="Keterangan Others" required>{(fid) => <input id={fid} className="input" value={ed.hd.requirement_other} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, requirement_other: e.target.value } })} />}</Field>}
+            <Field label="WO" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input font-mono" maxLength={200} value={ed.hd.header_wo} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, header_wo: e.target.value } })} />}</Field>
             <Field label="5. Customer">{(fid) => <input id={fid} className="input" value={ed.hd.customer} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, customer: e.target.value } })} />}</Field>
             <Field label="6. Description">{(fid) => <input id={fid} className="input" value={ed.hd.description} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, description: e.target.value } })} />}</Field>
             <Field label="7. Part Number">{(fid) => <input id={fid} className="input font-mono" value={ed.hd.header_pn} onChange={(e) => setEd({ ...ed, hd: { ...ed.hd, header_pn: e.target.value } })} />}</Field>
