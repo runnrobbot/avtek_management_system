@@ -14,8 +14,9 @@ const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).reje
 /** Item MT jenis RO yang sudah disetujui MM (sumber Repair Order). */
 const roMtItem = async (pn: string, qty = 1, jo?: string) => {
   const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO', ...(jo ? { jo_id: jo } : {}) }, [{ part_number_id: id[pn], qty }]])
-  // MT RO tanpa stock check Store dan tanpa approval MM: langsung Approved
-  expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Approved')
+  // MT RO tanpa stock check Store, menunggu approval MM (0109)
+  expect((await t.one<{ stage: string }>(u.production, 'select stage::text from public.material_tickets where id = $1', [m])).stage).toBe('Pending Approval')
+  await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
   return (await t.one<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1', [m])).id
 }
 /** Engineering mendaftarkan semua PN baru yang masih diajukan dari quotation (syarat kirim ke customer). */
@@ -1920,6 +1921,53 @@ describe('Kunci stok MT sejak stock check (0108)', () => {
     await t.sql(`update public.mt_items set uom = 'Box' where id = $1`, [f.i])
     expect(await t.one(u.store, 'select qty_available::int a, qty_stock s from public.mt_items where id = $1', [f.i])).toEqual({ a: 0, s: null })
     await t.rpc(u.production, 'mt_cancel', [f.mt, 'uji'])
+  })
+})
+
+describe('Batal approval MT & approval MT RO (0109)', () => {
+  const st = (m: string) => t.one(u.store, 'select stage::text s, approved_by a, approval_note n from public.material_tickets where id = $1', [m])
+  const itemOf = async (m: string) => (await t.one<{ id: string }>(u.store, 'select id from public.mt_items where mt_id = $1', [m])).id
+  it('MT RO tidak dapat ditarik ke RO sebelum MM approve; PN baru: setelah didaftarkan menunggu MM, bukan otomatis Approved', async () => {
+    const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO' }, [{ part_number_id: id['LPS 2'], qty: 1 }]])
+    const i = await itemOf(m); const ro = () => t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'V' }, [{ mt_item_id: i, qty: 1 }]])
+    await fails(ro(), /disetujui Maintenance Manager .*Pending Approval/)
+    await fails(t.rpc(u.production, 'mt_decide', [m, 'Approved', '']), /tidak berwenang/)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+    // unapprove MT RO: kembali terkunci dari RO, dan tidak ter-approve lagi secara otomatis saat item berubah
+    await t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'cek ulang'])
+    await t.rpc(u.maintenance_manager, 'mt_update', [m, {}, [{ id: i, qty: 2 }]])
+    expect(await st(m)).toEqual({ s: 'Pending Approval', a: null, n: 'cek ulang' })
+    await fails(ro(), /Pending Approval/)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+    await ro()
+    await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'x']), /sudah dibuatkan RO/)
+
+    const n = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'RO', mt_kind: 'RO', source: 'PRODUCTION', unit_code: 'RO' }, [{ new_pn: { pn: 'RO-NEW-109', description: 'Baru', uom: 'Each', category: null }, qty: 1 }]])
+    expect(await st(n)).toMatchObject({ s: 'Submitted' })
+    const rq = await t.one<{ id: string }>(u.engineering, "select id from public.pn_requests where pn = 'RO-NEW-109'")
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('RO-NEW-109', 'Baru', 'Each', 'CONSUMABLE') returning id`)
+    await t.rpc(u.engineering, 'pn_request_resolve', [rq.id, 'register', pn.id, ''])
+    expect(await st(n)).toMatchObject({ s: 'Pending Approval', a: null })
+  })
+  it('unapprove MT biasa: hanya MM, wajib alasan, kunci stok tetap; ditolak bila sudah ada Pick List / PO aktif', async () => {
+    const pn = (await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('UNAPP-1', 'Unapp', 'EA', 'CONSUMABLE') returning id`)).id
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO UN' }, [{ part_number_id: pn, qty: 2, sn: '' }]])
+    const m = await t.rpc<string>(u.production, 'mt_create', [{ requirement: 'Repair', mt_kind: 'Repair', source: 'PRODUCTION', unit_code: 'BRK' }, [{ part_number_id: pn, qty: 3 }]])
+    const i = await itemOf(m); await t.rpc(u.store, 'mt_stock_check', [m, [{ item_id: i, qty_available: 2 }]])
+    await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'x']), /Hanya MT Approved/)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+    await fails(t.rpc(u.production, 'mt_unapprove', [m, 'x']), /tidak berwenang/)
+    await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, ' ']), /Alasan pembatalan approval wajib/)
+    await t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'salah qty'])
+    expect(await st(m)).toEqual({ s: 'Pending Approval', a: null, n: 'salah qty' })
+    expect(await t.one(u.store, 'select qty_locked_mt::int k from public.v_stock_summary where part_number_id = $1', [pn])).toEqual({ k: 2 })
+    await fails(t.rpc(u.store, 'pl_issue', [m, { name: 'A' }, [{ mt_item_id: i, qty: 1 }]]), /Approved|disetujui|Pending Approval/)
+    await t.rpc(u.maintenance_manager, 'mt_decide', [m, 'Approved', ''])
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V' }, [{ mt_item_id: i, qty: 1, unit_price: 1 }]])
+    await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'x']), /sudah dibuatkan PO/)
+    await t.sql(`update public.purchase_orders set status = 'Cancelled' where id = $1`, [po])
+    await t.rpc(u.store, 'pl_issue', [m, { name: 'A' }, [{ mt_item_id: i, qty: 1 }]])
+    await fails(t.rpc(u.maintenance_manager, 'mt_unapprove', [m, 'x']), /Pick List/)
   })
 })
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Pencil, Plus, Replace, ShoppingCart, Trash2, Unlock, Wrench, XCircle } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Pencil, Plus, Replace, ShoppingCart, Trash2, Undo2, Unlock, Wrench, XCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -48,7 +48,7 @@ export default function MtDetail() {
   const { data, error, loading, reload } = useAsync(() => load(id, canRead(role, 'po'), canRead(role, 'pl'), canRead(role, 'quotation'), canRead(role, 'ro')), [id, role])
   const [check, setCheck] = useState<Record<string, { sys: number; all: number; v: number }> | null>(null)
   const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
-  const [cancel, setCancel] = useState(false); const [close, setClose] = useState(false)
+  const [cancel, setCancel] = useState(false); const [unapp, setUnapp] = useState(false); const [close, setClose] = useState(false)
   const [issue, setIssue] = useState<Record<string, { qty: number; sys: number; locked: number; remarks: string }> | null>(null)
   const [plHead, setPlHead] = useState({ name: '', wo: '', take_at: '', on_duty: '', categories: [] as string[], borrow_reason: '' }); const [needBorrow, setNeedBorrow] = useState(false)
   // edit MT: pemilik mengajukan → MM membuka akses → pengaju mengedit → MM approve lagi. MM bebas mengedit.
@@ -58,7 +58,7 @@ export default function MtDetail() {
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('MT tidak ditemukan.')} retry={reload} /></PageBody>
   const { m, items, jo, q, pls, pos, ros, sqNo } = data
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCheck(null); setDecide(null); setCancel(false); setUnapp(false); setClose(false); setIssue(null); setEditReq(false); setEditOpen(false); setEd(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const pendingPn = items.filter((i) => i.pn_status === 'Pending').length; const rejectedPn = items.filter((i) => i.pn_status === 'Rejected').length
   const openCheck = () => act.run(async () => {
     try {
@@ -87,8 +87,10 @@ export default function MtDetail() {
   const live = m.stage === 'Submitted' || m.stage === 'Pending Approval' || m.stage === 'Approved'
   // MT terkunci untuk pengajuan edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
   // batal: pemohon atau MM, selama belum ada Pick List dan belum ada PO / RO aktif (0108); sesudah itu pakai Tutup MT
-  const canCancel = (isRequester || isMM) && !m.edit_open && ['Submitted', 'Pending Approval', 'Approved'].includes(m.stage) && !pls.length && !ros.length
-    && !pos.some((p) => p.purchase_orders?.status !== 'Cancelled') && !items.some((i) => i.qty_issued > 0 || i.qty_ordered > 0)
+  const unused = !pls.length && !ros.length && !hasPo && !items.some((i) => i.qty_issued > 0 || i.qty_ordered > 0)
+  const canCancel = (isRequester || isMM) && !m.edit_open && live && unused
+  // batal approval (0109): MM, MT Approved → Pending Approval, dengan syarat pemakaian yang sama
+  const canUnapprove = isMM && m.stage === 'Approved' && unused
   const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && isRequester
   const canOpen = isMM && live && !m.edit_open && !!m.edit_requested_at && !hasPo
   const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
@@ -103,10 +105,12 @@ export default function MtDetail() {
     await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), uom: x.uom, qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
   const setEi = (k: string, p: Partial<EditItem>) => ed && setEd({ ...ed, items: ed.items.map((x) => (x.key === k ? { ...x, ...p } : x)) })
-  // MT RO: tanpa stock check & approval MM; otomatis Closed setelah seluruh item dibuatkan RO
+  // MT RO: tanpa stock check Store, tetapi wajib approval MM sebelum dapat ditarik ke Repair Order (0109)
   const roNos = [...new Map(ros.map((r) => [r.ro_id, r])).values()]
+  const approvalStep: Step = { label: 'Approval MM', state: m.approved_at ? (m.stage === 'Rejected' ? 'blocked' : 'done') : m.stage === 'Pending Approval' ? 'now' : 'todo', sub: m.approved_by_name ?? undefined }
   const steps: Step[] = isRo ? [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
+    approvalStep,
     { label: 'Repair Order', state: m.stage === 'Closed' || (m.stage === 'Approved' && items.every((i) => i.qty_ordered >= i.qty_request)) ? 'done' : m.stage === 'Approved' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo', sub: roNos.length ? `${roNos.length} RO` : undefined },
     // MT RO baru Closed setelah barang kembali dari vendor dan diterima lewat RN RO (Accepted)
     { label: 'Barang kembali (RN RO)', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' && items.every((i) => i.qty_ordered >= i.qty_request) ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${fmtQty(items.reduce((n, i) => n + Math.min(i.qty_received, i.qty_request), 0))} / ${fmtQty(items.reduce((n, i) => n + i.qty_request, 0))} diterima` : undefined },
@@ -114,7 +118,7 @@ export default function MtDetail() {
   ] : [
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
     { label: 'Stock check Store', state: m.checked_at ? 'done' : m.stage === 'Submitted' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo' },
-    { label: 'Approval MM', state: m.approved_at ? (m.stage === 'Rejected' ? 'blocked' : 'done') : m.stage === 'Pending Approval' ? 'now' : 'todo', sub: m.approved_by_name ?? undefined },
+    approvalStep,
     { label: 'Pengeluaran / pembelian', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${pls.filter((p) => p.kind === 'ISSUE').length} Pick List · ${new Set(pos.map((p) => p.po_id)).size} PO` : undefined },
     { label: 'Closed', state: m.stage === 'Closed' ? 'done' : 'todo' },
   ]
@@ -151,12 +155,15 @@ export default function MtDetail() {
           {canDo(role, 'po.create') && m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
           {canDo(role, 'ro.create') && m.stage === 'Approved' && m.mt_kind === 'RO' && items.some((i) => i.qty_request > i.qty_ordered) && <Button v="secondary" icon={Wrench} onClick={() => nav(`/purchasing/ro/new?mt=${m.id}`)}>Buat RO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
+          {canUnapprove && <Button v="ghost" icon={Undo2} onClick={() => setUnapp(true)}>Batalkan approval</Button>}
           {canCancel && <Button v="ghost" icon={Ban} onClick={() => setCancel(true)}>Batalkan</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
-        {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>{isRo ? 'MT RO otomatis siap ditarik ke Repair Order setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).' : 'Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).'}</Alert>}
+        {m.stage === 'Pending Approval' && !m.edit_open && !m.approved_at && m.approval_note && <Alert kind="warn" title="Approval dibatalkan Maintenance Manager">{m.approval_note}</Alert>}
+        {m.stage === 'Pending Approval' && isRo && !m.edit_open && <Alert kind="info" title="Menunggu approval Maintenance Manager">MT jenis RO baru dapat ditarik ke Repair Order setelah disetujui Maintenance Manager.</Alert>}
+        {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>{isRo ? 'MT RO otomatis diteruskan ke approval Maintenance Manager setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).' : 'Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).'}</Alert>}
         {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
         {m.edit_open && <Alert kind="warn" title={`MT dibuka untuk edit oleh ${m.edit_requested_by_name || 'pengaju'}`}>Pengaju edit dapat mengubah header dan item MT (tombol “Edit MT”); nomor MT tetap. Selama diedit MT tidak dapat dibuatkan PO/RO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
         {!m.edit_open && m.edit_requested_at && live && <Alert kind="info" title={`Pengajuan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{isMM && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
@@ -271,6 +278,9 @@ export default function MtDetail() {
               onAdd={(its: ImportedItem[]) => setEd((e) => e && { ...e, items: mergeImported(e.items, (x) => !x.id && !x.part_number_id, its.map(({ row: r, pn: p }, k) => ({ key: `i${Date.now()}-${k}`, part_number_id: p!.id, pn: p!.pn, uom: r.uom || p!.uom, qty: r.qty, sn: r.sn, remarks: r.remarks, locked: false, min: 0 }))) })} /></div>
         </div>}
       </Modal>
+      <ConfirmDialog open={unapp} title="Batalkan approval MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setUnapp(false)} onConfirm={(note) => void run(() => rpc('mt_unapprove', { p_id: m.id, p_note: note }), 'Approval dibatalkan; MT kembali menunggu approval.')}>
+        <p>MT kembali ke Pending Approval dan tidak dapat dibuatkan Pick List, PO, atau RO sampai disetujui lagi. Stok yang sudah dikunci saat stock check tetap dikunci untuk MT ini.</p>
+      </ConfirmDialog>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan; stok yang dikunci sudah dibebaskan.')}>
         <p>Qty yang dikunci MT ini sejak stock check langsung kembali ke Available di Inventory Stock dan dapat dipakai MT lain.</p>
       </ConfirmDialog>
