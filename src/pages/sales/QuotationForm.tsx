@@ -20,6 +20,7 @@ import { PriceHistory } from '@/components/PriceHistory'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
+import { ItemNotesField, QUOTE_NOTES_HINT } from '@/components/ItemNotesField'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
@@ -49,12 +50,13 @@ export default function QuotationForm() {
   const [intro, setIntro] = useState(DEFAULT_INTRO)
   const [closing, setClosing] = useState('')
   const [lines, setLines] = useState<Line[]>([blank()])
+  const [notes, setNotes] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? '')
+    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(d.q.item_notes ?? [])
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: !i.part_number_id, category: '', manufacturer: '', pn_note: '' })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
@@ -117,6 +119,7 @@ export default function QuotationForm() {
       })
       const cp = currencyPayload(cv, h.currency)
       if (cp.print_currency || cp.fx_rate || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
+      if (notes.some((x) => x.trim()) || existing.data?.q.item_notes?.length) await rpc('quotation_set_item_notes', { p_id: qid, p_notes: notes })
       const nNew = lines.filter((l) => !l.part_number_id).length
       toast('success', nNew ? `Draft disimpan. ${nNew} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.` : id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
     } catch (e) { setErr((e as Error).message) }
@@ -213,6 +216,7 @@ export default function QuotationForm() {
               ))}
             </AnimatePresence>
           </div>
+          <div className="mt-4"><ItemNotesField value={notes} onChange={setNotes} hint={QUOTE_NOTES_HINT} /></div>
           <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, h.currency)}</dd></div>
             <div className="flex justify-between"><dt>Vat ({h.tax_rate}%)</dt><dd className="tabular">{fmtMoney(tot.tax, h.currency)}</dd></div>

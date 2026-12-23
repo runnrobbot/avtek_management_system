@@ -1,13 +1,13 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Gauge, type LucideIcon,
+  Plane, Ship, Hammer, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Gauge, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 import type { Role } from '@/lib/types'
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; read: keyof typeof READ; short?: string }
 /** roleTitle: judul kategori mengikuti role yang aktif (mis. Production, Store, Purchasing). */
-export interface NavSection { title: string; items: NavItem[]; roleTitle?: Partial<Record<Role, string>> }
+export interface NavSection { title: string; items: NavItem[]; /** Tertutup saat pertama dibuka (menu yang jarang dipakai). */ closed?: boolean; roleTitle?: Partial<Record<Role, string>> }
 
 export const NAV: NavSection[] = [
   { title: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, read: 'any', short: 'Home' }] },
@@ -56,4 +56,24 @@ export const NAV: NavSection[] = [
     { to: '/admin/numbering', label: 'Penomoran Dokumen', icon: Hash, read: 'admin' },
     { to: '/admin/progress-weights', label: 'Bobot Progress Produksi', icon: Gauge, read: 'admin' },
   ] },
+]
+
+/* Maintenance Manager membuka semua halaman, jadi menunya dikelompokkan per alur kerja dan tiap kelompok dapat dibuka/tutup
+   (Firman, 23 Des). Isi & hak akses tetap dari NAV; divisi lain memakai NAV seperti biasa. */
+const item = (to: string, icon?: LucideIcon): NavItem => {
+  const i = NAV.flatMap((s) => s.items).find((x) => x.to === to)
+  if (!i) throw new Error(`Menu ${to} tidak ada di NAV`)
+  return icon ? { ...i, icon } : i
+}
+const section = (title: string) => NAV.find((s) => s.title === title)!.items
+export const NAV_MM: NavSection[] = [
+  { title: 'Ringkasan', items: section('Ringkasan') },
+  { title: 'Material & Stok', items: [item('/mt'), item('/picklists'), item('/stock'), item('/ledger'), item('/stock/opening'), item('/stock/adjustments')] },
+  { title: 'Penerimaan & Pengiriman', items: [item('/receiving'), item('/pdr'), item('/delivery')] },
+  { title: 'Purchasing', items: [item('/purchasing/po'), item('/purchasing/ro'), item('/purchasing/exim', Ship)] },
+  { title: 'Produksi', items: [item('/jo', Hammer), item('/us'), item('/production')] },
+  { title: 'Sales', items: section('Sales') },
+  { title: 'Quality System', items: section('Quality System'), closed: true },
+  { title: 'Master Data', items: section('Master Data'), closed: true },
+  { title: 'Administrasi', items: section('Administrasi'), closed: true },
 ]

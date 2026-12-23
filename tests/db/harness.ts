@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -8,7 +9,8 @@ import path from 'node:path'
 const STUB = `
 create role anon nologin; create role authenticated nologin;
 create schema auth;
-create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}'::jsonb);
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}'::jsonb, encrypted_password text, updated_at timestamptz);
+create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create schema storage;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
@@ -27,7 +29,7 @@ export class TestDb {
   constructor(public db: PGlite) {}
   /** `until`: berhenti sebelum migration ini (untuk menguji migration pemindahan / penghapusan data). */
   static async create(until?: string) {
-    const db = new PGlite()
+    const db = new PGlite({ extensions: { pgcrypto } })
     await db.exec(STUB)
     const dir = path.resolve(import.meta.dirname, '../../supabase/migrations')
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && (!until || x < until)).sort()) {
@@ -35,7 +37,7 @@ export class TestDb {
     }
     // Seperti Supabase: objek dimiliki role `postgres` yang BUKAN superuser (BYPASSRLS). Fungsi security definer berjalan sebagai role ini.
     if (process.env.DB_NONSUPER) await db.exec(`
-      create role supa_owner nosuperuser bypassrls; grant usage, create on schema public, auth, storage to supa_owner;
+      create role supa_owner nosuperuser bypassrls; grant usage, create on schema public, auth, storage to supa_owner; do $x$ begin if to_regnamespace('extensions') is not null then grant usage on schema extensions to supa_owner; end if; end $x$;
       grant all on all tables in schema auth, storage to supa_owner; grant execute on all functions in schema auth, storage to supa_owner;
       do $$ declare r record; begin
         for r in select format('%s %s', case c.relkind when 'r' then 'table' when 'v' then 'view' when 'S' then 'sequence' when 'm' then 'materialized view' end, c.oid::regclass) obj

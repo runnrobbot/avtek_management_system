@@ -145,7 +145,13 @@ export interface PrintIssuer { name: string; address: string; phone: string; ema
 export interface RQPrint { no: string; date: string; issuer: PrintIssuer; customerLines: string[]; attention: string; reference: string; validUntil: string; paymentTerms: string; preparedBy: string; preparedTitle: string; preparedSig?: string | null; customerName?: string; customerSig?: string | null; cur: string; items: { desc: string; pn: string; qty: number; uom: string; unitPrice: number; tat: string; note?: string; section?: string }[]; conditions: string[]; taxRate: number; workPackage?: WorkPackage
   /** Subject / narasi bebas di atas tabel item (kosong = kalimat bawaan template). */ intro?: string
   /** No. WO Customer / kontrak dan tanggalnya, tercetak di bawah "Approved by Customer". */ customerWo?: string; customerWoDate?: string
-  /** Narasi penutup, tercetak di bawah Standard Conditions seperti diketik. */ closing?: string }
+  /** Narasi penutup, tercetak di bawah Standard Conditions seperti diketik. */ closing?: string
+  /** Notes item (0114): tiap notes satu baris tebal di bawah item terakhir. */ itemNotes?: string[] }
+/** Notes item RQ/SQ (Firman 23 Des, sama dengan RO/PO): satu baris kosong, lalu tiap notes satu baris tebal digabung Description s.d. kolom sebelum Unit Price (C:G). */
+const noteRows = (notes?: string[]): Record<string, string>[] => {
+  const n = (notes ?? []).map((s) => s.trim()).filter(Boolean)
+  return n.length ? [{}, ...n.map((s) => ({ C: BOLD + s, _wide: 'C:G' }))] : []
+}
 /** Narasi bebas: dicetak seperti diketik; judul berhuruf kapital semua dicetak tebal. */
 export const introLines = (s?: string) => {
   const ls = (s ?? '').replace(/\s+$/, '').split(/\r?\n/).map((x) => x.replace(/\s+$/, ''))
@@ -166,6 +172,7 @@ export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
   const intro = introLines(p.intro); if (intro.length) c.B21 = ''
   const rows = itemRows(p.items, (i, no, last) => ({ B: String(no), C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: last }), 'C', (i) => i.tat)
+  rows.push(...noteRows(p.itemNotes))
   return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: condLines(p), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
@@ -188,6 +195,7 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
     if (i.section?.trim()) rows.push({ C: BOLD + i.section.trim() })
     no++; rows.push({ B: String(no), C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec), J: i.lead ?? '', K: i.note?.trim() ?? '' })
   })
+  rows.push(...noteRows(p.itemNotes))
   return { bound: { cells: c, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 

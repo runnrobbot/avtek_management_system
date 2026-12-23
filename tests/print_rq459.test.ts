@@ -74,3 +74,17 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
     expect(bindSQ(sq).bound.cells.J23).toBe('Lead Time')
   })
 })
+
+describe('Notes item RQ/SQ (0114)', () => {
+  const html = (spec: typeof RQ_SPEC, b: ReturnType<typeof bindRQ>['bound']) => paginateGrow(spec, b, pageZoom(spec.key, false)).map((part) => renderToStaticMarkup(createElement(GridForm, { spec, bound: b, part }))).join('')
+  it('satu baris kosong lalu tiap notes satu baris tebal gabungan C:G; judul kelompok dan total tetap', () => {
+    const itemNotes = ['  Harga belum termasuk ongkir ', ' ', 'Notes kedua']
+    const rq = bindRQ({ ...rq459(), itemNotes }).bound
+    expect(rq.items.slice(-3)).toEqual([{}, { C: BOLD + 'Harga belum termasuk ongkir', _wide: 'C:G' }, { C: BOLD + 'Notes kedua', _wide: 'C:G' }])
+    expect(rq.items[0].C).toBe(BOLD + 'Inspection & Maintenance PI 4Y+1Y'); expect(rq.cells).toEqual(bindRQ(rq459()).bound.cells)
+    const sq = bindSQ({ ...rq459(), items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1, lead: '7 Days' }], itemNotes }).bound
+    expect(sq.items).toHaveLength(4)
+    for (const h of [html(RQ_SPEC, rq), html(SQ_SPEC, sq)]) expect(h).toMatch(/<td colSpan="5"[^>]*><b>Notes kedua<\/b><\/td>/i)
+    expect(bindRQ({ ...rq459(), itemNotes: [' '] }).bound.items).toEqual(bindRQ(rq459()).bound.items)
+  })
+})

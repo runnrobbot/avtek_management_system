@@ -19,6 +19,7 @@ import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shar
 import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
+import { ItemNotesView } from '@/components/ItemNotesField'
 import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
 
 async function load(id: string) {
@@ -115,6 +116,7 @@ export default function QuotationDetail() {
         {q.conditions.length > 0 && <Card title={`Standard Conditions (${q.conditions.length} baris)`}><ul className="space-y-0.5 text-[12.5px] text-ink-700">{q.conditions.map((c, k) => <li key={k} className={/[A-Z]/.test(c) && !/[a-z]/.test(c) ? 'pt-1 font-semibold text-ink-900' : /^\s*[a-z][.)]\s/.test(c) ? 'pl-4' : ''}>{c}</li>)}</ul></Card>}
         <Card title="Item" pad={false}>
           <DataTable columns={itemCols} rows={items} />
+          <ItemNotesView notes={q.item_notes ?? []} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, q.currency)}</dd></div>
             <div className="flex justify-between"><dt>Vat ({q.tax_rate}%)</dt><dd className="tabular">{fmtMoney(tot.tax, q.currency)}</dd></div>
@@ -158,6 +160,7 @@ export default function QuotationDetail() {
             { key: 'p', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, view.header.currency) },
             { key: 'a', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, view.header.currency) },
           ] as Column<QuotationItem>[]} />
+          <ItemNotesView notes={view.header.item_notes ?? []} />
           <p className="text-right font-semibold">Grand Total {fmtMoney(quoteTotals(view.items, view.header.tax_rate).grand, view.header.currency)}</p>
         </div>}
       </Modal>

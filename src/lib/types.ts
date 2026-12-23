@@ -31,6 +31,7 @@ export interface Quotation {
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
   /** Nomor revisi (0 = asli); tercetak sebagai akhiran " R1", " R2", ... pada Quote #. */ rev: number
   /** Narasi penutup di bawah Standard Conditions. */ closing: string
+  /** Notes item (0114), satu baris cetak per notes. */ item_notes?: string[]
   /** Selesai (tidak di-follow up lagi): diisi manual oleh Sales atau otomatis saat DO pertama terbit. Status tetap Approved. */
   closed_at: string | null; closed_note: string; closed_by_name: string
 }

@@ -2,13 +2,16 @@ import { setLang, useLang } from '@/i18n/lang'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Link, useLocation } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { canRead, ROLE_LABEL } from '@/lib/roles'
 import { cx } from '@/lib/format'
 import { AvimsLogo } from './AvimsLogo'
-import { NAV, type NavItem } from './nav'
+import { sb } from '@/lib/supabase'
+import { useAsync } from '@/hooks/useAsync'
+import { NAV, NAV_MM, type NavItem } from './nav'
 
+const SECTIONS_KEY = 'avtek.sidebar.sections'
 const COLLAPSE_KEY = 'avtek.sidebar.collapsed'   // preferensi tampilan saja, bukan data aplikasi
 
 function Brand({ compact }: { compact?: boolean }) {
@@ -23,11 +26,69 @@ function Brand({ compact }: { compact?: boolean }) {
   )
 }
 
-function NavList({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+/** Jumlah permintaan lupa password yang menunggu MM (penanda di menu Pengguna & Role). */
+function useResetCount(isMM: boolean) {
+  const { data } = useAsync(async () => {
+    if (!isMM) return 0
+    const { count } = await sb().from('password_resets').select('id', { count: 'exact', head: true }).is('closed_at', null).gt('expires_at', new Date().toISOString())
+    return count ?? 0
+  }, [isMM], { live: ['password_resets'] })
+  return data ?? 0
+}
+const Count = ({ n }: { n: number }) => <span className="relative ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-bold tabular text-white">{n}</span>
+
+const owns = (i: NavItem, path: string) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(i.to + '/'))
+
+/** Menu Maintenance Manager: kelompok per alur kerja yang dapat dibuka/tutup; kode form di sisi kanan. */
+function NavListMM({ onNavigate, resets }: { onNavigate?: () => void; resets: number }) {
+  const { role, pages } = useAuth(); const path = useLocation().pathname
+  const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '{}') as Record<string, boolean> } catch { return {} } })
+  const isOpen = (s: (typeof NAV_MM)[number]) => open[s.title] ?? !s.closed
+  const put = (title: string, v: boolean) => setOpen((o) => { const n = { ...o, [title]: v }; localStorage.setItem(SECTIONS_KEY, JSON.stringify(n)); return n })
+  // halaman yang sedang dibuka selalu terlihat di menu
+  useEffect(() => { const s = NAV_MM.find((x) => x.items.some((i) => owns(i, path))); if (s) setOpen((o) => ((o[s.title] ?? !s.closed) ? o : { ...o, [s.title]: true })) }, [path])
+  return (
+    <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
+      {NAV_MM.map((s) => {
+        const items = s.items.filter((i) => canRead(role, i.read, pages))
+        if (!items.length) return null
+        const single = s.title === 'Ringkasan'; const shown = single || isOpen(s)
+        return (
+          <div key={s.title}>
+            {!single && <button type="button" onClick={() => put(s.title, !shown)} aria-expanded={shown}
+              className="mt-2 flex min-h-8 w-full items-center gap-2 rounded-lg px-3 text-left text-[12px] font-semibold text-ink-300 hover:bg-white/5 hover:text-white">
+              <ChevronDown size={14} className={cx('shrink-0 text-ink-500 transition-transform', !shown && '-rotate-90')} />{s.title}
+              {!shown && resets > 0 && s.title === 'Administrasi' && <Count n={resets} />}
+            </button>}
+            {shown && <div className={single ? undefined : 'mt-0.5'}>
+              {items.map((i) => {
+                const m = /^(.*) \((AT-[^)]+)\)$/.exec(i.label)
+                return (
+                  <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/stock'} onClick={onNavigate} title={i.label}
+                    className={({ isActive }) => cx('group relative flex min-h-9 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors', isActive ? 'bg-brand-500/15 font-semibold text-white' : 'text-ink-300 hover:bg-white/5 hover:text-white')}>
+                    {({ isActive }) => <>
+                      <i.icon size={16} className={cx('shrink-0', isActive ? 'text-brand-400' : 'text-ink-400 group-hover:text-ink-200')} />
+                      <span className="min-w-0 truncate">{m ? m[1] : i.label}</span>
+                      {m && <span className="ml-auto shrink-0 text-[10.5px] font-normal tabular text-ink-400" translate="no">{m[2]}</span>}
+                      {resets > 0 && i.to === '/admin/users' && <Count n={resets} />}
+                    </>}
+                  </NavLink>
+                )
+              })}
+            </div>}
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+function NavList({ compact, onNavigate, resets }: { compact?: boolean; onNavigate?: () => void; resets: number }) {
   const { role, pages } = useAuth()
+  if (role === 'maintenance_manager' && !compact) return <NavListMM onNavigate={onNavigate} resets={resets} />
   return (
     <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
-      {NAV.map((s) => {
+      {(role === 'maintenance_manager' ? NAV_MM : NAV).map((s) => {
         const items = s.items.filter((i) => canRead(role, i.read, pages))
         if (!items.length) return null
         return (
@@ -97,6 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const loc = useLocation()
   const { role, pages } = useAuth()
+  const resets = useResetCount(role === 'maintenance_manager')
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
   useEffect(() => { setMobileOpen(false) }, [loc.pathname])
   const tabs = MOBILE_TABS().filter((i) => canRead(role, i.read, pages))
@@ -105,9 +167,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* sidebar desktop (lg+) */}
       <motion.aside animate={{ width: collapsed ? 76 : 272 }} transition={{ type: 'spring', stiffness: 320, damping: 34 }}
         className="sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden bg-ink-900 lg:flex">
-        <div className="pointer-events-none absolute -bottom-10 -right-16 h-48 w-48 rotate-12 opacity-40 diag-stripes" />
+        {role !== 'maintenance_manager' && <div className="pointer-events-none absolute -bottom-10 -right-16 h-48 w-48 rotate-12 opacity-40 diag-stripes" />}
         <Brand compact={collapsed} />
-        <NavList compact={collapsed} />
+        <NavList compact={collapsed} resets={resets} />
         <button onClick={() => setCollapsed(!collapsed)} className="relative m-2 flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] text-ink-400 hover:bg-white/5 hover:text-white" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}>
           {collapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={17} />Ciutkan</>}
         </button>
@@ -120,7 +182,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 360, damping: 36 }}
             className="fixed inset-y-0 left-0 z-50 flex w-[86vw] max-w-xs flex-col bg-ink-900 lg:hidden">
             <div className="flex items-center justify-between pr-3"><Brand /><button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-ink-300 hover:bg-white/10" aria-label="Tutup menu"><X size={20} /></button></div>
-            <NavList onNavigate={() => setMobileOpen(false)} />
+            <NavList onNavigate={() => setMobileOpen(false)} resets={resets} />
           </motion.aside>
         </>}
       </AnimatePresence>

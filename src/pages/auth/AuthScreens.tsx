@@ -146,39 +146,48 @@ export function ConfigMissing({ problem }: { problem: string }) {
 }
 
 export function LoginScreen() {
-  const { signIn, signUp, resetPassword } = useAuth()
-  const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
+  const { signIn, signUp, requestReset, confirmReset } = useAuth()
+  const [mode, setMode] = useState<'in' | 'up' | 'reset' | 'code'>('in')
+  const [code, setCode] = useState(''); const [password2, setPassword2] = useState('')
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [name, setName] = useState('')
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState<string | null>(null)
+  const go = (m: typeof mode, msg: string | null = null) => { setMode(m); setErr(null); setOk(msg); setPassword(''); setPassword2(''); setCode('') }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setOk(null)
     if (!/^\S+@\S+\.\S+$/.test(email)) return setErr('Invalid email format.')
     if (mode !== 'reset' && password.length < 8) return setErr('Password must be at least 8 characters.')
+    if (mode === 'code' && code.replace(/\D/g, '').length !== 8) return setErr('The code has 8 digits.')
+    if (mode === 'code' && password !== password2) return setErr('The two passwords do not match.')
     if (mode === 'up' && !name.trim()) return setErr('Full name is required.')
     setBusy(true)
     try {
       if (mode === 'in') await signIn(email, password)
       else if (mode === 'up') { const r = await signUp(email, password, name); setOk(r === 'confirm' ? 'Registration successful. Open your email to confirm, then wait for the Maintenance Manager to activate your access.' : 'Registration successful. Your account is waiting for access activation by the Maintenance Manager.') }
-      else { await resetPassword(email); setOk('If that email is registered, a link to create a new password has been sent. Please also check your spam folder.') }
+      else if (mode === 'reset') { await requestReset(email); go('code', 'If that email is registered, the Maintenance Manager has received your code. Contact them to get it, then enter it below.') }
+      else { await confirmReset(email, code, password); go('in', 'Your password has been changed. Sign in with the new password.') }
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
     <Frame>
       <form onSubmit={submit} className={CARD} noValidate data-keep-case>
-        <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Reset password'}</h1>
-        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'A new account can be used after the Maintenance Manager activates access for your division.' : mode === 'reset' ? 'Enter your account email. We will send you a link to create a new password.' : 'Sign in with your AVIMS account email and password.'}</p>
+        <h1 className="font-display text-xl font-bold text-brand-700">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : mode === 'reset' ? 'Forgot password' : 'Create a new password'}</h1>
+        <p className="mt-1 text-[13px] text-ink-500">{mode === 'up' ? 'A new account can be used after the Maintenance Manager activates access for your division.' : mode === 'reset' ? 'Enter your account email. The Maintenance Manager will receive a code and give it to you.' : mode === 'code' ? 'Enter the code from the Maintenance Manager. It is valid for 60 minutes.' : 'Sign in with your AVIMS account email and password.'}</p>
         <div className="mt-5 space-y-3">
           {mode === 'up' && <Field label="Full name" required>{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your full name" />}</Field>}
           <Field label="Email" required>{(id) => <input id={id} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="name@avtektransutama.com" />}</Field>
-          {mode !== 'reset' && <Field label="Password" required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Enter your password' : 'At least 8 characters'} />}</Field>}
+          {mode === 'code' && <Field label="Code" required>{(id) => <input id={id} className="input font-mono tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" maxLength={12} placeholder="8 digits" />}</Field>}
+          {mode !== 'reset' && <Field label={mode === 'code' ? 'New password' : 'Password'} required>{(id) => <input id={id} type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder={mode === 'in' ? 'Enter your password' : 'At least 8 characters'} />}</Field>}
+          {mode === 'code' && <Field label="Repeat new password" required>{(id) => <input id={id} type="password" className="input" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" placeholder="Same password again" />}</Field>}
           {err && <Alert kind="error">{err}</Alert>}
           {ok && <Alert kind="success">{ok}</Alert>}
-          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link'}</Button>
+          <Button type="submit" busy={busy} icon={mode === 'in' ? LogIn : mode === 'up' ? UserPlus : KeyRound} className="w-full">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : mode === 'reset' ? 'Request code' : 'Save new password'}</Button>
         </div>
         <div className="mt-4 flex flex-wrap justify-between gap-2 text-[13px]">
-          {mode !== 'in' ? <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('in')}>Back to sign in</button>
-            : <><button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => setMode('up')}>No account yet? Create one</button>
-              <button type="button" className="text-ink-500 hover:underline" onClick={() => setMode('reset')}>Forgot password</button></>}
+          {mode !== 'in' ? <><button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => go('in')}>Back to sign in</button>
+            {mode === 'reset' && <button type="button" className="text-ink-500 hover:underline" onClick={() => go('code')}>I already have a code</button>}
+            {mode === 'code' && <button type="button" className="text-ink-500 hover:underline" onClick={() => go('reset')}>Request a code</button>}</>
+            : <><button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => go('up')}>No account yet? Create one</button>
+              <button type="button" className="text-ink-500 hover:underline" onClick={() => go('reset')}>Forgot password</button></>}
         </div>
       </form>
     </Frame>

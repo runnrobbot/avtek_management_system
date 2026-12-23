@@ -12,7 +12,9 @@ interface AuthCtx {
   pages: PageAccess
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string, fullName: string) => Promise<'confirm' | 'done'>
-  resetPassword: (email: string) => Promise<void>
+  /** Lupa password (0115): kode tampil di layar Maintenance Manager, bukan dikirim lewat email. */
+  requestReset: (email: string) => Promise<void>
+  confirmReset: (email: string, code: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
 }
@@ -82,9 +84,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw authError(error.message)
       return data.session ? 'done' : 'confirm'
     },
-    resetPassword: async (email) => {
-      const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
+    requestReset: async (email) => {
+      const { error } = await sb().rpc('password_reset_request', { p_email: email.trim() })
       if (error) throw authError(error.message)
+    },
+    confirmReset: async (email, code, password) => {
+      const { data, error } = await sb().rpc('password_reset_confirm', { p_email: email.trim(), p_code: code, p_password: password })
+      if (error) throw authError(error.message)
+      if (data === 'weak') throw new Error('Password must be 8 to 72 characters.')
+      if (data !== 'ok') throw new Error('The code is incorrect or has expired. After 5 incorrect attempts the code is locked; ask the Maintenance Manager to set a new password for you.')
     },
     signOut: async () => { await sb().auth.signOut() },
     refreshProfile: () => loadProfile(session),
