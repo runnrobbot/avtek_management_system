@@ -1054,5 +1054,11 @@
 "Civil / Military",
 "PT AVTEK TRANSUTAMA",
 "Available per UOM",
-"JO, customer, part, PN, S/N"
+"JO, customer, part, PN, S/N",
+"Link",
+"Link MT",
+"Link MT / Link RO",
+"Link RO",
+"{0}/purchasing/ro/{1}",
+"=HYPERLINK(\"{0}\")"
 ]

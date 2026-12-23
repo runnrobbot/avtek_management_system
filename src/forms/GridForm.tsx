@@ -16,7 +16,7 @@ export interface Spec {
   tbBorder?: Record<string, 'left' | 'box'>   // garis textbox (pemisah kotak header seperti di Excel)
   hr?: number[]                         // garis horizontal penuh di atas baris Excel ini (blok atas), mis. pemisah header dan judul
   fit?: string[]                       // sel teks panjang: dibungkus (maks. 3 baris) dan huruf dikecilkan agar muat di sel
-  images?: Record<string, { from: string; to: string }>   // area gambar (mis. tanda tangan digital) pada koordinat sel; harus di blok bawah bila form memiliki item
+  images?: Record<string, { from: string; to: string; dx?: number; h?: number }>   // area gambar (mis. tanda tangan digital) pada koordinat sel (dx = geser ke kanan px, h = tinggi px pengganti); harus di blok bawah bila form memiliki item
   merge?: Record<string, string>       // gabung sel kiri ke kanan (sel → range sebaris, mis. B46 → 'B46:D46'); garis kanan diambil dari sel terakhir
   add?: Record<string, { like: string; to: string; t?: string }>   // sel baru di area yang tertutup merge template (setelah merge dipersempit): gaya disalin dari sel `like`, rentang sampai `to`
   center?: string[]                    // sel yang dipaksa rata tengah (spasi di awal/akhir teks dibuang)
@@ -266,8 +266,8 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   const overlays = overlayNode(false)
   const pics = Object.entries(spec.images || {}).map(([k, o]) => {
     const src = bound.images?.[k]; if (!src) return null
-    const A = cellBox(o.from), B = cellBox(o.to); const w = B.x - A.x + L.cols[split(o.to).c - L.area.c1], h = B.y - A.y + L.rows[split(o.to).r - r1]
-    return <img key={k} data-image={k} src={src} alt="" style={{ position: 'absolute', left: A.x + 2, top: A.y - (spec.items ? bottomY0 : 0) + 2, width: w - 4, height: h - 4, objectFit: 'contain', objectPosition: 'center' }} />
+    const A = cellBox(o.from), B = cellBox(o.to); const w = B.x - A.x + L.cols[split(o.to).c - L.area.c1], h = o.h ?? B.y - A.y + L.rows[split(o.to).r - r1]
+    return <img key={k} data-image={k} src={src} alt="" style={{ position: 'absolute', left: A.x + 2 + (o.dx ?? 0), top: A.y - (spec.items ? bottomY0 : 0) + 2, width: w - 4, height: h - 4, objectFit: 'contain', objectPosition: 'center' }} />
   })
   if (!spec.items) return <div style={{ position: 'relative', width: L.widthPx, color: '#000' }}>{tbl(<tbody>{rowsOf(0, L.rows.length, 'r')}</tbody>, 'one')}{decor}{overlays}{pics}</div>
   return (

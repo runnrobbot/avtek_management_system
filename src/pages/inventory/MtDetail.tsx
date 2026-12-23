@@ -4,7 +4,7 @@ import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Lock, PackageSearch, Penci
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { mayRead, must, NO_ACCESS, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
@@ -30,7 +30,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readRo: boolea
   const m = await must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', id).single())
   const [items, jo, pls, pos, ros] = await Promise.all([
     must<MtItem[]>(sb().from('mt_items').select('*').eq('mt_id', id).order('line_no')),
-    m.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', m.jo_id).single()) : null,
+    mayRead<JobOrder>('job_orders', m.jo_id),
     readPl ? must<PickList[]>(sb().from('pick_lists').select('*').eq('mt_id', id).order('created_at')) : [],
     readPo ? must<Data['pos']>(sb().from('po_items').select('po_id, purchase_orders(no, status)').eq('mt_id', id)) : [],
     readRo && m.mt_kind === 'RO' ? must<Data['ros']>(sb().from('ro_items').select('ro_id, repair_orders(no, status)').eq('mt_id', id)) : [],
@@ -169,7 +169,7 @@ export default function MtDetail() {
         {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
         <Card title="Header (AT-011R2)">
           <KVGrid>
-            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="WO" v={m.header_wo || '-'} mono />
+            <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : m.jo_id ? NO_ACCESS : '-'} /><KV k="WO" v={m.header_wo || '-'} mono />
             <KV k="5. Customer" v={m.header_customer || '-'} /><KV k="6. Description" v={m.header_description || '-'} /><KV k="7. P/N. / SN." v={m.header_pn || m.header_sn ? `${m.header_pn} / ${m.header_sn}` : '-'} mono /><KV k="8. ECD" v={fmtDate(m.ecd)} /><KV k="Jenis MT" v={<Badge tone={m.mt_kind === 'Support' ? 'blue' : 'neutral'}>{m.mt_kind}</Badge>} /><KV k="Sumber" v={MT_SOURCE_LABEL[m.source]} />
             <KV k="Stock check" v={fmtDateTime(m.checked_at)} /><KV k="Approved by" v={m.approved_by_name ? `${m.approved_by_name} · ${fmtDateTime(m.approved_at)}` : '-'} />
             {m.note && <KV k="Catatan" v={m.note} />}

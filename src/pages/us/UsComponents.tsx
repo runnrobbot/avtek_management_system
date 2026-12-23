@@ -4,7 +4,7 @@ import { ArrowLeft, BadgeCheck, ClipboardEdit, Download, Gauge, Plane, Plus, Tru
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { mayRead, must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, today } from '@/lib/format'
 import type { DeliveryOrder, JobOrder, RepairOrder, StageMh, SvcResult, UsComponent, UsStatus } from '@/lib/types'
@@ -67,7 +67,7 @@ function UsDetail() {
   const { data, error, loading, reload } = useAsync(async () => {
     const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single())
     const [jo, ros, dos, rn] = await Promise.all([
-      c.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', c.jo_id).single()) : null,
+      mayRead<JobOrder>('job_orders', c.jo_id),
       must<RepairOrder[]>(sb().from('repair_orders').select('*').eq('us_component_id', id).order('created_at')),
       must<DeliveryOrder[]>(sb().from('delivery_orders').select('*').eq('us_component_id', id)),
       must<{ no: string }[]>(sb().from('receiving_notices').select('no').eq('id', c.rn_id)),

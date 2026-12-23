@@ -4,7 +4,7 @@ import { ArrowLeft, Download, PackageCheck, Pencil, Plus, Send, Trash2, Wrench }
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { listAll, must, rpc } from '@/services/db'
+import { listAll, mayRead, must, NO_ACCESS, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
 import { CostPanel } from '@/components/CostPanel'
@@ -208,7 +208,7 @@ function RoDetail() {
   const { data, error, loading, reload } = useAsync(async () => {
     const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
     const items = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', id).order('line_no'))
-    const comp = r.us_component_id ? await must<UsComponent>(sb().from('us_components').select('*').eq('id', r.us_component_id).single()) : null
+    const comp = await mayRead<UsComponent>('us_components', r.us_component_id)
     const mts = await must<{ mt_id: string; material_tickets: { no: string } | null }[]>(sb().from('ro_items').select('mt_id, material_tickets(no)').eq('ro_id', id).not('mt_id', 'is', null))
     const dos = canRead(role, 'do') ? await must<{ id: string; no: string; do_date: string }[]>(sb().from('delivery_orders').select('id, no, do_date').eq('ro_id', id).order('created_at')) : null
     return { r, items, comp, dos, mts: [...new Map(mts.map((x) => [x.mt_id, x.material_tickets?.no ?? '-'])).entries()] }
@@ -235,7 +235,7 @@ function RoDetail() {
         <Card title="Header">
           <KVGrid><KV k="Date" v={fmtDate(r.ro_date)} /><KV k="Reference" v={r.reference} />{r.eo_no && <KV k="No. EO (data lama)" v={r.eo_no} mono />}{r.scope && <KV k="Scope (data lama)" v={r.scope} />}<KV k="Buyer" v={r.buyer} /><KV k="Ship via / method" v={`${r.ship_via || '-'} / ${r.method || '-'}`} /><KV k="Terms / FOB" v={`${r.terms || '-'} / ${r.fob || '-'}`} />
             <KV k="Material Ticket" v={mts.length ? <span className="flex flex-wrap gap-2">{mts.map(([mid, no]) => <Link key={mid} className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${mid}`}>{no}</Link>)}</span> : '-'} />
-            <KV k="US Component" v={comp ? <Link className="text-brand-600 hover:underline" to={`/us/${comp.id}`}>{comp.description} · SN {comp.sn}</Link> : '-'} /></KVGrid>
+            <KV k="US Component" v={comp ? <Link className="text-brand-600 hover:underline" to={`/us/${comp.id}`}>{comp.description} · SN {comp.sn}</Link> : r.us_component_id ? NO_ACCESS : '-'} /></KVGrid>
           {r.comments.length > 0 && <p className="mt-3 whitespace-pre-line rounded-lg bg-ink-50 p-3 text-[12.5px]">{r.comments.join('\n')}</p>}
         </Card>
         <Card title="Item" pad={false}>

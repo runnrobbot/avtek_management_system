@@ -4,7 +4,7 @@ import { ArrowLeft, ClipboardList, ShieldCheck, Undo2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { mayRead, must, NO_ACCESS, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { returnable } from '@/lib/rules'
@@ -55,9 +55,9 @@ function PlDetail() {
     const p = await must<PickList>(sb().from('pick_lists').select('*').eq('id', id).single())
     const [items, mt, rn, jo, ref, returns, ledger] = await Promise.all([
       must<PickListItem[]>(sb().from('pick_list_items').select('*').eq('pick_list_id', id).order('line_no')),
-      p.mt_id ? must<MaterialTicket>(sb().from('material_tickets').select('*').eq('id', p.mt_id).single()) : null,
-      p.rn_id ? must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', p.rn_id).single()) : null,
-      p.jo_id ? must<JobOrder>(sb().from('job_orders').select('*').eq('id', p.jo_id).single()) : null,
+      mayRead<MaterialTicket>('material_tickets', p.mt_id),
+      mayRead<Pick<ReceivingNotice, 'id' | 'no'>>('receiving_notices', p.rn_id, 'id, no'),
+      mayRead<JobOrder>('job_orders', p.jo_id),
       p.ref_issue_id ? must<PickList>(sb().from('pick_lists').select('*').eq('id', p.ref_issue_id).single()) : null,
       p.kind === 'ISSUE' ? must<PickList[]>(sb().from('pick_lists').select('*').eq('ref_issue_id', id).order('created_at')) : [],
       must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_id', id).order('id')).catch(() => [] as LedgerRow[]),
@@ -99,7 +99,7 @@ function PlDetail() {
         {p.kind === 'RETURN' && p.status === 'Pending Verification' && <Alert kind="warn" title="Menunggu verifikasi Store">Stok belum bertambah sampai Store memverifikasi kondisi material yang dikembalikan.</Alert>}
         <Card title="Header (AT-074)">
           <KVGrid>
-            <KV k="NAME" v={p.name} /><KV k="J.O" v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : '-'} /><KV k="DATE" v={fmtDate(p.pl_date)} /><KV k="W.O" v={p.wo} />
+            <KV k="NAME" v={p.name} /><KV k="J.O" v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : p.jo_id ? NO_ACCESS : '-'} /><KV k="DATE" v={fmtDate(p.pl_date)} /><KV k="W.O" v={p.wo} />
             <KV k="TAKE AT" v={p.take_at} /><KV k="RETURN AT" v={p.return_at} /><KV k="Kategori" v={p.categories.join(', ')} />{mt && <KV k="MT" v={<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${mt.id}`}>{mt.no}</Link>} />}
             {rn && <KV k="RN RO (stok sementara)" v={<Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link>} />}
             <KV k="Received by" v={p.received_by_name} /><KV k="Person on duty" v={p.on_duty_name} />

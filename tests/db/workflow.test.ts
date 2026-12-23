@@ -1650,7 +1650,7 @@ describe('RO: Edit RO lengkap (0102)', () => {
 
 describe('Laporan US Component (0107)', () => {
   it('us_component_report: dokumen terkait + riwayat progress; terbaca pembaca US Component saja', async () => {
-    type Rep = { links: { id: string; rn_no: string; jo_no: string | null; mt_total: number; ros: unknown[]; dos: { no: string; date: string }[]; pdr_open: number }[]; history: { id: string; by: string; progress: number | null; note: string }[] }
+    type Rep = { links: { id: string; rn_no: string; jo_no: string | null; mt_total: number; mts: { id: string }[]; ros: { id: string }[]; dos: { no: string; date: string }[]; pdr_open: number }[]; history: { id: string; by: string; progress: number | null; note: string }[] }
     for (const r of ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'] as const) {
       const d = await t.rpc<Rep>(u[r], 'us_component_report', [])
       expect(d.links.length).toBe((await t.sql<{ n: number }>('select count(*)::int n from public.us_components'))[0].n)
@@ -1658,6 +1658,9 @@ describe('Laporan US Component (0107)', () => {
       const db = (await t.sql<{ jo: string; rn: string; dono: string; mt: number }>(`select j.jo_no jo, n.no rn, (select o.no from public.delivery_orders o where o.us_component_id = c.id) dono,
         (select count(*)::int from public.material_tickets m where m.jo_id = c.jo_id) mt from public.us_components c join public.job_orders j on j.id = c.jo_id join public.receiving_notices n on n.id = c.rn_id where c.id = $1`, [id.comp]))[0]
       expect(k).toMatchObject({ jo_no: db.jo, rn_no: db.rn, mt_total: db.mt }); expect(k.dos.map((x) => x.no)).toEqual([db.dono])
+      // 0116: id MT dan RO untuk link laporan
+      const mts = await t.sql<{ id: string; no: string }>('select m.id, m.no from public.material_tickets m join public.us_components c on c.jo_id = m.jo_id where c.id = $1', [id.comp])
+      expect(mts.length).toBeGreaterThan(0); expect(k.mts.map((x) => x.id).sort()).toEqual(mts.map((x) => x.id).sort()); expect(k.ros.map((x) => x.id)).toContain(id.ro)
       expect(d.history.some((h) => h.id === id.comp && h.note === 'Tunggu O-ring' && Number(h.progress) > 0)).toBe(true)
     }
     await fails(t.rpc(u.sales, 'us_component_report', []), /Akses ditolak/)

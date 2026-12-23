@@ -31,6 +31,11 @@ export async function must<T>(q: PromiseLike<{ data: unknown; error: PostgrestEr
   if (error) throw toDbError(error)
   return data as T
 }
+/** Tampilan bila dokumen terkait ada tetapi divisi ini tidak berhak membukanya. */
+export const NO_ACCESS = 'Ada, tidak dapat dibuka divisi Anda'
+/** Dokumen terkait yang boleh tidak ada: null bila tidak dapat dibaca divisi ini (RLS), supaya halaman utamanya tetap terbuka. */
+export const mayRead = <T,>(table: string, id: string | null | undefined, select = '*'): Promise<T | null> =>
+  id ? must<T | null>(sb().from(table).select(select).eq('id', id).maybeSingle()) : Promise.resolve(null)
 export async function rpc<T = void>(fn: string, args: Record<string, unknown>): Promise<T> {
   return must<T>(sb().rpc(fn, args))
 }

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TestDb, type Role } from './harness'
-/* 0085: saklar sementara Modul Sales (RQ/SQ) oleh Maintenance Manager (keputusan Pak Donny, 17 Des 2026). */
+/* 0117: saklar Modul Sales (0085) dihapus, modul selalu aktif. Migration dijalankan ulang di atas saklar yang tersimpan OFF. */
 let t: TestDb
 const u = {} as Record<Role, string>
 const fails = async (p: Promise<unknown>, msg: RegExp) => { await expect(p).rejects.toThrow(msg) }
@@ -16,28 +17,16 @@ beforeAll(async () => {
   await t.sql(`set session_replication_role = origin`)
 })
 
-describe('Modul Sales on/off', () => {
-  it('bawaan ON; hanya Maintenance Manager yang dapat mengubah', async () => {
+describe('Modul Sales selalu aktif', () => {
+  it('saklar yang tersimpan OFF tidak berpengaruh lagi dan fungsinya hilang', async () => {
+    await t.sql(`insert into public.app_settings (key, enabled) values ('sales_module', false)`)
     expect(await access(u.sales)).toMatchObject({ quotation: true, sales_module: true })
-    await fails(t.rpc(u.store, 'sales_module_set', [false]), /tidak berwenang/)
-    await t.rpc(u.maintenance_manager, 'sales_module_set', [false])
-    const a = await t.as<{ from_status: string; to_status: string }>(u.maintenance_manager, `select from_status, to_status from public.audit_log where action = 'Update Sales Module'`)
-    expect(a).toEqual([{ from_status: 'On', to_status: 'Off' }])
+    for (const q of readFileSync('supabase/migrations/20260101011700_drop_sales_module_toggle.sql', 'utf8').replace(/^--.*$/gm, '').split(/;\s*\n/).filter((x) => x.trim())) await t.sql(q)
+    expect(await t.sql(`select 1 from public.app_settings where key = 'sales_module'`)).toEqual([])
+    expect(await access(u.maintenance_manager)).toMatchObject({ quotation: true, sales_module: true })
+    await fails(t.rpc(u.maintenance_manager, 'sales_module_set', [false]), /does not exist/)
   })
-  it('OFF: role Sales tanpa halaman & aksi; RQ/SQ tersembunyi untuk semua divisi', async () => {
-    const s = await access(u.sales)
-    expect(s.sales_module).toBe(false)
-    expect(Object.entries(s).filter(([k, v]) => k !== 'sales_module' && v)).toEqual([])
-    await fails(t.rpc(u.sales, 'sales_module_set', [true]), /Modul Sales sedang dinonaktifkan/)
-    expect(await access(u.maintenance_manager)).toMatchObject({ quotation: false, mt: true, do: true })
-    expect((await t.as<{ ok: boolean }>(u.maintenance_manager, `select public.can_read_doc('quotation') as ok`))[0].ok).toBe(false)
-  })
-  it('OFF: RQ/SQ baru dan MT bersumber SQ/RQ ditolak', async () => {
-    await fails(t.sql(`insert into public.quotations default values`), /RQ\/SQ baru tidak dapat dibuat/)
-    await fails(t.sql(`insert into public.material_tickets (source) values ('SQ')`), /tidak dapat bersumber SQ/)
-    await fails(t.sql(`insert into public.material_tickets (source) values ('RQ')`), /tidak dapat bersumber RQ/)
-  })
-  it('DO komponen customer merujuk US Component langsung (berlaku ON maupun OFF, 0112)', async () => {
+  it('DO komponen customer merujuk US Component langsung (0112)', async () => {
     const opts = (who: string) => t.as<{ id: string; customer_name: string; customer_wo: string }>(who, `select * from public.do_us_options('SN-9')`)
     expect((await opts(u.store)).map((x) => [x.id, x.customer_name, x.customer_wo])).toEqual([[comp, 'PT. Customer US', 'WO-77']])
     await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'X' }, []]), /US Component atau Repair Order/)
@@ -49,13 +38,5 @@ describe('Modul Sales on/off', () => {
     expect(await opts(u.store)).toEqual([])
     await fails(t.rpc(u.store, 'do_create', [{ us_component_id: comp }, []]), /sudah dikirim/)
     await fails(opts(u.ppic_workshop), /Akses ditolak/)
-  })
-  it('ON lagi: semua alur kembali seperti semula', async () => {
-    await t.rpc(u.maintenance_manager, 'sales_module_set', [true])
-    expect(await access(u.sales)).toMatchObject({ quotation: true, sales_module: true })
-    expect(await access(u.maintenance_manager)).toMatchObject({ quotation: true })
-    expect(await access(u.maintenance_manager)).not.toHaveProperty('project_cost')
-    await fails(t.rpc(u.sales, 'sales_module_set', [false]), /tidak berwenang/)
-    await fails(t.rpc(u.store, 'do_create', [{ deliver_to: 'X' }, []]), /US Component atau Repair Order/)
   })
 })

@@ -3,14 +3,14 @@ import { KeyRound, ShieldCheck, UserCog } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { rpc } from '@/services/db'
-import { ROLE_LABEL, ROLES, activeRoles, salesOn } from '@/lib/roles'
+import { ROLE_LABEL, ROLES } from '@/lib/roles'
 import { fmtDateTime } from '@/lib/format'
 import type { Profile, Role } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, Field } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
-import { PageAccessPanel, SalesModulePanel } from './PageAccess'
+import { PageAccessPanel } from './PageAccess'
 import { PasswordResetPanel, SetPasswordModal } from './Passwords'
 
 export default function Users() {
@@ -42,15 +42,13 @@ export default function Users() {
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={open} empty={<EmptyState icon={UserCog} title="Belum ada pengguna" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
-        <SalesModulePanel />
         <PageAccessPanel />
       </PageBody>
       <Modal open={!!sel} onClose={() => setSel(null)} title={`Akses: ${sel?.full_name || sel?.email}`}
         footer={<><Button v="secondary" onClick={() => setSel(null)}>Batal</Button><Button icon={ShieldCheck} busy={act.busy} onClick={() => void save()}>Simpan</Button></>}>
         <div className="space-y-3">
           {sel?.id === me?.id && <Alert kind="warn">Anda tidak dapat menonaktifkan atau menurunkan role akun sendiri.</Alert>}
-          <Field label="Role">{(id) => <select id={id} className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}><option value="">— Tanpa role —</option>{ROLES.filter((r) => activeRoles().includes(r) || r === sel?.role).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}{activeRoles().includes(r) ? '' : ' (modul nonaktif)'}</option>)}</select>}</Field>
-          {sel?.role === 'sales' && !salesOn() && <Alert kind="warn">Modul Sales sedang nonaktif: pengguna Sales tidak dapat membuka halaman atau menjalankan aksi sampai modul dinyalakan lagi.</Alert>}
+          <Field label="Role">{(id) => <select id={id} className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}><option value="">— Tanpa role —</option>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>}</Field>
           <Field label="Jabatan">{(id) => <input id={id} className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />}</Field>
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Aktif</label>
           {sel && sel.id !== me?.id && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-3">

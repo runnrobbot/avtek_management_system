@@ -3,10 +3,10 @@ import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { listAll, rpc } from '@/services/db'
-import { downloadExcelCsv, toTsv } from '@/lib/csv'
+import { downloadExcelCsv } from '@/lib/csv'
 import { cx, fmtDateTime, today } from '@/lib/format'
 import { saveXlsx } from '@/lib/xlsx'
-import { allText, periodText, usReportCsv, usReportRows, usReportXlsx, type UsReportContext, type UsReportData } from '@/lib/usReport'
+import { allText, periodText, usReportCsvText, usReportRows, usReportXlsx, type UsReportContext, type UsReportData } from '@/lib/usReport'
 import type { UsComponent } from '@/lib/types'
 import { Alert, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
@@ -14,8 +14,8 @@ import type { useProgressCategories } from '@/components/ProgressChart'
 import logoUrl from '@/assets/avtek-logo.png'
 
 const FORMATS = [
-  { key: 'xlsx', icon: FileSpreadsheet, title: 'Excel (.xlsx)', desc: 'Berkop logo AVTEK: ringkasan, register, progress per tahap, tindak lanjut, dan riwayat progress. Siap dicetak.' },
-  { key: 'csv', icon: FileText, title: 'CSV (.csv)', desc: 'Satu tabel berisi semua kolom per komponen untuk diolah lagi. CSV tidak dapat memuat logo atau warna.' },
+  { key: 'xlsx', icon: FileSpreadsheet, title: 'Excel (.xlsx)', desc: 'Berkop logo AVTEK: ringkasan, grafik dan garis tren, register, progress per tahap, tindak lanjut, dan riwayat progress. Siap dicetak.' },
+  { key: 'csv', icon: FileText, title: 'CSV (.csv)', desc: 'Tabel semua kolom per komponen, lalu tren dan grafik batang teks di bawahnya. CSV tidak dapat memuat gambar grafik, logo, atau warna.' },
 ] as const
 
 interface Props { onClose: () => void; search: string; searchCols: string[]; status: string; svc: string; cats: ReturnType<typeof useProgressCategories> }
@@ -33,9 +33,9 @@ export function UsReportModal({ onClose, search, searchCols, status, svc, cats }
       ])
       const list = all.filter((c) => (!from || c.received_date >= from) && (!to || c.received_date <= to))
       if (!list.length) return toast('warning', 'Tidak ada data US Component untuk diunduh.')
-      const ctx: UsReportContext = { today: today(), now: fmtDateTime(new Date().toISOString()), by: profile?.full_name || '-', period: periodText(from, to), filter: filter || allText(), categories: cats.byId }
+      const ctx: UsReportContext = { today: today(), now: fmtDateTime(new Date().toISOString()), by: profile?.full_name || '-', period: periodText(from, to), filter: filter || allText(), categories: cats.byId, origin: window.location.origin }
       const rows = usReportRows(list, data, ctx); const name = `Laporan Progress US Component ${today()}`
-      if (fmt === 'csv') downloadExcelCsv(name + '.csv', toTsv(rows, usReportCsv()))
+      if (fmt === 'csv') downloadExcelCsv(name + '.csv', usReportCsvText(rows, data.history, ctx.today, ctx.origin))
       else {
         const res = await fetch(logoUrl); if (!res.ok) throw new Error('Logo laporan gagal dimuat. Periksa koneksi lalu coba lagi.')
         saveXlsx(name + '.xlsx', usReportXlsx(rows, data.history, ctx, new Uint8Array(await res.arrayBuffer())))

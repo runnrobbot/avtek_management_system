@@ -51,7 +51,7 @@ export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
 // ---------- JO · AT-009
 export interface JOPrint { no: string; issuedBy: string; issuedSig?: string | null; ecd: string; customer: string; custRo: string; amend: string; part: string; pn: string; sn: string; qty: string; main: string; add: string; date: string }
 // fit: No. JO (JO-HR panjang) & Customer dikecilkan / turun 2–3 baris agar tidak merusak tata letak; issuedSig: tanda tangan digital penerbit
-export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4'], images: { issuedSig: { from: 'C13', to: 'F13' } },
+export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L6', 'D5:D6', 'I5:I6', 'F7', 'F9', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4'], images: { issuedSig: { from: 'B14', to: 'E14', dx: 9.5, h: 42 } },   // di ruang kosong antara Issued by dan nama, satu titik tengah dengan keduanya (padLeft 19 / 2)
   // Issued by / nama / PPIC rata tengah dengan patokan "Date : 18 Dec 2026" di atasnya (Firman 18 Des); nama penerbit menempel ke bawah barisnya
   merge: { B13: 'B13:E13', B14: 'B14:E14', B15: 'B15:E15' }, center: ['B13', 'B14', 'B15'], padLeft: { B13: 19, B14: 19, B15: 19 }, valign: { B14: 'bottom' }, nudge: { B14: 9 },
   codeUp: 40 }   // "Form AT-009 (23 Oct 2026)" menempel di bawah garis kotak form, mulai dari pojok kiri (Firman 21 Des)

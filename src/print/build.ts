@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { sb } from '@/lib/supabase'
-import { must } from '@/services/db'
+import { mayRead, must } from '@/services/db'
 import { bindDO, bindJO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, DO_SPEC, JO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type POPrint, type RQPrint } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 import { mtRequirementText } from '@/lib/types'
@@ -26,6 +26,7 @@ export const PL_REV = 'R1 (04 Dec 2026)'
 const framed = (ps: DocPage[]): DocPage[] => ps.map((p) => ({ ...p, codeAtBox: true, node: createElement('div', { style: { border: '1px solid #000', padding: '6px 8px' } }, p.node) }))
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
+const NO_JO = 'Nomor JO tidak ikut tercetak karena divisi Anda tidak memiliki akses ke Job Order.'
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
 const many = async <T,>(table: string, col: string, id: string) => must<T[]>(sb().from(table).select('*').eq(col, id).order('line_no'))
 
@@ -109,22 +110,22 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     }
     case 'mt': {
       const m = await one<MaterialTicket>('material_tickets', id); const it = await many<MtItem>('mt_items', 'mt_id', id)
-      const jo = m.jo_id ? await one<JobOrder>('job_orders', m.jo_id) : null
+      const jo = await mayRead<JobOrder>('job_orders', m.jo_id)
       const d: MTPrint = { date: m.mt_date, no: m.no, requirement: mtRequirementText(m), jo: jo?.jo_no ?? '', wo: m.header_wo ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
         items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_available ?? null, bal: i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available), remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / MT_ROWS))
       // Kode form tetap "Form AT-011R2 (04 Dec 2026)", mulai dari pojok garis kotak form (Firman 21 Des; R2 sejak 22 Des)
-      return { title: `Material Ticket ${m.no}`, code: `${FORM_CODE.mt} ${MT_REV}`, fileName: file(FORM_CODE.mt, m.no), draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
+      return { title: `Material Ticket ${m.no}`, code: `${FORM_CODE.mt} ${MT_REV}`, fileName: file(FORM_CODE.mt, m.no), note: m.jo_id && !jo ? NO_JO : undefined, draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
         pages: Array.from({ length: n }, (_, k) => ({ ...plainPage('MT', createElement(MTDoc, { d, page: k, pages: n })), codeAtBox: true })), }
     }
     case 'pl': {
       const p = await one<PickList>('pick_lists', id); const it = await many<PickListItem>('pick_list_items', 'pick_list_id', id)
-      const jo = p.jo_id ? await one<JobOrder>('job_orders', p.jo_id) : null
+      const jo = await mayRead<JobOrder>('job_orders', p.jo_id)
       const d: PLPrint = { no: p.no, name: p.name, jo: jo?.jo_no ?? '', date: p.pl_date, wo: p.wo, takeAt: p.take_at, returnAt: p.return_at, cats: p.categories, receivedBy: p.received_by_name, onDuty: p.on_duty_name, ret: p.kind !== 'ISSUE',
         items: it.map((i) => ({ desc: i.description, pn: i.pn, qty: i.qty, remarks: i.remarks })) }
       const n = Math.max(1, Math.ceil(it.length / PL_ROWS))
-      return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: `${FORM_CODE.pl} ${PL_REV}`, fileName: file('AT-074', p.no),
+      return { title: `${p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} ${p.no}`, code: `${FORM_CODE.pl} ${PL_REV}`, fileName: file('AT-074', p.no), note: p.jo_id && !jo ? NO_JO : undefined,
         pages: Array.from({ length: n }, (_, k) => ({ ...plainPage('PL', createElement(PLDoc, { d, page: k, pages: n })), codeAtBox: true })) }
     }
     case 'pdr': {
