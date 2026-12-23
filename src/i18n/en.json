@@ -3082,5 +3082,10 @@
 "Link MT dan RO": "MT and RO links",
 "Link MT dan RO per US Component": "MT and RO Links per US Component",
 "Belum ada MT atau RO pada komponen di laporan ini.": "No MT or RO for the components in this report.",
-"Satu dokumen: klik langsung membuka halamannya. Lebih dari satu: klik menuju sheet Link MT dan RO, tempat tiap link dapat diklik atau disalin. Perlu login dan hak akses halaman tersebut.": "One document: click to open its page. More than one: click to go to the MT and RO links sheet, where each link can be clicked or copied. Sign-in and access to that page are required."
+"Satu dokumen: klik langsung membuka halamannya. Lebih dari satu: klik menuju sheet Link MT dan RO, tempat tiap link dapat diklik atau disalin. Perlu login dan hak akses halaman tersebut.": "One document: click to open its page. More than one: click to go to the MT and RO links sheet, where each link can be clicked or copied. Sign-in and access to that page are required.",
+"Pembelian (PO)": "Purchasing (PO)",
+"Purchasing dapat membuat PO dengan referensi baris MT ini. MT otomatis Closed setelah semua kebutuhan dibuatkan PO.": "Purchasing can create a PO that references this MT line. The MT closes automatically once every requirement is on a PO.",
+"Stok sudah mencukupi, tidak perlu PO: MT langsung Closed setelah disetujui.": "Stock is sufficient and no PO is needed: the MT closes as soon as it is approved.",
+"Menambah stok lewat PO, tanpa Pick List. MT otomatis Closed setelah semua kebutuhan dibuatkan PO. Nomor: MT.SUP.0001/MM/YY/<SERI>": "Adds stock through a PO, without a Pick List. The MT closes automatically once every requirement is on a PO. Number: MT.SUP.0001/MM/YY/<SERIES>",
+"MT {0} (Store floating stock, jenis Support) selesai di PO dan tidak memakai Pick List.": "MT {0} (Store floating stock, Support type) ends at the PO and does not use a Pick List."
 }

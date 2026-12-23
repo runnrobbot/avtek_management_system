@@ -1,9 +1,11 @@
-import type { MtItem, PoItem, RnItem } from './types'
+import type { MaterialTicket, MtItem, PoItem, RnItem } from './types'
 
 /* Aturan murni (tanpa I/O) yang dipakai UI untuk pratinjau sebelum RPC. Sumber kebenaran tetap fungsi database. */
 
 /** Kebutuhan pembelian yang belum dipesan: request − tersedia saat stock check − sudah dipesan. */
 export const purchaseNeed = (i: Pick<MtItem, 'qty_request' | 'qty_available' | 'qty_ordered'>) => Math.max(0, i.qty_request - (i.qty_available ?? 0) - i.qty_ordered)
+/** MT Store (floating stock) jenis Support: selesai di PO, tanpa Pick List (0118). */
+export const mtEndsAtPo = (m: Pick<MaterialTicket, 'source' | 'mt_kind'>) => m.source === 'FLOATING' && m.mt_kind === 'Support'
 /** Saldo MT (Qty Bal. pada AT-011). */
 export const mtBalance = (i: Pick<MtItem, 'qty_request' | 'qty_issued'>) => Math.max(0, i.qty_request - i.qty_issued)
 /** Outstanding PO: qty − penerimaan yang tidak Rejected (Pending/Hold/Accepted). */
@@ -30,12 +32,13 @@ export function vendorLines(v: { name: string; address: string; country: string;
   const addr = v.address.split('\n').map((x) => x.trim()).filter(Boolean)
   return [v.name, ...addr, placeLine(v, addr), v.contact ? `Attn : ${v.contact}` : ''].filter(Boolean).slice(0, 5)
 }
-export function mtItemState(i: MtItem): MtItemState {
+export function mtItemState(i: MtItem, endsAtPo = false): MtItemState {
   if (i.qty_issued >= i.qty_request) return 'Terpenuhi'
   if (i.qty_available === null) return 'Menunggu Stock Check'
   if (i.qty_issued > 0) return 'Terpenuhi Sebagian'
   const need = i.qty_request - i.qty_available
   if (need <= 0) return 'Tersedia'
+  if (endsAtPo && i.qty_received >= need) return 'Terpenuhi'
   if (i.qty_received > 0) return 'Diterima Sebagian'
   if (i.qty_ordered >= need) return 'Dipesan'
   return i.qty_available > 0 ? 'Sebagian Tersedia' : 'Perlu Pembelian'

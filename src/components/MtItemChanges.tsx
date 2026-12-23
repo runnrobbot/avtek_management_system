@@ -6,7 +6,7 @@ import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDateTime, fmtQty } from '@/lib/format'
-import { purchaseNeed } from '@/lib/rules'
+import { mtEndsAtPo, purchaseNeed } from '@/lib/rules'
 import type { MaterialTicket, MtItem, MtItemChange, PartNumber } from '@/lib/types'
 import { Alert, Badge, Button, Card, Field } from '@/components/ui/primitives'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
@@ -23,7 +23,7 @@ export function MtItemChanges({ m, items, onChanged }: { m: MaterialTicket; item
   const [req, setReq] = useState<{ item: string; pn: PartNumber | null; qty: string; reason: string } | null>(null)
   const [decide, setDecide] = useState<{ c: MtItemChange; d: 'Approved' | 'Rejected' } | null>(null)
   const isMM = role === 'maintenance_manager'; const isEng = role === 'engineering'
-  const canReq = canDo(role, 'po.create') && !isMM && m.stage === 'Approved' && m.mt_kind !== 'RO' && !m.edit_open
+  const canReq = canDo(role, 'po.create') && !isMM && (m.stage === 'Approved' || (m.stage === 'Closed' && mtEndsAtPo(m) && items.some((i) => i.qty_ordered > 0))) && m.mt_kind !== 'RO' && !m.edit_open
   const pending = new Set((data ?? []).filter((c) => c.status === 'Pending').map((c) => c.mt_item_id))
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setReq(null); setDecide(null); reload(); onChanged() } catch (e) { toast('error', (e as Error).message) } })
   const mine = (c: MtItemChange) => c.status === 'Pending' && ((isEng && !!c.new_part_number_id && !c.eng_at) || (isMM && !c.mm_at))

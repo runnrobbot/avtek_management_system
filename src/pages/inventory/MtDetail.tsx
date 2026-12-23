@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase'
 import { mayRead, must, NO_ACCESS, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
-import { mtBalance, mtItemState, purchaseNeed } from '@/lib/rules'
+import { mtBalance, mtEndsAtPo, mtItemState, purchaseNeed } from '@/lib/rules'
 import { MT_REQUIREMENTS, mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PartNumber, type PickList } from '@/lib/types'
 import { MtItemsTable } from '@/components/MtItemsModal'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -93,6 +93,8 @@ export default function MtDetail() {
   const canOpen = isMM && live && !m.edit_open && !!m.edit_requested_at && !hasPo
   const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
   const isRo = m.mt_kind === 'RO'
+  // Store (floating stock) + Support: selesai di PO; Pick List hanya tampil bila sudah pernah terbit (0118)
+  const atPo = mtEndsAtPo(m); const usesPl = !atPo || pls.length > 0
   const startEdit = () => setEd({
     hd: { requirement: m.requirement ?? 'Repair', requirement_other: m.requirement_other ?? '', customer: m.header_customer, description: m.header_description, header_pn: m.header_pn, header_sn: m.header_sn, header_wo: m.header_wo ?? '', ecd: m.ecd ?? '' },
     items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, uom: i.uom, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered) })),
@@ -117,7 +119,8 @@ export default function MtDetail() {
     { label: 'Diajukan', state: 'done', sub: fmtDate(m.mt_date) },
     { label: 'Stock check Store', state: m.checked_at ? 'done' : m.stage === 'Submitted' ? 'now' : m.stage === 'Cancelled' ? 'blocked' : 'todo' },
     approvalStep,
-    { label: 'Pengeluaran / pembelian', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${pls.filter((p) => p.kind === 'ISSUE').length} Pick List · ${new Set(pos.map((p) => p.po_id)).size} PO` : undefined },
+    atPo ? { label: 'Pembelian (PO)', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : 'todo', sub: pos.length ? `${new Set(pos.filter((p) => p.purchase_orders?.status !== 'Cancelled').map((p) => p.po_id)).size} PO` : undefined }
+      : { label: 'Pengeluaran / pembelian', state: m.stage === 'Closed' ? 'done' : m.stage === 'Approved' ? 'now' : 'todo', sub: m.stage === 'Approved' ? `${pls.filter((p) => p.kind === 'ISSUE').length} Pick List · ${new Set(pos.map((p) => p.po_id)).size} PO` : undefined },
     { label: 'Closed', state: m.stage === 'Closed' ? 'done' : 'todo' },
   ]
   const cols: Column<MtItem>[] = [
@@ -132,10 +135,10 @@ export default function MtDetail() {
     { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => fmtQty(i.qty_available) },
     { key: 'need', header: 'Perlu beli', align: 'right', cell: (i) => i.qty_available === null ? '-' : fmtQty(purchaseNeed(i) + i.qty_ordered) },
     { key: 'ord', header: 'Dipesan / diterima', align: 'right', cell: (i) => `${fmtQty(i.qty_ordered)} / ${fmtQty(i.qty_received)}` },
-    { key: 'iss', header: 'Keluar (Pick List)', align: 'right', cell: (i) => fmtQty(i.qty_issued) },
-    { key: 'ret', header: 'Returned', align: 'right', cell: (i) => fmtQty(i.qty_returned) },
-    { key: 'bal', header: 'Sisa belum keluar', align: 'right', cell: (i) => <b>{fmtQty(mtBalance(i))}</b> },
-    { key: 'st', header: 'Status', cell: (i) => i.pn_status === 'Pending' ? <Badge tone="amber">PENDING (menunggu Engineering)</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">PN ditolak Engineering</Badge> : <Badge tone={mtItemState(i) === 'Terpenuhi' ? 'green' : mtItemState(i) === 'Perlu Pembelian' ? 'red' : 'amber'}>{mtItemState(i)}</Badge> },
+    ...(usesPl ? [{ key: 'iss', header: 'Keluar (Pick List)', align: 'right', cell: (i) => fmtQty(i.qty_issued) } as Column<MtItem>,
+    { key: 'ret', header: 'Returned', align: 'right', cell: (i) => fmtQty(i.qty_returned) } as Column<MtItem>,
+    { key: 'bal', header: 'Sisa belum keluar', align: 'right', cell: (i) => <b>{fmtQty(mtBalance(i))}</b> } as Column<MtItem>] : []),
+    { key: 'st', header: 'Status', cell: (i) => i.pn_status === 'Pending' ? <Badge tone="amber">PENDING (menunggu Engineering)</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">PN ditolak Engineering</Badge> : <Badge tone={mtItemState(i, atPo) === 'Terpenuhi' ? 'green' : mtItemState(i, atPo) === 'Perlu Pembelian' ? 'red' : 'amber'}>{mtItemState(i, atPo)}</Badge> },
   ]
   return (
     <>
@@ -149,7 +152,7 @@ export default function MtDetail() {
           {canEdit && <Button v="secondary" icon={Pencil} onClick={startEdit}>Edit MT</Button>}
           {canOpen && <Button v="ghost" icon={Unlock} onClick={() => setEditOpen(true)}>Buka akses edit</Button>}
           {canRequest && <Button v="ghost" icon={Replace} onClick={() => setEditReq(true)}>Ajukan edit</Button>}
-          {canDo(role, 'pl.issue') && m.stage === 'Approved' && !isRo && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
+          {canDo(role, 'pl.issue') && m.stage === 'Approved' && !isRo && !atPo && <Button icon={ClipboardList} busy={act.busy} onClick={() => void openIssue()}>Keluarkan material (Pick List)</Button>}
           {canDo(role, 'po.create') && m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Button v="secondary" icon={ShoppingCart} onClick={() => nav(`/purchasing/po/new?mt=${m.id}`)}>Buat PO</Button>}
           {canDo(role, 'ro.create') && m.stage === 'Approved' && m.mt_kind === 'RO' && items.some((i) => i.qty_request > i.qty_ordered) && <Button v="secondary" icon={Wrench} onClick={() => nav(`/purchasing/ro/new?mt=${m.id}`)}>Buat RO</Button>}
           {canDo(role, 'mt.close') && m.stage === 'Approved' && <Button v="ghost" icon={Lock} onClick={() => setClose(true)}>Tutup MT</Button>}
@@ -166,7 +169,7 @@ export default function MtDetail() {
         {m.edit_open && <Alert kind="warn" title={`MT dibuka untuk edit oleh ${m.edit_requested_by_name || 'pengaju'}`}>Pengaju edit dapat mengubah header dan item MT (tombol “Edit MT”); nomor MT tetap. Selama diedit MT tidak dapat dibuatkan PO/RO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
         {!m.edit_open && m.edit_requested_at && live && <Alert kind="info" title={`Pengajuan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{isMM && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
 
-        {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>Purchasing dapat membuat PO dengan referensi baris MT ini.</Alert>}
+        {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>{atPo ? 'Purchasing dapat membuat PO dengan referensi baris MT ini. MT otomatis Closed setelah semua kebutuhan dibuatkan PO.' : 'Purchasing dapat membuat PO dengan referensi baris MT ini.'}</Alert>}
         <Card title="Header (AT-011R2)">
           <KVGrid>
             <KV k="1. Date" v={fmtDate(m.mt_date)} /><KV k="2. MT No." v={m.no} mono /><KV k="3. Requirement" v={m.requirement ? <Badge>{mtRequirementText(m)}</Badge> : '-'} /><KV k="4. JO." v={jo ? <Link className="text-brand-600 hover:underline" to={`/jo/${jo.id}`}>{jo.jo_no}</Link> : m.jo_id ? NO_ACCESS : '-'} /><KV k="WO" v={m.header_wo || '-'} mono />
@@ -178,7 +181,7 @@ export default function MtDetail() {
         <Card title="Item & saldo kebutuhan" pad={false}><DataTable columns={cols} rows={items} /></Card>
         <MtItemChanges m={m} items={items} onChanged={reload} />
         <div className="grid gap-4 lg:grid-cols-2">
-          {!isRo && canRead(role, 'pl') && <Card title="Pick List & Return" pad={false}>
+          {!isRo && usesPl && canRead(role, 'pl') && <Card title="Pick List & Return" pad={false}>
             {pls.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada pengeluaran material.</p> : <ul className="divide-y divide-ink-100">{pls.map((p) => <li key={p.id}><Link to={`/picklists/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{p.no}</DocNo><Badge tone={p.kind === 'ISSUE' ? 'brand' : 'blue'}>{p.kind === 'ISSUE' ? 'Issue' : 'Return'}</Badge><Badge>{p.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(p.pl_date)}</span></Link></li>)}</ul>}
           </Card>}
           {isRo ? canRead(role, 'ro') && <Card title="Repair Order terkait" pad={false}>
@@ -231,6 +234,7 @@ export default function MtDetail() {
         onConfirm={(note) => decide && void run(() => rpc('mt_decide', { p_id: m.id, p_decision: decide, p_note: note }), decide === 'Approved' ? 'MT disetujui.' : 'MT ditolak.')}>
         <MtItemsTable items={items} />
         {decide === 'Approved' && need > 0 && <p>MT memerlukan pembelian {fmtQty(need)} qty; setelah disetujui Purchasing dapat menerbitkan PO.</p>}
+        {decide === 'Approved' && atPo && need === 0 && <p>Stok sudah mencukupi, tidak perlu PO: MT langsung Closed setelah disetujui.</p>}
       </ConfirmDialog>
       <ConfirmDialog open={editReq} title="Ajukan edit MT" busy={act.busy} note={{ label: 'Alasan edit', required: true }} onClose={() => setEditReq(false)}
         onConfirm={(note) => void run(() => rpc('mt_edit_request', { p_id: m.id, p_note: note }), 'Pengajuan edit dikirim ke Maintenance Manager.')}>
