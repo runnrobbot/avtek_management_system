@@ -80,7 +80,7 @@ function Movement({ days }: { days: Period }) {
   const { data, error, loading, reload } = useAsync(() => must<Pick<LedgerRow, 'movement' | 'qty' | 'doc_type'>[]>(sb().from('stock_ledger').select('movement, qty, doc_type').gte('at', since).limit(5000)), [days])
   if (error) return <ErrorState error={error} retry={reload} />
   if (loading && !data) return <Skeleton rows={2} />
-  const rows = data ?? []
+  const rows = (data ?? []).filter((r) => r.movement !== 'TEMPORARY STOCK')   // barang RO: catatan, bukan pergerakan stok
   const inQ = rows.filter((r) => IN.includes(r.movement)).reduce((n, r) => n + r.qty, 0)
   const outQ = rows.filter((r) => OUT.includes(r.movement)).reduce((n, r) => n + -r.qty, 0)
   const rej = rows.filter((r) => r.movement === 'REJECT').reduce((n, r) => n + -r.qty, 0)

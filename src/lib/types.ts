@@ -209,7 +209,7 @@ export interface RnItem {
 }
 
 export type LotStatus = 'Available' | 'Hold' | 'Rejected'
-export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'DELIVERY' | 'RETURN' | 'RETURN_HOLD' | 'ADJUST'
+export type Movement = 'OPENING' | 'RECEIPT' | 'RECEIPT_HOLD' | 'HOLD_RELEASE' | 'REJECT' | 'ISSUE' | 'DELIVERY' | 'RETURN' | 'RETURN_HOLD' | 'ADJUST' | 'TEMPORARY STOCK'
 export interface StockLot {
   id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
   status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
@@ -227,7 +227,8 @@ export interface StockSummary {
 /** MT yang mengunci stok suatu PN sejak stock check (0108). */
 export interface StockMtLock { mt_id: string; mt_no: string; stage: string; uom: string; qty: number; requested_by_name: string; checked_at: string | null; jo_no: string | null }
 export interface LedgerRow {
-  id: number; at: string; part_number_id: string; lot_id: string; movement: Movement; qty: number; lot_status_after: LotStatus; lot_qty_after: number
+  id: number; at: string; part_number_id: string | null; lot_id: string | null; movement: Movement; qty: number; lot_status_after: LotStatus | null; lot_qty_after: number | null
+  /** Hanya untuk TEMPORARY STOCK (barang RO, 0120): catatan tanpa lot, tidak mengubah stok. */ pn?: string | null; uom?: string | null
   doc_type: string; doc_id: string; doc_no: string; doc_line_id: string | null; jo_id: string | null; mt_id: string | null; note: string; created_by: string
 }
 export interface StockOpening { id: string; no: string; so_date: string; reference: string; note: string; created_at: string }

@@ -197,7 +197,7 @@ function DoDetail() {
     const d = await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single())
     const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
     const ro = d.ro_id ? await must<Pick<RepairOrder, 'id' | 'no'>>(sb().from('repair_orders').select('id, no').eq('id', d.ro_id).single()).catch(() => null) : null
-    const moves = canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_type', 'do').eq('doc_id', id).order('id')).catch(() => []) : []
+    const moves = canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('doc_type', 'do').eq('doc_id', id).order('id')).then((r) => r.filter((m) => m.movement !== 'TEMPORARY STOCK')).catch(() => []) : []   // catatan RO (0120) bukan mutasi stok
     return { d, items, ro, moves }
   }, [id])
   if (loading && !data) return <Spinner />

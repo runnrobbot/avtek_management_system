@@ -1112,7 +1112,15 @@ describe('Delivery Order mengurangi stok', () => {
     const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])   // qty 6 > stok 4: tetap terbit
     const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [ro])
     const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri.id, qty: 6, decision: 'Accepted' }]])
-    expect(await t.as(u.store, 'select movement::text, qty::int from public.stock_ledger where part_number_id = $1', [pn.id])).toEqual([{ movement: 'OPENING', qty: 4 }])
+    expect(await t.as(u.store, 'select movement::text, qty::int from public.stock_ledger where part_number_id = $1 order by id', [pn.id])).toEqual([{ movement: 'OPENING', qty: 4 }, { movement: 'TEMPORARY STOCK', qty: -6 }, { movement: 'TEMPORARY STOCK', qty: 6 }])
+    // 0120: tercatat di ledger & audit saja; tanpa lot, stok dan rekonsiliasi tidak berubah
+    expect(await t.as(u.store, `select g.doc_type, g.doc_id, g.lot_id, g.lot_qty_after, g.pn, g.uom, g.note, g.mt_id is not null mt from public.stock_ledger g where part_number_id = $1 and movement = 'TEMPORARY STOCK' order by id`, [pn.id])).toEqual([
+      { doc_type: 'do', doc_id: d, lot_id: null, lot_qty_after: null, pn: 'RO-TEMP-1', uom: 'Each', note: expect.stringMatching(/^Dikirim ke vendor \(RO\..*\) SN T-1$/), mt: true },
+      { doc_type: 'rn', doc_id: rn, lot_id: null, lot_qty_after: null, pn: 'RO-TEMP-1', uom: 'Each', note: expect.stringMatching(/^Kembali dari vendor \(RO\./), mt: true }])
+    expect(await t.as(u.maintenance_manager, `select doc_type, (details ->> 'qty')::numeric::int q from public.audit_log where action = 'Temporary Stock' and doc_id in ($1, $2) order by id`, [d, rn])).toEqual([{ doc_type: 'do', q: -6 }, { doc_type: 'rn', q: 6 }])
+    expect(Number(await t.rpc(u.store, 'stock_available', [pn.id]))).toBe(4)
+    expect(await t.one(u.store, 'select qty_available::int a, lot_count::int n from public.v_stock_summary where part_number_id = $1', [pn.id])).toEqual({ a: 4, n: 1 })
+    expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
     expect(await t.as(u.store, 'select pn, qty::int from public.do_items where do_id = $1', [d])).toEqual([{ pn: 'RO-TEMP-1', qty: 6 }])
     expect(await t.as(u.store, 'select * from public.rn_temp_stock($1)', [rn])).toEqual([])
     expect(await t.one(u.store, 'select m.stage::text from public.material_tickets m join public.mt_items i on i.mt_id = m.id where i.id = $1', [mi])).toEqual({ stage: 'Closed' })
@@ -1129,7 +1137,7 @@ describe('Delivery Order mengurangi stok', () => {
     const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])
     await t.sql(`select public._lot_move((select id from public.stock_lots where part_number_id = $1), 'DELIVERY', -1, 'Available', 'do', $2, 'DO lama', (select id from public.do_items where do_id = $2), null, null, 'Dikirim ke vendor (lama)')`, [pn.id, d])
     expect(await avail()).toBe(0)
-    expect(await t.one(u.store, `select movement::text, qty::int, note from public.stock_ledger where doc_type = 'do' and doc_id = $1`, [d])).toMatchObject({ movement: 'DELIVERY', qty: -1, note: expect.stringMatching(/Dikirim ke vendor/) })
+    expect(await t.one(u.store, `select movement::text, qty::int, note from public.stock_ledger where doc_type = 'do' and doc_id = $1 and lot_id is not null`, [d])).toMatchObject({ movement: 'DELIVERY', qty: -1, note: expect.stringMatching(/Dikirim ke vendor/) })
     const stage = async () => (await t.one<{ stage: string }>(u.store, 'select stage::text from public.material_tickets where id = $1', [mtId])).stage
     expect(await stage()).toBe('Approved')
     // RN RO dengan hasil inspeksi langsung: kembali ke stok (kondisi dari RN), MT RO Closed
@@ -1143,6 +1151,7 @@ describe('Delivery Order mengurangi stok', () => {
     // 0094: Pick List lanjutan RN RO — mengeluarkan lot dari RN itu sehingga stok sementara kembali 0
     const rnItem = (await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn])).id
     expect(await t.as(u.store, 'select rn_item_id, qty_in_stock::int q from public.rn_temp_stock($1)', [rn])).toEqual([{ rn_item_id: rnItem, q: 1 }])
+    expect(await t.as(u.store, 'select movement::text m from public.stock_ledger where doc_id = $1', [rn])).toEqual([{ m: 'RECEIPT' }])   // tidak dicatat dua kali (0120)
     await fails(t.rpc(u.production, 'pl_issue_rn', [rn, { name: 'Budi' }, [{ rn_item_id: rnItem, qty: 1 }]]), /Akses ditolak|tidak berwenang/)
     await fails(t.rpc(u.store, 'pl_issue_rn', [rn, { name: '' }, [{ rn_item_id: rnItem, qty: 1 }]]), /NAME/)
     await fails(t.rpc(u.store, 'pl_issue_rn', [rn, { name: 'Budi' }, [{ rn_item_id: rnItem, qty: 2 }]]), /melebihi sisa stok/)

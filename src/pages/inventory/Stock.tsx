@@ -14,7 +14,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { Modal, useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
-import { docLink } from './Ledger'
+import { MoveBadge, docLink } from './Ledger'
 
 /** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
 function StockLevel({ r }: { r: StockSummary }) {
@@ -106,9 +106,9 @@ function Detail({ pnId }: { pnId: string }) {
   ]
   const ledCols: Column<LedgerRow>[] = [
     { key: 'at', header: 'Waktu', mobile: 'title', cell: (l) => fmtDateTime(l.at) },
-    { key: 'mv', header: 'Pergerakan', cell: (l) => <Badge tone={l.qty < 0 ? 'brand' : l.qty > 0 ? 'green' : 'neutral'}>{l.movement}</Badge> },
-    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)} <span className="font-normal text-ink-500">{lotUom.get(l.lot_id) ?? ''}</span></b> },
-    { key: 'after', header: 'Saldo lot', align: 'right', cell: (l) => `${fmtQty(l.lot_qty_after)} (${l.lot_status_after})` },
+    { key: 'mv', header: 'Pergerakan', cell: (l) => <MoveBadge l={l} /> },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (l) => <b className="tabular">{l.qty > 0 ? '+' : ''}{fmtQty(l.qty)} <span className="font-normal text-ink-500">{(l.lot_id ? lotUom.get(l.lot_id) : l.uom) ?? ''}</span></b> },
+    { key: 'after', header: 'Saldo lot', align: 'right', cell: (l) => l.lot_id ? `${fmtQty(l.lot_qty_after ?? 0)} (${l.lot_status_after})` : '-' },
     { key: 'doc', header: 'Dokumen', cell: (l) => docLink(l) },
     { key: 'note', header: 'Catatan', cell: (l) => l.note || '-' },
   ]
