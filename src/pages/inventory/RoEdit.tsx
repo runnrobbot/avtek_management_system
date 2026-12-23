@@ -8,7 +8,7 @@ import { fmtMoney, fmtQty } from '@/lib/format'
 import { poDiscOf, roTotals, searchTerm, vendorLines } from '@/lib/rules'
 import { DiscInput } from '@/components/PoCostFields'
 import type { MaterialTicket, MtItem, OtherCost, RepairOrder, RoItem, Vendor } from '@/lib/types'
-import { VendorPicker } from '@/components/shared'
+import { TempStockTag, VendorPicker } from '@/components/shared'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
@@ -131,7 +131,7 @@ export default function RoEdit() {
           <div className="space-y-3">
             {lines.map((l, i) => (
               <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-                <div className="sm:col-span-6 lg:col-span-3"><span className="text-xs text-ink-500">{i + 1}.</span> <span className="font-mono text-[13px]">{l.pn}</span>
+                <div className="sm:col-span-6 lg:col-span-3"><span className="text-xs text-ink-500">{i + 1}.</span> <span className="font-mono text-[13px]">{l.pn}</span><TempStockTag />
                   <span className="block text-xs text-ink-500">{l.mt_no ? `MT ${l.mt_no}` : ''}{l.rest !== undefined ? ` · sisa ${fmtQty(l.rest)} ${l.uom}` : ''}{!l.id ? ' · item baru' : ''}</span></div>
                 <Field label="Description" className="sm:col-span-3 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(l.key, { description: e.target.value })} />}</Field>
                 <Field label="Serial Number" className="sm:col-span-3 lg:col-span-2">{(fid) => <input id={fid} className="input" value={l.sn} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>

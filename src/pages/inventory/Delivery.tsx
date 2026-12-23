@@ -16,7 +16,7 @@ import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, 
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail, DocNo } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, TempStockTag } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
@@ -36,7 +36,7 @@ function DoList() {
   ]
   return (
     <>
-      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO wajib merujuk US Component atau Repair Order. DO ke vendor (RO) untuk barang AVTEK mengurangi stok; DO US Component (barang customer) tidak."
+      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO wajib merujuk US Component atau Repair Order. DO tidak mengubah stok; barang RO dicatat sebagai Temporary Stock."
         actions={canDo(role, 'do.create') && <Button icon={Plus} onClick={() => nav('/delivery/new')}>Buat DO</Button>} />
       <PageBody>
         <Card pad={false}>
@@ -156,9 +156,9 @@ function DoForm() {
               : { part_number_id: null, us_component_id: null, pn: r.pn.trim(), description: r.description, sn: r.sn, qty: r.qty, uom: r.uom || 'Each', remarks: r.remarks })))
               toast('success', `${its.length} item ditambahkan dari Excel.`) }} />
           <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button></>}>
-          <Alert kind={refType === 'RO' ? 'warn' : 'info'}>{refType === 'US'
+          <Alert kind="info">{refType === 'US'
             ? 'DO US Component: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered.'
-            : 'DO ke vendor: barang milik AVTEK mengurangi stok dan masuk lagi saat diterima kembali (RN RO Accepted). Barang yang belum tercatat di stok dimasukkan dulu lewat Saldo Awal dengan referensi MT. Komponen customer (RO dari US Component) tidak mengubah stok.'}</Alert>
+            : 'DO ke vendor: barang RO dicatat sebagai Temporary Stock dan tidak mengubah stok, jadi tidak perlu Saldo Awal.'}</Alert>
           <div className="mt-3 space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
@@ -203,12 +203,12 @@ function DoDetail() {
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('DO tidak ditemukan.')} retry={reload} /></PageBody>
   const { d, items, ro, moves } = data
-  // DO ke vendor untuk barang AVTEK (dan DO barang stok lama tanpa referensi) mengurangi stok; DO komponen customer tidak
+  // DO baru tidak mengurangi stok (0119); DO lama (ke vendor / tanpa referensi) yang sudah memotong stok tetap ditampilkan
   const stockOut = !d.us_component_id && (moves.length > 0 || !d.ro_id)
   const outOf = (i: DoItem) => moves.filter((m) => m.doc_line_id === i.id)
   const cols: Column<DoItem>[] = [
     { key: 'desc', header: 'Description Item', mobile: 'title', cell: (i) => i.description },
-    { key: 'pn', header: 'Part Number Item', cell: (i) => <span className="font-mono">{i.pn}</span> },
+    { key: 'pn', header: 'Part Number Item', cell: (i) => <><span className="font-mono">{i.pn}</span>{!!d.ro_id && !moves.length && <TempStockTag />}</> },
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty. Uom', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remarks', cell: (i) => i.remarks || '-' },

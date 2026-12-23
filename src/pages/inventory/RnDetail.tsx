@@ -13,7 +13,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, TempStockTag } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { NumberInput } from '@/components/ui/NumberInput'
@@ -73,7 +73,7 @@ export default function RnDetail() {
   }
   const cols: Column<RnItem>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
-    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span>{i.pn_status === 'Pending' ? <Badge tone="amber" className="ml-1">PN menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red" className="ml-1">PN ditolak Engineering</Badge> : null}<span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span>{r.source === 'RO' && !temp.length && !pls.length && <TempStockTag />}{i.pn_status === 'Pending' ? <Badge tone="amber" className="ml-1">PN menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red" className="ml-1">PN ditolak Engineering</Badge> : null}<span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },

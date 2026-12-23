@@ -20,7 +20,7 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 import { useToast } from '@/components/ui/overlay'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { CurrencyPanel, PrintCurrencyFields, currencyError, currencyPayload, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
-import { AttachmentsPanel, AuditTrail, DocNo, VendorPicker } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, DocNo, TempStockTag, VendorPicker } from '@/components/shared'
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
@@ -72,7 +72,7 @@ function RoList() {
   ]
   return (
     <>
-      <PageHeader title="Repair Order (AT-107)" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order' }]} subtitle="Sub-kontrak perbaikan ke vendor (barang customer atau milik AVTEK). Penerimaan kembali tidak menambah stok."
+      <PageHeader title="Repair Order (AT-107)" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order' }]} subtitle="Sub-kontrak perbaikan ke vendor (barang customer atau milik AVTEK). Item dicatat sebagai Temporary Stock: tidak menambah atau mengurangi stok."
         actions={<><Button v="secondary" icon={Download} busy={exp.busy} onClick={() => void exportRekap()}>Ekspor rekap</Button>
           {canDo(role, 'ro.create') && <Button icon={Plus} onClick={() => nav('/purchasing/ro/new')}>Buat RO</Button>}</>} />
       <PageBody>
@@ -179,7 +179,7 @@ function RoForm() {
           {!lines.length ? <p className="text-[13px] text-ink-500">Centang MT jenis RO pada daftar di atas.</p> : <div className="space-y-2">{lines.map((l) => (
             <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setL(l.key, { use: e.target.checked })} />
-                <span><span className="font-mono text-[13px]">{l.item.pn}</span><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
+                <span><span className="font-mono text-[13px]">{l.item.pn}</span><TempStockTag /><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
               <Field label="Serial Number" className="sm:col-span-2 lg:col-span-2">{(id) => <input id={id} className="input" value={l.sn} disabled={!l.use} onChange={(e) => setL(l.key, { sn: e.target.value })} />}</Field>
               <Field label="Qty" className="sm:col-span-1 lg:col-span-1">{(id) => <NumberInput id={id} disabled={!l.use} value={l.qty} onChange={(n) => setL(l.key, { qty: n })} />}</Field>
               <Field label="UOM" className="sm:col-span-1 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.use} onChange={(v) => setL(l.key, { uom: v })} />}</Field>
@@ -218,7 +218,7 @@ function RoDetail() {
   const { r, items, comp, dos, mts } = data
   const tot = roTotals(items, r.vat_rate, r.discount)
   const cols: Column<RoItem>[] = [
-    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><TempStockTag /><span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty/UOM', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remaks', cell: (i) => i.remarks || '-' },

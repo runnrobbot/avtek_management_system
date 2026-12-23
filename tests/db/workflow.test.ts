@@ -1103,18 +1103,31 @@ describe('Delivery Order mengurangi stok', () => {
     await t.rpc(u.store, 'pl_issue', [m, { name: 'Budi' }, [{ mt_item_id: mi.id, qty: 2 }]])
     expect(Number(await t.rpc(u.store, 'stock_available', [pn.id]))).toBe(2)
   })
-  it('barang AVTEK diservis ke vendor: Saldo Awal â†’ DO ke vendor (stok âˆ’) â†’ RN RO Accepted (stok +) â†’ MT RO Closed (Pak Donny, item 5 & 7)', async () => {
+  it('barang RO = Temporary Stock (0119): DO ke vendor dan RN RO tidak menyentuh stok, MT RO tetap Closed', async () => {
+    const pn = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('RO-TEMP-1', 'Starter', 'EA', 'ROTABLE') returning id`)
+    id['RO-TEMP-1'] = pn.id
+    await t.rpc(u.store, 'stock_opening_create', [{ reference: 'SO RO-TEMP' }, [{ part_number_id: pn.id, qty: 4 }]])
+    const mi = await roMtItem('RO-TEMP-1', 6)
+    const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Vendor Temp' }, [{ mt_item_id: mi, sn: 'T-1', qty: 6, unit_price: 5 }]])
+    const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])   // qty 6 > stok 4: tetap terbit
+    const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [ro])
+    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri.id, qty: 6, decision: 'Accepted' }]])
+    expect(await t.as(u.store, 'select movement::text, qty::int from public.stock_ledger where part_number_id = $1', [pn.id])).toEqual([{ movement: 'OPENING', qty: 4 }])
+    expect(await t.as(u.store, 'select pn, qty::int from public.do_items where do_id = $1', [d])).toEqual([{ pn: 'RO-TEMP-1', qty: 6 }])
+    expect(await t.as(u.store, 'select * from public.rn_temp_stock($1)', [rn])).toEqual([])
+    expect(await t.one(u.store, 'select m.stage::text from public.material_tickets m join public.mt_items i on i.mt_id = m.id where i.id = $1', [mi])).toEqual({ stage: 'Closed' })
+  })
+  it('RO lama yang stoknya sudah dipotong DO (sebelum 0119): RN RO mengembalikan stok dan Pick List lanjutan tetap jalan', async () => {
     const pn = await t.one<{ id: string }>(u.maintenance_manager, `insert into public.part_numbers (pn, description, uom, category) values ('TOOL-CAL-1', 'Torque wrench', 'EA', 'TOOLS') returning id`)
     id['TOOL-CAL-1'] = pn.id
     const avail = async () => Number(await t.rpc(u.store, 'stock_available', [pn.id]))
     const mi = await roMtItem('TOOL-CAL-1', 1)
     const mtId = (await t.one<{ mt_id: string }>(u.store, 'select mt_id from public.mt_items where id = $1', [mi])).mt_id
     const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Lab Kalibrasi' }, [{ mt_item_id: mi, sn: 'TW-7', qty: 1, unit_price: 500 }]])
-    // barang belum tercatat di stok â†’ DO ke vendor ditolak, arahkan ke Saldo Awal
-    await fails(t.rpc(u.store, 'do_create', [{ ro_id: ro }, []]), /Stok TOOL-CAL-1 \(Each\) tidak cukup untuk DO ke vendor.*Saldo Awal/)
     await t.rpc(u.store, 'stock_opening_create', [{ reference: 'MT TOOL-CAL-1' }, [{ part_number_id: pn.id, qty: 1, sn: 'TW-7' }]])
     expect(await avail()).toBe(1)
     const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])
+    await t.sql(`select public._lot_move((select id from public.stock_lots where part_number_id = $1), 'DELIVERY', -1, 'Available', 'do', $2, 'DO lama', (select id from public.do_items where do_id = $2), null, null, 'Dikirim ke vendor (lama)')`, [pn.id, d])
     expect(await avail()).toBe(0)
     expect(await t.one(u.store, `select movement::text, qty::int, note from public.stock_ledger where doc_type = 'do' and doc_id = $1`, [d])).toMatchObject({ movement: 'DELIVERY', qty: -1, note: expect.stringMatching(/Dikirim ke vendor/) })
     const stage = async () => (await t.one<{ stage: string }>(u.store, 'select stage::text from public.material_tickets where id = $1', [mtId])).stage

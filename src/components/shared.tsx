@@ -193,4 +193,6 @@ export function JoPicker({ value, label, onChange, id, openOnly = true }: { valu
 }
 
 export const DocNo = ({ children }: { children: string }) => <span className="font-mono text-[12.5px] font-medium text-ink-900">{children}</span>
+/** Barang RO hanya pencatatan: tidak pernah masuk atau mengurangi stok (0119). */
+export const TempStockTag = () => <Badge tone="amber" className="ml-1">Temporary Stock</Badge>
 export const Pending = ({ children }: { children: string }) => <Badge tone="gold">Menunggu konfirmasi: {children}</Badge>

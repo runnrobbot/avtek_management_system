@@ -32,7 +32,7 @@ function DecisionPicker({ l, src, onChange }: { l: Line; src: Source; onChange: 
   const opts: [Exclude<Decision, ''>, string, string][] = [['Accepted', 'Accept', 'border-emerald-500 bg-emerald-50 text-emerald-700'], ['Hold', 'Hold', 'border-amber-500 bg-amber-50 text-amber-700'], ['Rejected', 'Reject', 'border-signal-500 bg-signal-50 text-signal-600']]
   const hint = l.decision === 'Hold' ? (src === 'US' ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya (tanpa PDR).' : 'Barang masuk lot Hold (tidak dihitung stok) dan wajib dibuatkan PDR dari halaman RN.')
     : l.decision === 'Rejected' ? (src === 'US' ? 'Komponen dikembalikan ke customer.' : 'Barang dikembalikan; tidak masuk stok.')
-    : l.decision === 'Accepted' ? (src === 'US' ? 'Lolos inspeksi; tercatat di US Component (tidak menambah stok).' : src === 'RO' ? 'Diterima kembali dari vendor; barang milik AVTEK masuk stok lagi.' : 'Masuk stok tersedia.') : ''
+    : l.decision === 'Accepted' ? (src === 'US' ? 'Lolos inspeksi; tercatat di US Component (tidak menambah stok).' : src === 'RO' ? 'Diterima kembali dari vendor; Temporary Stock, tidak menambah stok.' : 'Masuk stok tersedia.') : ''
   return (
     <div className="grid gap-2 rounded-lg bg-ink-50 p-2 sm:col-span-6 lg:col-span-12 lg:grid-cols-12">
       <div className="lg:col-span-5">
@@ -145,7 +145,7 @@ export default function RnForm() {
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
         </Card>
-        <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang milik AVTEK yang dikirim ke vendor lewat DO masuk stok lagi saat Accept; komponen customer (US Component) tidak masuk stok.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
+        <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang RO dicatat sebagai Temporary Stock dan tidak menambah stok. Hanya RO lama yang stoknya sudah dipotong DO yang masuk stok lagi saat Accept.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
           actions={src === 'US' && <><ItemImportButton title="RN US Component" fields={['pn', 'description', 'qty', 'uom', 'sn', 'manufacturer', 'condition', 'expiry', 'store', 'rack']} rule="required"
             onAdd={(its: ImportedItem[]) => { setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.pn, its.map(({ row: r, pn: p }): Line => ({ ...blankUs(), part_number_id: p!.id, pn: p!.pn, description: p!.description, uom: r.uom || p!.uom,
               sn: r.sn, qty: r.qty, manufacturer: r.manufacturer || p!.manufacturer || '', condition: r.condition, expiry_date: r.expiry, location: r.store, location_rack: r.rack }))))

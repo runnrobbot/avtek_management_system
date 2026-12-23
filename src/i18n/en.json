@@ -3087,5 +3087,11 @@
 "Purchasing dapat membuat PO dengan referensi baris MT ini. MT otomatis Closed setelah semua kebutuhan dibuatkan PO.": "Purchasing can create a PO that references this MT line. The MT closes automatically once every requirement is on a PO.",
 "Stok sudah mencukupi, tidak perlu PO: MT langsung Closed setelah disetujui.": "Stock is sufficient and no PO is needed: the MT closes as soon as it is approved.",
 "Menambah stok lewat PO, tanpa Pick List. MT otomatis Closed setelah semua kebutuhan dibuatkan PO. Nomor: MT.SUP.0001/MM/YY/<SERI>": "Adds stock through a PO, without a Pick List. The MT closes automatically once every requirement is on a PO. Number: MT.SUP.0001/MM/YY/<SERIES>",
-"MT {0} (Store floating stock, jenis Support) selesai di PO dan tidak memakai Pick List.": "MT {0} (Store floating stock, Support type) ends at the PO and does not use a Pick List."
+"MT {0} (Store floating stock, jenis Support) selesai di PO dan tidak memakai Pick List.": "MT {0} (Store floating stock, Support type) ends at the PO and does not use a Pick List.",
+"Temporary Stock": "Temporary Stock",
+"Sub-kontrak perbaikan ke vendor (barang customer atau milik AVTEK). Item dicatat sebagai Temporary Stock: tidak menambah atau mengurangi stok.": "Repairs sub-contracted to a vendor (customer or AVTEK-owned items). Items are recorded as Temporary Stock: they neither add to nor reduce stock.",
+"DO wajib merujuk US Component atau Repair Order. DO tidak mengubah stok; barang RO dicatat sebagai Temporary Stock.": "A DO must reference a US Component or a Repair Order. A DO does not change stock; RO items are recorded as Temporary Stock.",
+"DO ke vendor: barang RO dicatat sebagai Temporary Stock dan tidak mengubah stok, jadi tidak perlu Saldo Awal.": "DO to vendor: RO items are recorded as Temporary Stock and do not change stock, so no Opening Balance is needed.",
+"Diterima kembali dari vendor; Temporary Stock, tidak menambah stok.": "Received back from the vendor; Temporary Stock, not added to stock.",
+"Barang RO dicatat sebagai Temporary Stock dan tidak menambah stok. Hanya RO lama yang stoknya sudah dipotong DO yang masuk stok lagi saat Accept.": "RO items are recorded as Temporary Stock and are not added to stock. Only older ROs whose stock was already deducted by a DO return to stock on Accept."
 }
