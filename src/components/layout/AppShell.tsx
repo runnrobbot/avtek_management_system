@@ -201,11 +201,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="h-0.5 bg-gradient-to-r from-brand-500 via-brand-400/60 to-transparent" />
         </header>
         <main className="min-w-0 flex-1 pb-24 lg:pb-8">
-          <AnimatePresence mode="wait">
-            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          {/* Hanya animasi masuk (CSS). Jangan memakai AnimatePresence mode="wait" di sini: halaman lama yang sedang memudar ikut merender
+              rute baru, dan bila rute itu punya elemen motion, animasi keluarnya tidak pernah selesai sehingga halaman tetap transparan (blank). */}
+          <div key={loc.pathname} className="page-in">{children}</div>
         </main>
       </div>
 

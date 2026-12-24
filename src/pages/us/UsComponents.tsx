@@ -81,7 +81,7 @@ function UsDetail() {
     return { c, jo, ros, dos, rnNo: rn[0]?.no ?? null }
   }, [id])
   const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
-  const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh>; cat: string }>({ status: 'WIP', mh_actual: 0, note: '', stages: {}, cat: '' })
+  const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh>; cat: string; target: string }>({ status: 'WIP', mh_actual: 0, note: '', stages: {}, cat: '', target: '' })
   const cats = useProgressCategories()
   const [sv, setSv] = useState<{ result: SvcResult; note: string; date: string }>({ result: 'SVC', note: '', date: today() })
   if (loading && !data) return <Spinner />
@@ -97,12 +97,13 @@ function UsDetail() {
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
     { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo?.no },
   ]
-  const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
+  const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '', target: c.target_svc ?? '' }); setProg(true) }
   const cat = c.progress_category_id ? cats.byId.get(c.progress_category_id) ?? null : null
   const pgCat = pg.cat ? cats.byId.get(pg.cat) ?? null : null
   const autoPlan = stageTotal(pg.stages, 'plan'); const mhPlan = autoPlan ?? (stageTotal(c.production_stages, 'plan') === null ? c.mh_plan : 0)
   const autoMh = stageTotal(pg.stages, 'actual'); const mhActual = autoMh ?? pg.mh_actual
   const saveProg = async () => {
+    if ((pg.target || null) !== c.target_svc) await rpc('us_set_target_svc', { p_id: c.id, p_target: pg.target || null })
     if (done) return void await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_note: pg.note })
     if ((pg.cat || null) !== c.progress_category_id) await rpc('progress_set_category', { p_kind: 'us', p_id: c.id, p_category: pg.cat || null })
     await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: mhActual, p_stages: pg.stages, p_note: pg.note })
@@ -153,13 +154,14 @@ function UsDetail() {
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).map((s) => <option key={s} value={s}>{usStatusLabel(s)}</option>)}</select>}</Field>
-            {!done && <div className="grid grid-cols-2 gap-3">
+            <Field label="Target SVC">{(fid) => <input id={fid} type="date" className="input" value={pg.target} onChange={(e) => setPg({ ...pg, target: e.target.value })} />}</Field>
+            {!done && <div className="grid grid-cols-2 gap-3 sm:col-span-2">
               <Field label="Man hours plan (total)" hint={autoPlan === null ? 'Terhitung otomatis dari plan per tahap.' : autoPlan !== Number(c.mh_plan) ? `Otomatis dari plan per tahap. Tersimpan sebelumnya: ${c.mh_plan}.` : 'Otomatis dari plan per tahap.'}>{(fid) => <NumberInput id={fid} readOnly className="bg-ink-50" value={mhPlan} onChange={() => {}} />}</Field>
               <Field label="Man hours actual (total)" hint={autoMh === null ? 'Otomatis bila actual per tahap diisi.' : autoMh !== Number(c.mh_actual) ? `Otomatis dari actual per tahap. Tersimpan sebelumnya: ${c.mh_actual}.` : 'Otomatis dari actual per tahap.'}>{(fid) => <NumberInput id={fid} readOnly={autoMh !== null} className={autoMh !== null ? 'bg-ink-50' : undefined} value={mhActual} onChange={(n) => setPg({ ...pg, mh_actual: n })} />}</Field>
             </div>}
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
-          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
+          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status, Target SVC, dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
             <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
           <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages, pgCat?.weights)}%${pgCat ? ` (bobot ${pgCat.name})` : ' (rata-rata)'}`}</p>

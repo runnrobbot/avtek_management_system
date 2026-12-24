@@ -83,3 +83,8 @@
   body.printing .paper tr { break-inside: avoid; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff; }
 }
+
+/* Animasi masuk halaman (AppShell). Tanpa fill "forwards": setelah selesai halaman selalu kembali ke tampilan normal. */
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
+.page-in { animation: page-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
