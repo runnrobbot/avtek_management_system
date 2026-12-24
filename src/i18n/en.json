@@ -3198,5 +3198,10 @@
 "Rejected by": "Rejected by",
 "Setelah disetujui DO terbit dan barang RO dicatat keluar ke vendor sebagai Temporary Stock.": "Once approved, the DO is issued and the RO items are recorded as sent to the vendor as Temporary Stock.",
 "Setelah disetujui DO terbit dan komponen berstatus Delivered.": "Once approved, the DO is issued and the component becomes Delivered.",
-"Tolak Delivery Order": "Reject Delivery Order"
+"Tolak Delivery Order": "Reject Delivery Order",
+"DO sudah disetujui: PN, Qty, dan UOM terkunci.": "The DO is approved: PN, Qty, and UOM are locked.",
+"DO yang ditolak tidak dapat dikoreksi.": "A rejected DO cannot be corrected.",
+"Item DO US Component mengikuti komponennya dan tidak dapat diganti.": "US Component DO items follow the component and cannot be replaced.",
+"PN, Qty, dan UOM mengikuti komponen US Component.": "PN, Qty, and UOM follow the US Component.",
+"PN, Qty, UOM, dan jumlah item tidak dapat diubah setelah DO disetujui.": "PN, Qty, UOM, and the number of items cannot be changed after the DO is approved."
 }

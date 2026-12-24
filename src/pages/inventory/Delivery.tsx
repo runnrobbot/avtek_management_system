@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, CheckCircle2, Plus, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FilePen, Plus, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -15,10 +15,9 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge, Tabs } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
-import { ConfirmDialog, useToast } from '@/components/ui/overlay'
+import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
 import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, TempStockTag } from '@/components/shared'
-import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported } from '@/components/ItemImport'
@@ -56,8 +55,112 @@ function DoList() {
 }
 
 /** Baris DO sesuai isian form AT-031: (8) Description, (9) Part Number, (10) Serial Number, (11) Qty / UoM, (12) Remarks. */
-interface Line { part_number_id: string | null; us_component_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
+interface Line { id?: string; part_number_id: string | null; us_component_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; remarks: string }
 const blank = (): Line => ({ part_number_id: null, us_component_id: null, pn: '', description: '', sn: '', qty: 1, uom: '', remarks: '' })
+/* Isian AT-031 dipakai bersama oleh Buat DO dan pop-up Koreksi agar keduanya selalu sama. */
+interface Head { deliver_to: string; your_ref: string; your_ref_date: string; our_ref: string; our_ref_date: string; received_by_name: string; received_date: string; comment: string; note: string; shipped_by_name: string }
+type HeadProps = { h: Head; setH: (h: Head) => void }
+function HeadFields({ h, setH }: HeadProps) {
+  return (
+    <>
+      <Field label="2. Address Destination" required>{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
+      <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+        <Field label="3. Ref Customer">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
+        <Field label="4. Date Ref Customer">{(id) => <input id={id} type="date" className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
+        <Field label="5. Reff. Internal RO/PO">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
+        <Field label="6. Date Issued">{(id) => <input id={id} type="date" className="input" value={h.our_ref_date} onChange={(e) => setH({ ...h, our_ref_date: e.target.value })} />}</Field>
+      </div>
+    </>
+  )
+}
+/** fixed = PN, Qty, UOM terkunci (komponen customer / DO sudah disetujui). */
+function LineFields({ lines, setLines, fixed, snFixed }: { lines: Line[]; setLines: Dispatch<SetStateAction<Line[]>>; fixed: boolean; snFixed: boolean }) {
+  const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  // PN yang terdaftar di Master: Description dan UOM terisi otomatis (UOM tetap dapat diketik lain)
+  const fillPn = async (i: number) => {
+    const l = lines[i]; const pn = l?.pn.trim(); if (!pn || l.part_number_id) return
+    const { data } = await sb().from('part_numbers').select('id, pn, description, uom').ilike('pn', pn.replace(/[%_\\]/g, (c) => '\\' + c)).limit(1)
+    const mp = (data as { id: string; pn: string; description: string; uom: string }[] | null)?.[0]
+    if (mp) setLines((x) => x.map((y, k) => (k === i && y.pn.trim().toUpperCase() === mp.pn.toUpperCase() ? { ...y, part_number_id: mp.id, pn: mp.pn, description: y.description.trim() || mp.description, uom: y.uom.trim() || mp.uom } : y)))
+  }
+  return (
+    <div className="space-y-2">{lines.map((l, i) => (
+      <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
+        <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
+        <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-5">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
+        <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-4" hint={fixed ? undefined : 'Terdaftar di Master: Description & UOM terisi otomatis (dapat diubah).'}>{(id) => <input id={id} className="input font-mono" readOnly={fixed} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} onBlur={() => void fillPn(i)} />}</Field>
+        <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" readOnly={snFixed} value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
+        <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><NumberInput id={id} className="min-w-20 flex-1" readOnly={fixed} value={l.qty} onChange={(n) => setL(i, { qty: n })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
+        <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-8">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
+        <div className="flex justify-end sm:col-span-6 lg:col-span-1">{!fixed && lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
+      </div>))}</div>
+  )
+}
+const NoteField = ({ h, setH }: HeadProps) => (
+  <Field label="Note">{(id) => <textarea id={id} className="input min-h-16" value={h.note} onChange={(e) => setH({ ...h, note: e.target.value })} />}</Field>
+)
+const DocFields = ({ docs, setDocs }: { docs: Record<string, boolean>; setDocs: (d: Record<string, boolean>) => void }) => (
+  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{DO_DOCS.map((d) => <label key={d} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={!!docs[d]} onChange={(e) => setDocs({ ...docs, [d]: e.target.checked })} />{d}</label>)}</div>
+)
+const SignFields = ({ h, setH }: HeadProps) => (
+  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <Field label="14. Customer Comment">{(id) => <input id={id} className="input" value={h.comment} onChange={(e) => setH({ ...h, comment: e.target.value })} />}</Field>
+    <Field label="15. Sign of Shipper">{(id) => <input id={id} className="input" value={h.shipped_by_name} onChange={(e) => setH({ ...h, shipped_by_name: e.target.value })} />}</Field>
+    <Field label="16. Sign of Receiver">{(id) => <input id={id} className="input" value={h.received_by_name} onChange={(e) => setH({ ...h, received_by_name: e.target.value })} />}</Field>
+    <Field label="Date (diterima customer)" hint="Tercetak di Date : di atas Received by. Boleh diisi nanti lewat Koreksi.">{(id) => <input id={id} type="date" className="input" value={h.received_date} onChange={(e) => setH({ ...h, received_date: e.target.value })} />}</Field>
+  </div>
+)
+
+/** Koreksi DO: seluruh isian AT-031 dalam satu pop-up (0124). Pembuat DO atau MM, dengan alasan. */
+function CorrectDo({ d, items, onClose, onSaved }: { d: DeliveryOrder; items: DoItem[]; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast(); const act = useAction(); const [err, setErr] = useState<string | null>(null); const [reason, setReason] = useState('')
+  const [h0] = useState<Head>(() => ({ deliver_to: d.deliver_to, your_ref: d.your_ref, your_ref_date: d.your_ref_date ?? '', our_ref: d.our_ref, our_ref_date: d.our_ref_date ?? '', received_by_name: d.received_by_name, received_date: d.received_date ?? '',
+    comment: d.comment, note: d.note ?? '', shipped_by_name: d.shipped_by_name }))
+  const [h, setH] = useState(h0); const [docs, setDocs] = useState<Record<string, boolean>>(d.docs_shipped)
+  const [lines, setLines] = useState<Line[]>(() => items.map((i) => ({ id: i.id, part_number_id: i.part_number_id, us_component_id: i.us_component_id ?? null, pn: i.pn, description: i.description, sn: i.sn, qty: Number(i.qty), uom: i.uom, remarks: i.remarks })))
+  const free = !!d.ro_id && d.status === 'Pending Approval'   // PN, Qty, UOM, tambah / hapus item
+  const save = () => act.run(async () => {
+    setErr(null)
+    if (!h.deliver_to.trim()) return setErr('Address Destination wajib diisi.')
+    if (lines.some((l) => !l.pn.trim() || !l.description.trim() || !(l.qty > 0))) return setErr('Setiap item wajib Description, Part Number, dan Qty > 0.')
+    if (!reason.trim()) return setErr('Alasan koreksi wajib diisi.')
+    const header: Record<string, unknown> = {}
+    for (const k of Object.keys(h) as (keyof Head)[]) if (h[k].trim() !== h0[k].trim()) header[k] = k.endsWith('_date') ? h[k] || null : h[k].trim()
+    if ([...new Set([...Object.keys(docs), ...Object.keys(d.docs_shipped)])].some((k) => !!docs[k] !== !!d.docs_shipped[k])) header.docs_shipped = Object.fromEntries(Object.entries(docs).filter(([, v]) => v))
+    const old = new Map(items.map((i) => [i.id, i]))
+    const text = lines.flatMap((l) => {
+      const o = l.id ? old.get(l.id) : undefined; if (!o) return []
+      const ch = Object.fromEntries((['description', 'sn', 'remarks'] as const).filter((k) => l[k].trim() !== o[k].trim()).map((k) => [k, l[k].trim()]))
+      return Object.keys(ch).length ? [{ id: o.id, ...ch }] : []
+    })
+    const moved = free && (lines.length !== items.length || lines.some((l) => { const o = l.id ? old.get(l.id) : undefined; return !o || o.pn !== l.pn.trim() || Number(o.qty) !== l.qty || o.uom !== l.uom }))
+    if (!Object.keys(header).length && !text.length && !moved) return setErr('Belum ada isian yang diubah.')
+    try {
+      await rpc('do_correct', { p_id: d.id, p: { header, items: text }, p_reason: reason.trim(),
+        p_items: moved ? lines.map((l) => ({ id: l.id ?? null, pn: l.pn.trim(), qty: l.qty, uom: l.uom, description: l.description.trim(), sn: l.sn.trim(), remarks: l.remarks.trim() })) : null })
+      toast('success', 'Koreksi disimpan dan tercatat di audit trail.'); onSaved()
+    } catch (e) { setErr((e as Error).message) }
+  })
+  return (
+    <Modal open onClose={onClose} size="xl" title={`Koreksi ${d.no}`}
+      footer={<><Button v="secondary" onClick={onClose}>Batal</Button><Button busy={act.busy} disabled={!reason.trim()} onClick={() => void save()}>Simpan koreksi</Button></>}>
+      <div className="space-y-5">
+        <div className="grid grid-flow-row-dense gap-4 sm:grid-cols-2"><HeadFields h={h} setH={setH} /><NoteField h={h} setH={setH} /></div>
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2"><h3 className="text-[13px] font-semibold text-ink-800">Item</h3>
+            {free && <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button>}</div>
+          {!free && <p className="text-xs text-ink-500">{d.ro_id ? 'DO sudah disetujui: PN, Qty, dan UOM terkunci.' : 'PN, Qty, dan UOM mengikuti komponen US Component.'}</p>}
+          <LineFields lines={lines} setLines={setLines} fixed={!free} snFixed={false} />
+        </section>
+        <section className="space-y-2"><h3 className="text-[13px] font-semibold text-ink-800">13. Put Tick On Appropriate Box</h3><DocFields docs={docs} setDocs={setDocs} /></section>
+        <SignFields h={h} setH={setH} />
+        <Field label="Alasan koreksi" required>{(id) => <textarea id={id} className="input min-h-16" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. salah ketik nomor invoice" />}</Field>
+        {err && <Alert kind="error">{err}</Alert>}
+      </div>
+    </Modal>
+  )
+}
+
 type RoRef = Pick<RepairOrder, 'id' | 'no' | 'ro_date' | 'reference' | 'vendor_name' | 'vendor_lines' | 'status'>
 /** US = komponen customer (US Component) · RO = barang ke vendor. */
 type RefType = 'US' | 'RO'
@@ -113,14 +216,6 @@ function DoForm() {
       } catch (e) { setErr((e as Error).message) }
     })() // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
-  // PN yang terdaftar di Master: Description dan UOM terisi otomatis (UOM tetap dapat diketik lain)
-  const fillPn = async (i: number) => {
-    const l = lines[i]; const pn = l?.pn.trim(); if (!pn || l.part_number_id) return
-    const { data } = await sb().from('part_numbers').select('id, pn, description, uom').ilike('pn', pn.replace(/[%_\\]/g, (c) => '\\' + c)).limit(1)
-    const mp = (data as { id: string; pn: string; description: string; uom: string }[] | null)?.[0]
-    if (mp) setLines((x) => x.map((y, k) => (k === i && y.pn.trim().toUpperCase() === mp.pn.toUpperCase() ? { ...y, part_number_id: mp.id, pn: mp.pn, description: y.description.trim() || mp.description, uom: y.uom.trim() || mp.uom } : y)))
-  }
   const fixed = refType === 'US'   // PN, S/N, qty dari komponen
   const submit = () => act.run(async () => {
     setErr(null)
@@ -147,13 +242,7 @@ function DoForm() {
                 ? <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">-</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name}</option>)}</select>
                 : <AsyncCombobox key="US" id={id} value={usRef?.id ?? null} label={usRef?.no} search={searchUs} onChange={(o) => pickUs(o ? usCache.get(o.value) ?? null : null)} placeholder="Cari PN, SN, customer, WO, JO…"
                     emptyHint="Tidak ada komponen Completed & SVC yang belum dikirim." />}</div></div>}</Field>
-            <Field label="2. Address Destination" required>{(id) => <textarea id={id} className="input min-h-20" value={h.deliver_to} onChange={(e) => setH({ ...h, deliver_to: e.target.value })} />}</Field>
-            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-              <Field label="3. Ref Customer">{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
-              <Field label="4. Date Ref Customer">{(id) => <input id={id} type="date" className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
-              <Field label="5. Reff. Internal RO/PO">{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
-              <Field label="6. Date Issued">{(id) => <input id={id} type="date" className="input" value={h.our_ref_date} onChange={(e) => setH({ ...h, our_ref_date: e.target.value })} />}</Field>
-            </div>
+            <HeadFields h={h} setH={setH} />
           </div>
         </Card>
         <Card title="Item" actions={refType === 'RO' && <><ItemImportButton title="Delivery Order" fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks']} rule="free"
@@ -165,30 +254,16 @@ function DoForm() {
           <Alert kind="info">{refType === 'US'
             ? 'DO US Component: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered setelah DO disetujui Maintenance Manager.'
             : 'DO ke vendor: barang RO dicatat sebagai Temporary Stock setelah DO disetujui Maintenance Manager dan tidak mengubah stok, jadi tidak perlu Saldo Awal.'}</Alert>
-          <div className="mt-3 space-y-2">{lines.map((l, i) => (
-            <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-              <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
-              <Field label="8. Description Item" className="sm:col-span-6 lg:col-span-5">{(id) => <input id={id} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
-              <Field label="9. Part Number Item" className="sm:col-span-3 lg:col-span-4" hint={fixed ? undefined : 'Terdaftar di Master: Description & UOM terisi otomatis (dapat diubah).'}>{(id) => <input id={id} className="input font-mono" readOnly={fixed} value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, part_number_id: null })} onBlur={() => void fillPn(i)} />}</Field>
-              <Field label="10. Serial Number" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" readOnly={fixed} value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
-              <Field label="11. Qty. Uom" className="sm:col-span-3 lg:col-span-3">{(id) => <div className="flex gap-1"><NumberInput id={id} className="min-w-20 flex-1" readOnly={fixed} value={l.qty} onChange={(n) => setL(i, { qty: n })} />{fixed ? <input aria-label="UOM" className="input w-24 shrink-0" readOnly value={l.uom} /> : <UomInput className="input w-24 shrink-0" value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</div>}</Field>
-              <Field label="12. Remarks" className="sm:col-span-6 lg:col-span-8">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
-              <div className="flex justify-end sm:col-span-6 lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
-            </div>))}</div>
+          <div className="mt-3"><LineFields lines={lines} setLines={setLines} fixed={fixed} snFixed={fixed} /></div>
         </Card>
         <Card>
-          <Field label="Note">{(id) => <textarea id={id} className="input min-h-16" value={h.note} onChange={(e) => setH({ ...h, note: e.target.value })} />}</Field>
+          <NoteField h={h} setH={setH} />
         </Card>
         <Card title="13. Put Tick On Appropriate Box">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{DO_DOCS.map((d) => <label key={d} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={!!docs[d]} onChange={(e) => setDocs({ ...docs, [d]: e.target.checked })} />{d}</label>)}</div>
+          <DocFields docs={docs} setDocs={setDocs} />
         </Card>
         <Card>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="14. Customer Comment">{(id) => <input id={id} className="input" value={h.comment} onChange={(e) => setH({ ...h, comment: e.target.value })} />}</Field>
-            <Field label="15. Sign of Shipper">{(id) => <input id={id} className="input" value={h.shipped_by_name} onChange={(e) => setH({ ...h, shipped_by_name: e.target.value })} />}</Field>
-            <Field label="16. Sign of Receiver">{(id) => <input id={id} className="input" value={h.received_by_name} onChange={(e) => setH({ ...h, received_by_name: e.target.value })} />}</Field>
-            <Field label="Date (diterima customer)" hint="Tercetak di Date : di atas Received by. Boleh diisi nanti lewat Koreksi.">{(id) => <input id={id} type="date" className="input" value={h.received_date} onChange={(e) => setH({ ...h, received_date: e.target.value })} />}</Field>
-          </div>
+          <SignFields h={h} setH={setH} />
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
         <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Ajukan DO</Button></div>
@@ -198,8 +273,8 @@ function DoForm() {
 }
 
 function DoDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth(); const toast = useToast(); const act = useAction()
-  const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
+  const { id = '' } = useParams(); const nav = useNavigate(); const { role, profile } = useAuth(); const toast = useToast(); const act = useAction()
+  const [correct, setCorrect] = useState(false); const [rev, setRev] = useState(0); const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const { data, error, loading, reload } = useAsync(async () => {
     const d = await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single())
     const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
@@ -213,6 +288,7 @@ function DoDetail() {
   // DO baru tidak mengurangi stok (0119); DO lama (ke vendor / tanpa referensi) yang sudah memotong stok tetap ditampilkan
   const stockOut = !d.us_component_id && (moves.length > 0 || !d.ro_id)
   const wait = d.status === 'Pending Approval'; const ok = d.status === 'Approved'
+  const canCorrect = d.status !== 'Rejected' && !!profile && (profile.id === d.shipped_by || role === 'maintenance_manager')
   const steps: Step[] = [
     { label: 'Diajukan', state: 'done', sub: fmtDate(d.do_date) },
     { label: 'Approval MM', state: wait ? 'now' : ok ? 'done' : 'blocked', sub: d.approved_by_name ?? (ok ? 'DO lama' : undefined) },
@@ -220,7 +296,7 @@ function DoDetail() {
     { label: d.ro_id ? 'Diterima vendor' : 'Diterima customer', state: ok ? (d.received_date ? 'done' : 'now') : 'todo', sub: ok && d.received_date ? fmtDate(d.received_date) : undefined },
   ]
   const saveDecision = (note: string) => decide && void act.run(async () => {
-    try { await rpc('do_decide', { p_id: d.id, p_decision: decide, p_note: note }); toast('success', decide === 'Approved' ? 'DO disetujui.' : 'DO ditolak.'); setDecide(null); reload() } catch (e) { toast('error', (e as Error).message) }
+    try { await rpc('do_decide', { p_id: d.id, p_decision: decide, p_note: note }); toast('success', decide === 'Approved' ? 'DO disetujui.' : 'DO ditolak.'); setDecide(null); setRev(rev + 1); reload() } catch (e) { toast('error', (e as Error).message) }
   })
   const outOf = (i: DoItem) => moves.filter((m) => m.doc_line_id === i.id)
   const cols: Column<DoItem>[] = [
@@ -238,13 +314,7 @@ function DoDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Delivery Order {d.no}<StatusBadge value={d.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={d.deliver_to.split('\n')[0]}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} />
           {wait && canDo(role, 'do.approve') && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>Approve</Button></>}
-          {d.status !== 'Rejected' && <CorrectionButton doc="do" id={d.id} ownerId={d.shipped_by} title={`DO ${d.no}`} onSaved={reload} values={d as unknown as Record<string, unknown>}
-            fields={[{ key: 'deliver_to', label: '2. Address Destination', type: 'textarea', required: true }, { key: 'your_ref', label: '3. Ref Customer' }, { key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' },
-              { key: 'our_ref', label: '5. Reff. Internal RO/PO' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note', type: 'textarea' },
-              { key: 'docs_shipped', label: '13. Put Tick On Appropriate Box', type: 'checks', options: DO_DOCS }, { key: 'comment', label: '14. Customer Comment', type: 'textarea' },
-              { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }, { key: 'received_date', label: 'Date (diterima customer)', type: 'date' }]}
-            itemFields={[{ key: 'description', label: '8. Description Item' }, { key: 'sn', label: '10. Serial Number' }, { key: 'remarks', label: '12. Remarks' }]}
-            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />}</>} />
+          {canCorrect && <Button v="ghost" icon={FilePen} onClick={() => setCorrect(true)}>Koreksi</Button>}</>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {wait && <Alert kind="info" title="Menunggu approval Maintenance Manager">DO belum terbit; cetakan bertanda DRAFT sampai disetujui.</Alert>}
@@ -258,8 +328,9 @@ function DoDetail() {
         </Card>
         <Card title="Item" pad={false} actions={<Badge tone={stockOut && moves.length ? 'brand' : 'neutral'}>{stockOut ? (moves.length || !canRead(role, 'ledger') ? 'Mengurangi stok' : 'Tidak mengurangi stok (DO lama)') : 'Tidak mengubah stok'}</Badge>}><DataTable columns={cols} rows={items} /></Card>
         <AttachmentsPanel docType="do" docId={d.id} canUpload={canDo(role, 'do.create')} />
-        <AuditTrail docType="do" docId={d.id} />
+        <AuditTrail key={rev} docType="do" docId={d.id} />
       </PageBody>
+      {correct && <CorrectDo d={d} items={items} onClose={() => setCorrect(false)} onSaved={() => { setCorrect(false); setRev(rev + 1); reload() }} />}
       <ConfirmDialog open={!!decide} title={decide === 'Approved' ? 'Approve Delivery Order' : 'Tolak Delivery Order'} tone={decide === 'Approved' ? 'success' : 'danger'} busy={act.busy}
         note={{ label: decide === 'Approved' ? 'Catatan (opsional)' : 'Alasan penolakan', required: decide === 'Rejected' }} onClose={() => setDecide(null)} onConfirm={saveDecision}>
         <p>{decide === 'Rejected' ? 'DO yang ditolak tidak dapat dipakai lagi. Store membuat DO baru bila barang tetap akan dikirim.'
