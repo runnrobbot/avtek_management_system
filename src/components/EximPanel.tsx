@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Pencil, PlaneLanding, PlaneTakeoff, Plus } from 'lucide-react'
+import { Eye, PlaneLanding, PlaneTakeoff, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { listAll } from '@/services/db'
 import { canDo } from '@/lib/roles'
-import { fmtDate, fmtMoney } from '@/lib/format'
+import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Badge, Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 
@@ -42,31 +42,49 @@ export function EximFields({ defs, value, onChange, disabled }: { defs: Def[]; v
       : <input id={fid} type={x.type === 'date' ? 'date' : 'text'} className="input" disabled={disabled} value={String(value[x.k] ?? '')} onChange={(e) => onChange({ ...value, [x.k]: e.target.value })} />}</Field>)}</>
 }
 
-/** Baris v_exim_items yang dipakai panel detail PO/RO. */
-interface Row {
-  id: string; line_no: number; pn: string
-  exp_shipment_id: string | null; exp_shipper: string; exp_awb: string; exp_ship_date: string | null; exp_freight_cost: number
-  imp_shipment_id: string | null; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; imp_pib_no: string; imp_pib_date: string | null; pib_cn: string
-  freight_cost: number; imp_bm: number; imp_ppn: number; imp_pph: number; duty_tax: number; ph_storage_cost: number; exim_note: string
+/** Satu pengiriman pada kolom exp_shipments / imp_shipments (0125): satu item boleh dikirim bertahap. */
+export interface ItemShip { id: string; awb: string; ship_date: string | null; pib_date: string | null; qty: number }
+export type ShipmentRow = ShipmentData & { id: string; direction: EximDir }
+/** Baris v_exim_items milik satu isian; ship_qty = Qty dikirim di isian itu. */
+export interface EximShipItem {
+  id: string; doc: 'PO' | 'RO'; doc_id: string; doc_no: string; vendor_name: string; line_no: number; pn: string; sn: string; description: string
+  qty: number; uom: string; exp_left: number; imp_left: number; ship_qty: number
 }
-interface Group { id: string; dir: EximDir; row: Row; lines: number[] }
+/** Satu isian Exim beserta itemnya, urut dokumen dan line (dipakai Preview dan Ubah). */
+export async function loadShipment<T extends EximShipItem>(id: string): Promise<{ s: ShipmentRow; items: T[] }> {
+  const [s] = await listAll<ShipmentRow>({ table: 'exim_shipments', eq: { id } })
+  if (!s) throw new Error('Data Exim tidak ditemukan.')
+  const links = await listAll<{ po_item_id: string | null; ro_item_id: string | null; qty: number }>({ table: 'exim_shipment_items', eq: { shipment_id: id } })
+  const qty = new Map(links.map((x) => [(x.po_item_id ?? x.ro_item_id)!, Number(x.qty)])); const ids = [...qty.keys()]
+  const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / 80) }, (_, k) => listAll<T>({ table: 'v_exim_items', inValues: { id: ids.slice(k * 80, k * 80 + 80) } })))
+  return { s, items: parts.flat().map((r) => ({ ...r, ship_qty: qty.get(r.id) ?? 0 })).sort((a, b) => a.doc_no.localeCompare(b.doc_no) || a.line_no - b.line_no) }
+}
+
+/** Baris v_exim_items yang dipakai panel detail PO/RO. */
+interface Row { id: string; line_no: number; pn: string; uom: string; exp_shipments: ItemShip[]; imp_shipments: ItemShip[]; exp_left: number; imp_left: number }
+interface Group { id: string; dir: EximDir; row: ShipmentRow; lines: { n: number; text: string }[] }
 
 /** Data Exim item PO/RO (hanya tampilan); diisi dan diubah di Dashboard Exim. */
 export function EximPanel({ doc, id }: { doc: 'po' | 'ro'; id: string }) {
   const { role } = useAuth(); const nav = useNavigate()
   const canEdit = canDo(role, doc === 'po' ? 'po.create' : 'ro.create')
-  const q = useAsync(() => listAll<Row>({ table: 'v_exim_items', eq: { doc: doc.toUpperCase(), doc_id: id }, order: { col: 'line_no', asc: true } }), [doc, id], { live: ['exim_shipments', 'exim_shipment_items'] })
-  const rows = useMemo(() => q.data ?? [], [q.data])
+  const q = useAsync(async () => {
+    const rows = await listAll<Row>({ table: 'v_exim_items', eq: { doc: doc.toUpperCase(), doc_id: id }, order: { col: 'line_no', asc: true } })
+    const ids = [...new Set(rows.flatMap((r) => [...r.exp_shipments, ...r.imp_shipments].map((x) => x.id)))]
+    return { rows, ships: ids.length ? await listAll<ShipmentRow>({ table: 'exim_shipments', inValues: { id: ids } }) : [] }
+  }, [doc, id], { live: ['exim_shipments', 'exim_shipment_items'] })
+  const rows = useMemo(() => q.data?.rows ?? [], [q.data])
   const groups = useMemo(() => {
     const m = new Map<string, Group>()
-    for (const r of rows) for (const [dir, sid] of [['export', r.exp_shipment_id], ['import', r.imp_shipment_id]] as const) {
-      if (!sid) continue
-      const g = m.get(sid) ?? { id: sid, dir, row: r, lines: [] }
-      g.lines.push(r.line_no); m.set(sid, g)
+    const ships = new Map((q.data?.ships ?? []).map((s) => [s.id, s]))
+    for (const r of rows) for (const x of [...r.exp_shipments, ...r.imp_shipments]) {
+      const s = ships.get(x.id); if (!s) continue
+      const g = m.get(x.id) ?? { id: x.id, dir: s.direction, row: s, lines: [] }
+      g.lines.push({ n: r.line_no, text: `${r.line_no} (${fmtQty(x.qty)} ${r.uom})` }); m.set(x.id, g)
     }
-    return [...m.values()].sort((a, b) => (a.dir === b.dir ? a.lines[0] - b.lines[0] : a.dir === 'export' ? -1 : 1))
-  }, [rows])
-  const none = rows.filter((r) => !r.exp_shipment_id && !r.imp_shipment_id).map((r) => r.line_no)
+    return [...m.values()].sort((a, b) => (a.dir === b.dir ? a.lines[0].n - b.lines[0].n || String(a.row.ship_date ?? '').localeCompare(String(b.row.ship_date ?? '')) : a.dir === 'export' ? -1 : 1))
+  }, [rows, q.data])
+  const none = rows.filter((r) => !r.exp_shipments.length && !r.imp_shipments.length).map((r) => r.line_no)
   const idr = (n: number) => (Number(n) ? fmtMoney(Number(n), 'IDR') : '-')
   return (
     <Card title="Exim (Export / Import)" subtitle="Diisi per item di Dashboard Exim · semua biaya manual dalam IDR, dibagi ke item sesuai nilai barang · tidak dicetak."
@@ -79,18 +97,18 @@ export function EximPanel({ doc, id }: { doc: 'po' | 'ro'; id: string }) {
               <div key={g.id} className="rounded-lg border border-ink-100 p-3">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge tone={exp ? 'blue' : 'green'}>{exp ? <PlaneTakeoff size={12} className="mr-1 inline" /> : <PlaneLanding size={12} className="mr-1 inline" />}{exp ? 'EXPORT' : 'IMPORT'}</Badge>
-                  <span className="text-[13px] text-ink-600">Line {g.lines.join(', ')}</span>
-                  {canEdit && <Link to={`/purchasing/exim/${g.id}`} className="ml-auto inline-flex items-center gap-1 text-[13px] text-brand-600 hover:underline"><Pencil size={13} />Ubah</Link>}
+                  <span className="text-[13px] text-ink-600">Line {g.lines.map((x) => x.text).join(', ')}</span>
+                  <Link to={`/purchasing/exim/${g.id}`} className="ml-auto inline-flex items-center gap-1 text-[13px] text-brand-600 hover:underline"><Eye size={13} />Lihat</Link>
                 </div>
                 <KVGrid>
-                  <KV k="Shipper" v={(exp ? r.exp_shipper : r.imp_shipper) || '-'} />
-                  <KV k="No. AWB" v={(exp ? r.exp_awb : r.imp_awb) || '-'} mono />
-                  <KV k={exp ? 'Date Shipment' : 'Ship Date'} v={(exp ? r.exp_ship_date : r.imp_ship_date) ? fmtDate(String(exp ? r.exp_ship_date : r.imp_ship_date)) : '-'} />
-                  <KV k="Freight Cost" v={idr(exp ? r.exp_freight_cost : r.freight_cost)} />
+                  <KV k="Shipper" v={r.shipper || '-'} />
+                  <KV k="No. AWB" v={r.awb || '-'} mono />
+                  <KV k={exp ? 'Date Shipment' : 'Ship Date'} v={fmtDate(r.ship_date || null)} />
+                  <KV k="Freight Cost" v={idr(r.freight_cost)} />
                   {!exp && <>
-                    <KV k="No PIB" v={r.imp_pib_no ? `${r.imp_pib_no}${r.imp_pib_date ? ` (${fmtDate(r.imp_pib_date)})` : ''}` : '-'} mono />
+                    <KV k="No PIB" v={r.pib_no ? `${r.pib_no}${r.pib_date ? ` (${fmtDate(r.pib_date)})` : ''}` : '-'} mono />
                     <KV k="PIB / CN" v={r.pib_cn || '-'} mono />
-                    <KV k="BM + PPN + PPH" v={idr(Number(r.imp_bm) + Number(r.imp_ppn) + Number(r.imp_pph))} />
+                    <KV k="BM + PPN + PPH" v={idr(Number(r.bm) + Number(r.ppn) + Number(r.pph))} />
                     <KV k="Duty Tax" v={idr(r.duty_tax)} />
                     <KV k="Biaya PH & Storage" v={idr(r.ph_storage_cost)} />
                   </>}

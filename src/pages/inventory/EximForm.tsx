@@ -11,15 +11,13 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Spinner } from '@/compon
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, useToast } from '@/components/ui/overlay'
 import { DocNo } from '@/components/shared'
-import { EMPTY_SHIPMENT, EXIM_FREIGHT, EXIM_OTHER, EXIM_PIB, EXIM_SHIP, EXIM_TAX, EximFields, shipmentTotal, type EximDir, type ShipmentData } from '@/components/EximPanel'
+import { NumberInput } from '@/components/ui/NumberInput'
+import { EMPTY_SHIPMENT, EXIM_FREIGHT, EXIM_OTHER, EXIM_PIB, EXIM_SHIP, EXIM_TAX, EximFields, loadShipment, shipmentTotal, type EximDir, type EximShipItem, type ItemShip, type ShipmentData } from '@/components/EximPanel'
 
 /* Isi / ubah data Exim (0105): satu isian Export atau Import untuk item PO/RO yang dipilih (boleh lintas PO/RO).
-   Daftar item diambil dari Dashboard Exim (v_exim_items); biaya dibagi ke item sesuai nilai barang. */
-interface Item {
-  id: string; doc: 'PO' | 'RO'; doc_id: string; doc_no: string; vendor_name: string; line_no: number; pn: string; sn: string; description: string
-  qty: number; uom: string; qty_received: number; stage: string; exp_shipment_id: string | null; imp_shipment_id: string | null; exp_awb: string; imp_awb: string
-}
-type Shipment = ShipmentData & { id: string; direction: EximDir; ship_date: string | null; pib_date: string | null }
+   Pengiriman boleh bertahap (0125): setiap item punya Qty dikirim dan tetap dapat dipilih selama masih ada sisa.
+   Daftar item diambil dari Dashboard Exim (v_exim_items); biaya dibagi ke item sesuai nilai barang yang dikirim. */
+interface Item extends EximShipItem { qty_received: number; stage: string; exp_shipments: ItemShip[]; imp_shipments: ItemShip[] }
 const SEARCH = ['doc_no', 'vendor_name', 'pn', 'sn', 'description', 'imp_awb', 'exp_awb']
 const NOT_CANCELLED = ['Belum ada data Exim', 'Dikirim ke vendor', 'Dalam pengiriman', 'Diterima sebagian', 'Diterima']
 
@@ -66,12 +64,12 @@ export default function EximForm() {
   const [pickOpen, setPickOpen] = useState(!id && !sp.get('doc'))   // daftar item ditutup bila itemnya sudah terisi dari awal
 
   // data awal: isian yang diubah, atau item satu PO/RO dari tombol "Isi data Exim" di detail PO/RO
+  // pengiriman lain untuk item ini, dan qty paling banyak untuk isian ini (qty item dikurangi pengiriman lain)
+  const others = (r: Item, d: EximDir = dir) => (d === 'export' ? r.exp_shipments : r.imp_shipments).filter((x) => x.id !== id)
+  const maxOf = (r: Item, d: EximDir = dir) => Math.max(0, Math.round((Number(r.qty) - others(r, d).reduce((n, x) => n + Number(x.qty), 0)) * 1000) / 1000)
   const init = useAsync(async () => {
     if (id) {
-      const [s] = await listAll<Shipment>({ table: 'exim_shipments', eq: { id } })
-      if (!s) throw new Error('Data Exim tidak ditemukan.')
-      const items = await listAll<Item>({ table: 'v_exim_items', eq: { [s.direction === 'export' ? 'exp_shipment_id' : 'imp_shipment_id']: id } })
-      return { s, items }
+      return loadShipment<Item>(id)
     }
     const d = sp.get('doc'), docId = sp.get('id')
     if (d && docId) {
@@ -87,38 +85,40 @@ export default function EximForm() {
       setDir(s.direction)
       setF({ ...EMPTY_SHIPMENT, ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v ?? ''])) } as ShipmentData)
       setSel(new Map(items.map((r) => [r.id, r])))
-    } else setSel(new Map(items.filter((r) => !(dir === 'export' ? r.exp_shipment_id : r.imp_shipment_id)).map((r) => [r.id, r])))
+    } else setSel(new Map(items.filter((r) => maxOf(r) > 0).map((r) => [r.id, { ...r, ship_qty: maxOf(r) }])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [init.data])
 
-  const slot = dir === 'export' ? 'exp_shipment_id' : 'imp_shipment_id'
-  const t = useServerTable<Item>({ table: 'v_exim_items', searchCols: SEARCH, eq: { doc, ...(freeOnly === 'free' ? { [slot]: null } : {}) }, inValues: { stage: NOT_CANCELLED }, defaultSort: { col: 'doc_date', asc: false }, pageSize: 15 }, [slot, freeOnly])
-  const taken = (r: Item) => { const s = r[slot]; return !!s && s !== id }
+  const open = dir === 'export' ? 'exp_open' : 'imp_open'
+  const t = useServerTable<Item>({ table: 'v_exim_items', searchCols: SEARCH, eq: { doc, ...(freeOnly === 'free' ? { [open]: true } : {}) }, inValues: { stage: NOT_CANCELLED }, defaultSort: { col: 'doc_date', asc: false }, pageSize: 15 }, [open, freeOnly])
+  const taken = (r: Item) => maxOf(r) <= 0
   const toggle = (r: Item) => {
-    if (taken(r)) return toast('warning', `${r.doc_no} line ${r.line_no} sudah ada di data ${dir === 'export' ? 'Export' : 'Import'} lain.`)
-    setSel((m) => { const n = new Map(m); if (n.has(r.id)) n.delete(r.id); else n.set(r.id, r); return n })
+    if (taken(r)) return toast('warning', `${r.doc_no} line ${r.line_no}: seluruh qty sudah ada di data ${dir === 'export' ? 'Export' : 'Import'} lain.`)
+    setSel((m) => { const n = new Map(m); if (n.has(r.id)) n.delete(r.id); else n.set(r.id, { ...r, ship_qty: maxOf(r) }); return n })
   }
-  // ganti jenis: item yang sudah dipilih tetap, kecuali yang sudah punya isian jenis itu
+  const setQty = (rid: string, q: number) => setSel((m) => new Map(m).set(rid, { ...m.get(rid)!, ship_qty: q }))
+  // ganti jenis: item yang sudah dipilih tetap (qty = sisa jenis itu), kecuali yang sudah dikirim semua
   const changeDir = (v: EximDir) => {
     if (v === dir) return
-    const s = v === 'export' ? 'exp_shipment_id' : 'imp_shipment_id'
-    const next = new Map([...(init.data?.items ?? []), ...sel.values()].filter((r) => !r[s]).map((r) => [r.id, r]))
-    const lost = [...sel.values()].filter((r) => r[s]).length
-    if (lost) toast('warning', `${lost} item dilepas karena sudah ada di data ${v === 'export' ? 'Export' : 'Import'} lain.`)
+    const next = new Map([...(init.data?.items ?? []), ...sel.values()].filter((r) => maxOf(r, v) > 0).map((r) => [r.id, { ...r, ship_qty: maxOf(r, v) }]))
+    const lost = [...sel.values()].filter((r) => maxOf(r, v) <= 0).length
+    if (lost) toast('warning', `${lost} item dilepas karena seluruh qty sudah ada di data ${v === 'export' ? 'Export' : 'Import'} lain.`)
     setDir(v); setSel(next); setErr(null)
   }
   const free = (t.rows ?? []).filter((r) => !taken(r)); const allOn = free.length > 0 && free.every((r) => sel.has(r.id))
-  const togglePage = () => setSel((m) => { const n = new Map(m); free.forEach((r) => (allOn ? n.delete(r.id) : n.set(r.id, r))); return n })
+  const togglePage = () => setSel((m) => { const n = new Map(m); free.forEach((r) => (allOn ? n.delete(r.id) : n.has(r.id) || n.set(r.id, { ...r, ship_qty: maxOf(r) }))); return n })
   const picked = useMemo(() => [...sel.values()].sort((a, b) => a.doc_no.localeCompare(b.doc_no) || a.line_no - b.line_no), [sel])
 
   const save = () => act.run(async () => {
     setErr(null)
     if (!picked.length) { setPickOpen(true); return setErr('Pilih minimal satu item PO/RO.') }
+    const bad = picked.find((r) => !(r.ship_qty > 0) || r.ship_qty > maxOf(r))
+    if (bad) return setErr(`${bad.doc_no} line ${bad.line_no}: Qty dikirim harus lebih dari 0 dan paling banyak ${fmtQty(maxOf(bad))} ${bad.uom}.`)
     try {
       const p = { direction: dir, ...Object.fromEntries(Object.keys(EMPTY_SHIPMENT).map((k) => [k, f[k as keyof ShipmentData] ?? ''])) }
-      await rpc<string>('exim_shipment_save', { p_id: id ?? null, p, p_items: picked.map((r) => ({ doc: r.doc.toLowerCase(), id: r.id })) })
+      const saved = await rpc<string>('exim_shipment_save', { p_id: id ?? null, p, p_items: picked.map((r) => ({ doc: r.doc.toLowerCase(), id: r.id, qty: r.ship_qty })) })
       toast('success', `Data ${dir === 'export' ? 'Export' : 'Import'} disimpan untuk ${picked.length} item.`)
-      nav('/purchasing/exim?tab=data')
+      nav(`/purchasing/exim/${saved}`)
     } catch (e) { setErr((e as Error).message) }
   })
   const remove = () => del.run(async () => {
@@ -130,9 +130,9 @@ export default function EximForm() {
     { key: 'no', header: 'Dokumen', sortKey: 'doc_no', mobile: 'title', cell: (r) => <span className="flex items-center gap-2"><Badge tone={r.doc === 'PO' ? 'brand' : 'dark'}>{r.doc}</Badge><DocNo>{r.doc_no}</DocNo><span className="whitespace-nowrap text-xs text-ink-500">line {r.line_no}</span></span> },
     { key: 'vendor', header: 'Vendor', sortKey: 'vendor_name', cell: (r) => <span className="text-[12px]">{r.vendor_name}</span> },
     { key: 'item', header: 'Item', cell: (r) => <span><span className="font-mono text-[12px]">{r.pn}</span>{r.sn && <span className="text-ink-500"> · S/N {r.sn}</span>}<br /><span className="text-xs text-ink-500">{r.description}</span></span> },
-    { key: 'qty', header: 'Diterima / Qty', cell: (r) => <span className="tabular">{fmtQty(r.qty_received)} / {fmtQty(r.qty)} {r.uom}</span> },
-    { key: 'cur', header: dir === 'export' ? 'Export saat ini' : 'Import saat ini', cell: (r) => { const s = r[slot]; const awb = dir === 'export' ? r.exp_awb : r.imp_awb
-      return !s ? <span className="text-ink-400">-</span> : s === id ? <Badge tone="green">Isian ini</Badge> : <span className="text-[12px] text-ink-500">Isian lain{awb ? ` · AWB ${awb}` : ''}</span> } },
+    { key: 'left', header: 'Sisa / Qty', cell: (r) => <span className={cx('tabular whitespace-nowrap', maxOf(r) > 0 ? 'font-semibold' : 'text-ink-400')}>{fmtQty(maxOf(r))} / {fmtQty(r.qty)} {r.uom}</span> },
+    { key: 'cur', header: dir === 'export' ? 'Sudah di Export lain' : 'Sudah di Import lain', cell: (r) => { const o = others(r)
+      return !o.length ? <span className="text-ink-400">-</span> : <span className="text-[12px] text-ink-500">{o.map((x) => <span key={x.id} className="block">{fmtQty(x.qty)} {r.uom}{x.awb ? ` · AWB ${x.awb}` : ''}</span>)}</span> } },
   ]
 
   if (id && init.loading && !init.data) return <Spinner />
@@ -147,7 +147,7 @@ export default function EximForm() {
       <PageHeader title={title} crumbs={[{ label: 'Inventory' }, { label: 'Dashboard Exim', to: '/purchasing/exim' }, { label: title }]}
         subtitle="Satu isian untuk item PO/RO yang dipilih (boleh lintas PO/RO). Semua biaya manual dalam IDR dan dibagi ke item sesuai nilai barang. Tidak dicetak."
         actions={<div className="flex gap-2">
-          <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/exim')}>Kembali</Button>
+          <Button v="ghost" icon={ArrowLeft} onClick={() => nav(id ? `/purchasing/exim/${id}` : '/purchasing/exim')}>Kembali</Button>
           {id && canEdit && <Button v="danger" icon={Trash2} onClick={() => setAskDel(true)}>Hapus</Button>}
         </div>} />
       <PageBody>
@@ -163,14 +163,16 @@ export default function EximForm() {
                 </button>))}
             </div>}
 
-            <Section n={1} title="Item PO/RO" hint="Satu item paling banyak satu isian Export dan satu isian Import."
+            <Section n={1} title="Item PO/RO" hint="Isi Qty dikirim. Item dengan sisa qty dapat dipilih lagi untuk pengiriman berikutnya."
               right={canEdit && <Button size="sm" v="secondary" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>{pickOpen ? 'Tutup daftar' : 'Tambah / ubah item'}<ChevronDown size={14} className={cx('transition-transform', pickOpen && 'rotate-180')} /></Button>}>
               <div className="px-4 py-3">
                 {!picked.length ? <p className="text-[13px] text-ink-500">Belum ada item. Centang item pada daftar di bawah.</p> : (
-                  <ul className="flex max-h-44 flex-wrap gap-2 overflow-y-auto">
+                  <ul className="max-h-80 divide-y divide-ink-100 overflow-y-auto">
                     {picked.map((r) => (
-                      <li key={r.id} title={`${r.vendor_name} · ${r.description}`} className="flex items-center gap-2 rounded-lg border border-ink-200 bg-ink-50 py-1 pl-2 pr-1 text-[12px]">
-                        <DocNo>{r.doc_no}</DocNo><span className="text-ink-500">line {r.line_no}</span><span className="font-mono">{r.pn}</span>
+                      <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-[12.5px]">
+                        <span className="min-w-52 flex-1"><DocNo>{r.doc_no}</DocNo> <span className="text-ink-500">line {r.line_no}</span> <span className="font-mono">{r.pn}</span><span className="block text-xs text-ink-500">{r.description}</span></span>
+                        <span className="flex items-center gap-2"><NumberInput label={`Qty dikirim ${r.doc_no} line ${r.line_no}`} className="w-24" disabled={!canEdit} invalid={!(r.ship_qty > 0) || r.ship_qty > maxOf(r)} value={r.ship_qty} onChange={(q) => setQty(r.id, q)} />
+                          <span className="tabular min-w-20 whitespace-nowrap text-ink-500">/ {fmtQty(maxOf(r))} {r.uom}</span></span>
                         {canEdit && <button type="button" aria-label={`Lepas ${r.doc_no} line ${r.line_no}`} className="rounded p-1 text-ink-400 hover:bg-ink-200 hover:text-ink-700" onClick={() => toggle(r)}><X size={14} /></button>}
                       </li>))}
                   </ul>)}
@@ -178,7 +180,7 @@ export default function EximForm() {
               {canEdit && pickOpen && <div className="border-t border-ink-200" onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation() }}>
                 <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="No. PO/RO, vendor, PN, S/N, AWB" />
                   <FilterSelect label="Dokumen" value={doc} onChange={setDoc} options={['PO', 'RO']} />
-                  <FilterSelect label="Item" value={freeOnly} onChange={setFreeOnly} options={[{ value: 'free', label: imp ? 'Belum ada data Import' : 'Belum ada data Export' }, { value: 'all', label: 'Semua item' }]} /></Toolbar>
+                  <FilterSelect label="Item" value={freeOnly} onChange={setFreeOnly} options={[{ value: 'free', label: 'Masih ada sisa qty' }, { value: 'all', label: 'Semua item' }]} /></Toolbar>
                 <div className="px-3 pb-2"><Button size="sm" v="ghost" disabled={!free.length} onClick={togglePage}>{allOn ? 'Lepas semua di halaman ini' : 'Pilih semua di halaman ini'}</Button></div>
                 <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={toggle}
                   empty={<EmptyState title="Tidak ada item PO/RO pada filter ini" />} />
@@ -215,7 +217,7 @@ export default function EximForm() {
                 {costs.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-ink-500">{k}</dt><dd className="tabular">{v ? fmtMoney(v, 'IDR') : '-'}</dd></div>)}
                 <div className="flex flex-wrap justify-between gap-x-3 border-t border-ink-200 pt-2 text-[14px] font-bold"><dt>Total biaya</dt><dd className="tabular">{fmtMoney(total, 'IDR')}</dd></div>
               </dl>
-              <p className="mt-2 text-xs text-ink-500">Dibagi ke item terpilih sesuai nilai barang.{imp && ' Nilai FOB PIB tidak dijumlahkan.'}</p>
+              <p className="mt-2 text-xs text-ink-500">Dibagi ke item terpilih sesuai nilai barang yang dikirim.{imp && ' Nilai FOB PIB tidak dijumlahkan.'}</p>
               {err && <div className="mt-3"><Alert kind="error">{err}</Alert></div>}
               {canEdit && <Button className="mt-4 w-full" icon={Save} busy={act.busy} onClick={() => void save()}>Simpan</Button>}
             </Card>

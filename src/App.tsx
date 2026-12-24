@@ -28,6 +28,7 @@ const PoDetail = lazy(() => import('@/pages/inventory/PoDetail'))
 const PoEdit = lazy(() => import('@/pages/inventory/PoEdit'))
 const RoPages = lazy(() => import('@/pages/inventory/RepairOrders'))
 const EximDashboard = lazy(() => import('@/pages/inventory/EximDashboard'))
+const EximPreview = lazy(() => import('@/pages/inventory/EximPreview'))
 const EximForm = lazy(() => import('@/pages/inventory/EximForm'))
 const RnList = lazy(() => import('@/pages/inventory/RnList'))
 const RnForm = lazy(() => import('@/pages/inventory/RnForm'))
@@ -87,7 +88,8 @@ function Gate() {
           <Route path="/purchasing/ro/*" element={g('ro', <RoPages />)} />
           <Route path="/purchasing/exim" element={g('po', <EximDashboard />)} />
           <Route path="/purchasing/exim/new" element={g('po', <EximForm />)} />
-          <Route path="/purchasing/exim/:id" element={g('po', <EximForm key="edit" />)} />
+          <Route path="/purchasing/exim/:id" element={g('po', <EximPreview />)} />
+          <Route path="/purchasing/exim/:id/edit" element={g('po', <EximForm key="edit" />)} />
           <Route path="/receiving" element={g('rn', <RnList />)} />
           <Route path="/receiving/new" element={g('rn', <RnForm />)} />
           <Route path="/receiving/:id" element={g('rn', <RnDetail />)} />

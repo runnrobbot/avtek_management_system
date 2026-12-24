@@ -12,6 +12,7 @@ import { Badge, Button, Card, EmptyState, Tabs, type Tone } from '@/components/u
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { useToast } from '@/components/ui/overlay'
 import { DocNo } from '@/components/shared'
+import type { ItemShip } from '@/components/EximPanel'
 
 /** Baris view v_exim_items: satu item PO/RO dari terbit sampai Exim & RN. Data Exim per item (0105). Tanpa harga. */
 interface EximItem {
@@ -22,6 +23,7 @@ interface EximItem {
   freight_cost: number; duty_tax: number; exim_currency: string; eo_no: string; pib_cn: string; exp_freight_cost: number
   imp_pib_no: string; imp_pib_date: string | null; imp_fob_pib: number; imp_bm: number; imp_ppn: number; imp_pph: number; ph_storage_cost: number
   exp_shipment_id: string | null; imp_shipment_id: string | null; exim_cost_idr: number | null
+  exp_qty: number; exp_left: number; imp_qty: number; imp_left: number; exp_shipments: ItemShip[]; imp_shipments: ItemShip[]
 }
 /** Baris view v_exim_shipments: satu isian Exim (pengiriman). */
 interface Shipment {
@@ -37,22 +39,26 @@ const toneOf = (s: string) => STAGES.find((x) => x.value === s)?.tone ?? 'neutra
 const OPEN = ['Belum ada data Exim', 'Dikirim ke vendor', 'Dalam pengiriman', 'Diterima sebagian']
 const SEARCH = ['pib_cn', 'imp_pib_no', 'doc_no', 'vendor_name', 'pn', 'sn', 'description', 'internal_ref', 'reference', 'imp_awb', 'exp_awb', 'imp_shipper', 'exp_shipper', 'exim_note', 'last_rn_no']
 
+/** Tanggal semua pengiriman item, mis. "2026-01-28; 2026-02-10". */
+const dates = (x: ItemShip[], k: 'ship_date' | 'pib_date') => x.map((s) => s[k]).filter(Boolean).join('; ')
+
 const REKAP: CsvColumn<EximItem>[] = [
   { header: 'Dokumen', value: (r) => r.doc }, { header: 'Nomor', value: (r) => r.doc_no }, { header: 'Tanggal', value: (r) => r.doc_date }, { header: 'Vendor', value: (r) => r.vendor_name },
   { header: 'Status Dokumen', value: (r) => r.doc_status }, { header: 'Line', value: (r) => r.line_no }, { header: 'Part Number', value: (r) => r.pn }, { header: 'S/N', value: (r) => r.sn },
   { header: 'Description', value: (r) => r.description }, { header: 'Qty', value: (r) => r.qty }, { header: 'UoM', value: (r) => r.uom }, { header: 'Internal Ref (MT)', value: (r) => r.internal_ref },
   { header: 'Reff / Scope', value: (r) => r.reference },
   // form isian Dashboard Exim Pak Donny (0095): EXPORT lalu IMPORT, biaya IDR = nilai satu isian (bisa mencakup item lain)
-  { header: 'EXPORT Shipper', value: (r) => r.exp_shipper }, { header: 'EXPORT Date Shipment', value: (r) => r.exp_ship_date }, { header: 'EXPORT No. AWB', value: (r) => r.exp_awb },
+  { header: 'EXPORT Shipper', value: (r) => r.exp_shipper }, { header: 'EXPORT Date Shipment', value: (r) => dates(r.exp_shipments, 'ship_date') }, { header: 'EXPORT No. AWB', value: (r) => r.exp_awb },
   { header: 'EXPORT Freight Cost', value: (r) => Number(r.exp_freight_cost) || '' },
-  { header: 'IMPORT No AWB', value: (r) => r.imp_awb }, { header: 'IMPORT No PIB', value: (r) => r.imp_pib_no }, { header: 'IMPORT Tgl PIB', value: (r) => r.imp_pib_date },
-  { header: 'IMPORT PIB / CN', value: (r) => r.pib_cn }, { header: 'IMPORT Ship Date', value: (r) => r.imp_ship_date }, { header: 'IMPORT Shipper', value: (r) => r.imp_shipper },
+  { header: 'IMPORT No AWB', value: (r) => r.imp_awb }, { header: 'IMPORT No PIB', value: (r) => r.imp_pib_no }, { header: 'IMPORT Tgl PIB', value: (r) => dates(r.imp_shipments, 'pib_date') },
+  { header: 'IMPORT PIB / CN', value: (r) => r.pib_cn }, { header: 'IMPORT Ship Date', value: (r) => dates(r.imp_shipments, 'ship_date') }, { header: 'IMPORT Shipper', value: (r) => r.imp_shipper },
   { header: 'IMPORT Freight Cost', value: (r) => Number(r.freight_cost) || '' }, { header: 'IMPORT Nilai FOB PIB', value: (r) => Number(r.imp_fob_pib) || '' }, { header: 'IMPORT BM', value: (r) => Number(r.imp_bm) || '' },
   { header: 'IMPORT PPN', value: (r) => Number(r.imp_ppn) || '' }, { header: 'IMPORT PPH', value: (r) => Number(r.imp_pph) || '' }, { header: 'IMPORT Duty Tax', value: (r) => Number(r.duty_tax) || '' },
   { header: 'IMPORT Biaya PH & Storage', value: (r) => Number(r.ph_storage_cost) || '' },
   { header: 'Porsi Biaya Exim Item (IDR)', value: (r) => Number(r.exim_cost_idr) || '' },
   { header: 'Mata Uang Biaya', value: (r) => r.exim_currency }, { header: 'No. EO', value: (r) => r.eo_no }, { header: 'Catatan Exim', value: (r) => r.exim_note }, { header: 'Qty Diterima', value: (r) => r.qty_received },
   { header: 'RN Terakhir', value: (r) => r.last_rn_no }, { header: 'Tgl RN', value: (r) => r.last_rn_date }, { header: 'Tahap', value: (r) => r.stage },
+  { header: 'Qty Dikirim Export', value: (r) => Number(r.exp_qty) || '' }, { header: 'Qty Dikirim Import', value: (r) => Number(r.imp_qty) || '' }, { header: 'Sisa Belum Dikirim Import', value: (r) => Number(r.imp_left) },
 ]
 
 type Tab = 'items' | 'data'
@@ -77,21 +83,17 @@ export default function EximDashboard() {
     } catch (e) { toast('error', (e as Error).message) }
   })
 
-  const awbLink = (sid: string | null, label: string, awb: string, date: string | null) => {
-    if (!sid) return null
-    const text = `${label} ${awb || '(tanpa AWB)'}${date ? ` (${fmtDate(date)})` : ''}`
-    return canEdit
-      ? <button type="button" className="block text-left font-mono text-[12px] text-brand-600 hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/purchasing/exim/${sid}`) }}>{text}</button>
-      : <span className="block font-mono text-[12px]">{text}</span>
-  }
+  const awbLinks = (label: string, ships: ItemShip[], left: number, uom: string) => ships.length > 0 && <>
+    {ships.map((x) => <button key={x.id} type="button" className="block text-left font-mono text-[12px] text-brand-600 hover:underline" onClick={(e) => { e.stopPropagation(); nav(`/purchasing/exim/${x.id}`) }}>{`${label} ${x.awb || '(tanpa AWB)'}${x.ship_date ? ` (${fmtDate(x.ship_date)})` : ''} · ${fmtQty(x.qty)}`}</button>)}
+    {Number(left) > 0 && <span className="block text-[12px] font-semibold text-amber-700">{`Sisa ${label} ${fmtQty(left)} ${uom}`}</span>}</>
   const cols: Column<EximItem>[] = [
     { key: 'no', header: 'Dokumen', sortKey: 'doc_no', mobile: 'title', cell: (r) => <span className="flex items-center gap-2"><Badge tone={r.doc === 'PO' ? 'brand' : 'dark'}>{r.doc}</Badge><DocNo>{r.doc_no}</DocNo></span> },
     { key: 'date', header: 'Tanggal', sortKey: 'doc_date', cell: (r) => fmtDate(r.doc_date) },
     { key: 'vendor', header: 'Vendor', sortKey: 'vendor_name', cell: (r) => r.vendor_name },
     { key: 'item', header: 'Item', cell: (r) => <span><span className="font-mono text-[12px]">{r.pn}</span>{r.sn && <span className="text-ink-500"> · S/N {r.sn}</span>}<br /><span className="text-xs text-ink-500">{r.description}</span></span> },
     { key: 'qty', header: 'Diterima / Qty', cell: (r) => <span className="tabular">{fmtQty(r.qty_received)} / {fmtQty(r.qty)} {r.uom}</span> },
-    { key: 'awb', header: 'Pengiriman (AWB)', cell: (r) => r.exp_shipment_id || r.imp_shipment_id
-      ? <span>{awbLink(r.exp_shipment_id, 'Exp', r.exp_awb, r.exp_ship_date)}{awbLink(r.imp_shipment_id, 'Imp', r.imp_awb, r.imp_ship_date)}</span> : <span className="text-ink-400">-</span> },
+    { key: 'awb', header: 'Pengiriman (AWB)', cell: (r) => r.exp_shipments.length || r.imp_shipments.length
+      ? <span>{awbLinks('Exp', r.exp_shipments, r.exp_left, r.uom)}{awbLinks('Imp', r.imp_shipments, r.imp_left, r.uom)}</span> : <span className="text-ink-400">-</span> },
     { key: 'pib', header: 'PIB', cell: (r) => r.imp_pib_no || r.pib_cn ? <span className="text-[12px]"><span className="block font-mono">{r.imp_pib_no || '-'}{r.imp_pib_date ? ` (${fmtDate(r.imp_pib_date)})` : ''}</span>{r.pib_cn && <span className="text-ink-500">CN {r.pib_cn}</span>}</span> : <span className="text-ink-400">-</span> },
     { key: 'cost', header: 'Porsi biaya Exim (IDR)', cell: (r) => Number(r.exim_cost_idr) > 0 ? <span className="tabular text-[12px]" title="Porsi item ini dari biaya isian Export/Import (dibagi sesuai nilai barang).">{fmtMoney(Number(r.exim_cost_idr), 'IDR')}</span> : <span className="text-ink-400">-</span> },
     { key: 'rn', header: 'RN terakhir', cell: (r) => r.last_rn_no ? <span className="font-mono text-[12px]">{r.last_rn_no}</span> : '-' },
@@ -111,7 +113,7 @@ export default function EximDashboard() {
   return (
     <>
       <PageHeader title="Dashboard Exim" crumbs={[{ label: 'Inventory' }, { label: 'Dashboard Exim' }]}
-        subtitle="Semua item PO/RO dari terbit sampai Export/Import dan penerimaan RN. Data Exim diisi per item: satu isian Export/Import untuk item terpilih, boleh lintas PO/RO."
+        subtitle="Semua item PO/RO dari terbit sampai Export/Import dan penerimaan RN. Data Exim diisi per item: satu isian Export/Import untuk item terpilih, boleh lintas PO/RO dan boleh bertahap."
         actions={<div className="flex gap-2">
           <Button v="secondary" icon={Download} busy={exp.busy} onClick={() => void exportRekap()}>Ekspor rekap</Button>
           {canEdit && <Button icon={Plus} onClick={() => nav('/purchasing/exim/new')}>Isi data Exim</Button>}

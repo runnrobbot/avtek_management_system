@@ -777,6 +777,29 @@ describe('Data Exim per item (0105): diisi di Dashboard Exim, satu isian untuk i
     // Store tidak melihat porsi biaya Exim item
     expect((await t.as<{ c: string | null }>(u.store, 'select exim_cost_idr c from public.v_exim_items where doc_id = $1 and imp_shipment_id is not null', [id.po])).every((r) => r.c === null)).toBe(true)
   })
+  it('pengiriman bertahap (0125): sisa qty dapat dipilih lagi; tidak boleh melebihi sisa; biaya & rekap mengikuti; Edit PO tidak boleh di bawah qty terkirim', async () => {
+    const a = (await items('po', id.po))[0]
+    const row = () => t.one<{ qty: number; imp_qty: number; imp_left: number; imp_open: boolean; stage: string; imp_awb: string; n: number }>(u.purchasing,
+      `select qty::float, imp_qty::float, imp_left::float, imp_open, stage, imp_awb, jsonb_array_length(imp_shipments) n from public.v_exim_items where id = $1`, [a.id])
+    const q = (await row()).qty; expect(q).toBeGreaterThan(1); expect(await row()).toMatchObject({ imp_qty: q, imp_left: 0, imp_open: false })
+    const lines = await t.one<{ n: number }>(u.purchasing, 'select count(*)::int n from public.v_rekap_po where po_id = $1', [id.po])
+    const head = { direction: 'import', shipper: 'DHL', awb: '2190978300', ship_date: '2026-01-28', note: 'PIB 0012' }
+    const rest = [...(await items('po', id.po)).slice(1), (await items('ro', id.ro))[0]]
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, head, [{ ...a, qty: 0 }, ...rest]]), /harus lebih dari 0/)
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, head, [{ ...a, qty: q + 1 }, ...rest]]), /melebihi sisa/)
+    await t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, head, [{ ...a, qty: 1 }, ...rest]])
+    expect(await row()).toMatchObject({ imp_qty: 1, imp_left: q - 1, imp_open: true, n: 1 })
+    await fails(t.rpc(u.purchasing, 'exim_shipment_save', [null, { direction: 'import' }, [{ ...a, qty: q }]]), /melebihi sisa/)
+    const cost = async () => Number((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', ['po', id.po])).freight)
+    const c0 = await cost()
+    const s2 = await t.rpc<string>(u.purchasing, 'exim_shipment_save', [null, { direction: 'import', awb: 'AWB-2', freight_cost: 500 }, [a]])   // tanpa qty = seluruh sisa
+    expect(await row()).toMatchObject({ imp_qty: q, imp_left: 0, imp_open: false, n: 2, imp_awb: '2190978300, AWB-2' })
+    expect(await cost() - c0).toBeCloseTo(500, 1)
+    expect((await t.one<{ n: number }>(u.purchasing, 'select count(*)::int n from public.v_rekap_po where po_id = $1', [id.po])).n).toBe(lines.n)   // rekap tidak menggandakan baris
+    await fails(t.sql('update public.po_items set qty = qty - 1 where id = $1', [a.id]), /tidak boleh kurang dari qty yang sudah ada di data Exim/)
+    await t.rpc(u.purchasing, 'exim_shipment_delete', [s2]); expect((await row()).imp_left).toBe(q - 1)
+    await t.rpc(u.purchasing, 'exim_shipment_save', [id.eximImp, { ...head, pib_no: 'PIB-123', pib_date: '2026-02-10' }, [a, ...rest]]); expect((await row()).imp_open).toBe(false)
+  })
   it('biaya satu isian dibagi ke item (tidak dobel) dan masuk Total biaya PO/RO; lepas item & hapus isian', async () => {
     for (const [doc, d] of [['po', id.po], ['ro', id.ro]])
       if ((await t.rpc<Cost>(u.purchasing, 'po_ro_cost', [doc, d])).currency !== 'IDR') await t.rpc(u.purchasing, 'po_ro_set_costs', [doc, d, { cost_fx_rate: 16000 }])
