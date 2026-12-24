@@ -698,7 +698,27 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     await t.rpc(u.store, 'do_set_print_fields', [d, { shipped_by_name: '' }])
     expect(await t.one(u.store, 'select note, shipped_by_name from public.delivery_orders where id = $1', [d])).toEqual({ note: 'Handle with care', shipped_by_name: 'Budi Store' })
     expect((await t.one<{ no: string }>(u.store, 'select no from public.delivery_orders where id = $1', [d])).no).toMatch(/^DO\.0001\/\d\d\/\d\d$/)
-    expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe('Delivered')
+    // 0123: berlaku setelah disetujui MM; ditolak = komponen bebas dan dapat diajukan lagi
+    const comp = async () => (await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status
+    const doc = (x: string) => t.one(u.store, 'select status, approved_by_name is not null signed, approval_note note from public.delivery_orders where id = $1', [x])
+    expect(await doc(d)).toEqual({ status: 'Pending Approval', signed: false, note: '' }); expect(await comp()).toBe('Completed')
+    await fails(t.rpc(u.store, 'do_create', doArgs), /sudah diajukan di DO\.0001.*menunggu approval/)
+    await fails(t.rpc(u.store, 'do_decide', [d, 'Approved', '']), /tidak berwenang/)
+    await fails(t.rpc(u.maintenance_manager, 'do_decide', [d, 'Rejected', ' ']), /Alasan penolakan wajib/)
+    await fails(t.rpc(u.maintenance_manager, 'do_decide', [d, 'Pending Approval', '']), /Keputusan tidak valid/)
+    await t.rpc(u.maintenance_manager, 'do_decide', [d, 'Rejected', 'Alamat salah'])
+    expect(await doc(d)).toEqual({ status: 'Rejected', signed: true, note: 'Alamat salah' }); expect(await comp()).toBe('Completed')
+    await fails(t.rpc(u.maintenance_manager, 'do_decide', [d, 'Approved', '']), /tidak sedang menunggu approval/)
+    const d2 = await t.rpc<string>(u.store, 'do_create', doArgs)
+    // hasil SVC berubah selama DO menunggu: approval ditolak sistem
+    await t.sql(`update public.us_components set svc = 'U/S' where id = $1`, [id.comp])
+    await fails(t.rpc(u.maintenance_manager, 'do_decide', [d2, 'Approved', '']), /tidak dapat dikirim sebagai serviceable/)
+    await t.sql(`update public.us_components set svc = 'SVC' where id = $1`, [id.comp])
+    await t.rpc(u.maintenance_manager, 'do_decide', [d2, 'Approved', ''])
+    expect(await doc(d2)).toEqual({ status: 'Approved', signed: true, note: '' }); expect(await comp()).toBe('Delivered')
+    expect(await t.as(u.maintenance_manager, `select action from public.audit_log where doc_type = 'do' and doc_id in ($1, $2) and action in ('Approve', 'Reject') order by id`, [d, d2])).toEqual([{ action: 'Reject' }, { action: 'Approve' }])
+    const rep = await t.rpc<{ links: { id: string; dos: { no: string }[] }[] }>(u.maintenance_manager, 'us_component_report', [])
+    expect(rep.links.find((x) => x.id === id.comp)!.dos).toHaveLength(1)   // laporan: hanya DO Approved
     await fails(t.rpc(u.store, 'do_create', doArgs), /sudah dikirim/)
   })
   it('U/S wajib catatan dan tidak dapat dikirim sebagai serviceable', async () => {
@@ -1110,6 +1130,8 @@ describe('Delivery Order mengurangi stok', () => {
     const mi = await roMtItem('RO-TEMP-1', 6)
     const ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Vendor Temp' }, [{ mt_item_id: mi, sn: 'T-1', qty: 6, unit_price: 5 }]])
     const d = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])   // qty 6 > stok 4: tetap terbit
+    expect(await t.as(u.store, `select 1 from public.stock_ledger where doc_id = $1`, [d])).toEqual([])   // 0123: dicatat saat disetujui MM
+    await t.rpc(u.maintenance_manager, 'do_decide', [d, 'Approved', ''])
     const ri = await t.one<{ id: string }>(u.store, 'select id from public.ro_items where ro_id = $1', [ro])
     const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'RO', ro_id: ro }, [{ ro_item_id: ri.id, qty: 6, decision: 'Accepted' }]])
     expect(await t.as(u.store, 'select movement::text, qty::int from public.stock_ledger where part_number_id = $1 order by id', [pn.id])).toEqual([{ movement: 'OPENING', qty: 4 }, { movement: 'TEMPORARY STOCK', qty: -6 }, { movement: 'TEMPORARY STOCK', qty: 6 }])
@@ -1193,7 +1215,9 @@ describe('Delivery Order mengurangi stok', () => {
     const it = await t.one<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1', [rn])
     await t.rpc(u.store, 'rn_inspect', [it.id, 'Rejected', 'Masih bocor', '', ''])
     expect(await status()).toMatchObject({ status: 'WIP', stage_note: expect.stringMatching(/Ditolak saat diterima kembali dari vendor .*Masih bocor/) })
-    await t.rpc(u.store, 'do_create', [{ ro_id: ro }, []])
+    const redo = await t.rpc<string>(u.store, 'do_create', [{ ro_id: ro }, []])
+    expect((await status()).status).toBe('WIP')
+    await t.rpc(u.maintenance_manager, 'do_decide', [redo, 'Approved', ''])
     expect((await status()).status).toBe('At Vendor')
   })
 })
@@ -1698,7 +1722,7 @@ describe('Laporan US Component (0107)', () => {
       const d = await t.rpc<Rep>(u[r], 'us_component_report', [])
       expect(d.links.length).toBe((await t.sql<{ n: number }>('select count(*)::int n from public.us_components'))[0].n)
       const k = d.links.find((x) => x.id === id.comp)!
-      const db = (await t.sql<{ jo: string; rn: string; dono: string; mt: number }>(`select j.jo_no jo, n.no rn, (select o.no from public.delivery_orders o where o.us_component_id = c.id) dono,
+      const db = (await t.sql<{ jo: string; rn: string; dono: string; mt: number }>(`select j.jo_no jo, n.no rn, (select o.no from public.delivery_orders o where o.us_component_id = c.id and o.status = 'Approved') dono,
         (select count(*)::int from public.material_tickets m where m.jo_id = c.jo_id) mt from public.us_components c join public.job_orders j on j.id = c.jo_id join public.receiving_notices n on n.id = c.rn_id where c.id = $1`, [id.comp]))[0]
       expect(k).toMatchObject({ jo_no: db.jo, rn_no: db.rn, mt_total: db.mt }); expect(k.dos.map((x) => x.no)).toEqual([db.dono])
       // 0116: id MT dan RO untuk link laporan

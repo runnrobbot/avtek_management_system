@@ -29,13 +29,15 @@ export const moneyText = (n: number, decimals = 2) => {
   return (n < 0 ? '-' : '') + group(i) + (dd ? ',' + dd : '')
 }
 
-export function MoneyInput({ value, onChange, decimals = 2, id, disabled, className, placeholder, invalid }: {
+export function MoneyInput({ value, onChange, decimals = 2, id, disabled, className, placeholder, invalid, blankZero }: {
   value: number; onChange: (n: number) => void; decimals?: number; id?: string; disabled?: boolean; className?: string; placeholder?: string; invalid?: boolean
+  /** nilai 0 tampil kosong (placeholder 0) sehingga angka langsung dapat diketik */ blankZero?: boolean
 }) {
   const ref = useRef<HTMLInputElement>(null)
-  const [text, setText] = useState(() => moneyText(value, decimals))
+  const show = (n: number) => (blankZero && n === 0 ? '' : moneyText(n, decimals))
+  const [text, setText] = useState(() => show(value))
   // sinkron bila nilai berubah dari luar (mis. data dimuat / baris direset)
-  useEffect(() => { if (parseMoneyText(text) !== value) setText(moneyText(value, decimals)) }, [value])
+  useEffect(() => { if (parseMoneyText(text) !== value) setText(show(value)) }, [value])
 
   const change = (raw: string, caret: number) => {
     // posisi kursor dihitung dari jumlah angka/koma di kiri kursor agar tidak melompat setelah titik ditambahkan
@@ -60,6 +62,6 @@ export function MoneyInput({ value, onChange, decimals = 2, id, disabled, classN
     <input ref={ref} id={id} type="text" inputMode="decimal" autoComplete="off" disabled={disabled} placeholder={placeholder ?? '0'}
       aria-invalid={invalid || undefined} className={cx('input tabular text-right', className)} value={text}
       onChange={(e) => change(e.target.value, e.target.selectionStart ?? e.target.value.length)} onKeyDown={onKeyDown}
-      onBlur={() => { if (text.endsWith(',')) setText(text.slice(0, -1)); if (!text) { setText('0'); onChange(0) } }} />
+      onBlur={() => { if (text.endsWith(',')) setText(text.slice(0, -1)); if (!text || (blankZero && parseMoneyText(text) === 0)) { setText(show(0)); onChange(0) } }} />
   )
 }

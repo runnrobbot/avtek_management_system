@@ -18,7 +18,7 @@ interface MatBlock { mts: MtRow[]; pick_lists: PlRow[]; pos: PoRow[] }
 export interface JoBlock extends MatBlock {
   jo: { id: string; jo_no: string; jo_date: string; ecd: string | null; status: string; shop: string; customer_name: string; part_description: string; pn: string; sn: string; main_work: string }
   us: { id: string; status: string; svc: string; mh_plan: number; mh_actual: number; stage_note: string; target_svc: string | null; description: string; sn: string } | null
-  ros: RoRow[]; pdrs: { id: string; no: string; pdr_date: string; status: string; part_name: string; pn: string }[]; dos: { id: string; no: string; do_date: string; deliver_to: string }[]
+  ros: RoRow[]; pdrs: { id: string; no: string; pdr_date: string; status: string; part_name: string; pn: string }[]; dos: { id: string; no: string; do_date: string; deliver_to: string; status?: string }[]
 }
 interface Progress { jobs: JoBlock[] }
 
@@ -38,7 +38,7 @@ export function joSteps(b: JoBlock): Step[] {
       sub: b.mts.length ? `${b.mts.length} MT${mtOpen.length ? ` · ${mtOpen.length} aktif` : ''}${buyOpen.length ? ` · ${buyOpen.length} PO/RO terbuka` : ''}` : 'Belum ada MT' },
     { label: 'Pengerjaan', state: doneWork ? 'done' : us && us.status !== 'At Store' ? 'now' : b.jo.status === 'Open' ? 'now' : 'todo', sub: us?.status ?? (b.jo.status === 'Open' ? 'Berjalan' : undefined) },
     { label: 'Selesai', state: doneWork ? 'done' : 'todo', sub: us && us.svc !== 'Not Assessed' ? us.svc : undefined },
-    { label: us ? 'Dikirim (DO)' : 'JO ditutup', state: delivered ? 'done' : 'todo', sub: b.dos[0]?.no },
+    { label: us ? 'Dikirim (DO)' : 'JO ditutup', state: delivered ? 'done' : 'todo', sub: b.dos.at(-1)?.no },
   ]
 }
 
@@ -84,7 +84,7 @@ function JoCard({ b }: { b: JoBlock }) {
         <Material b={b} />
         <Group title="Repair Order" empty={!b.ros.length}>{b.ros.map((r) => <Row key={r.id}><Doc to={`/purchasing/ro/${r.id}`} read="ro">{r.no}</Doc><Badge>{r.status}</Badge><Muted>{r.vendor_name} · kembali {fmtQty(r.qty_received)} / {fmtQty(r.qty)}</Muted></Row>)}</Group>
         <Group title="PDR" empty={!b.pdrs.length}>{b.pdrs.map((d) => <Row key={d.id}><Doc to={`/pdr/${d.id}`} read="pdr">{d.no}</Doc><Badge>{d.status}</Badge><Muted>{d.part_name}</Muted></Row>)}</Group>
-        <Group title="Delivery Order" empty={!b.dos.length}>{b.dos.map((d) => <Row key={d.id}><Doc to={`/delivery/${d.id}`} read="do">{d.no}</Doc><Muted>{fmtDate(d.do_date)} · {d.deliver_to}</Muted></Row>)}</Group>
+        <Group title="Delivery Order" empty={!b.dos.length}>{b.dos.map((d) => <Row key={d.id}><Doc to={`/delivery/${d.id}`} read="do">{d.no}</Doc>{d.status && <Badge>{d.status}</Badge>}<Muted>{fmtDate(d.do_date)} · {d.deliver_to}</Muted></Row>)}</Group>
       </div>
     </div>
   )

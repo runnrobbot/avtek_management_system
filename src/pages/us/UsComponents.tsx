@@ -69,7 +69,7 @@ function UsDetail() {
     const [jo, ros, dos, rn] = await Promise.all([
       mayRead<JobOrder>('job_orders', c.jo_id),
       must<RepairOrder[]>(sb().from('repair_orders').select('*').eq('us_component_id', id).order('created_at')),
-      must<DeliveryOrder[]>(sb().from('delivery_orders').select('*').eq('us_component_id', id)),
+      must<DeliveryOrder[]>(sb().from('delivery_orders').select('*').eq('us_component_id', id).order('created_at')),
       must<{ no: string }[]>(sb().from('receiving_notices').select('no').eq('id', c.rn_id)),
     ])
     return { c, jo, ros, dos, rnNo: rn[0]?.no ?? null }
@@ -84,12 +84,13 @@ function UsDetail() {
   const { c, jo, ros, dos, rnNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setReview(false); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const active = c.status !== 'Delivered'
+  const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1); const doWait = liveDo?.status === 'Pending Approval'
   const steps: Step[] = [
     { label: 'Diterima (RN US)', state: 'done', sub: fmtDate(c.received_date) },
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
     { label: 'Pengerjaan', state: ['WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'At Workshop'].includes(c.status) ? 'now' : c.status === 'Completed' || c.status === 'Delivered' ? 'done' : 'todo', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: dos[0]?.no },
+    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
   ]
   const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
   const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
@@ -109,7 +110,7 @@ function UsDetail() {
           {active && canDo(role, 'us.progress') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
           {active && c.jo_id && canDo(role, 'ro.create') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
-          {c.svc === 'SVC' && c.status === 'Completed' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
+          {c.svc === 'SVC' && c.status === 'Completed' && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
@@ -134,7 +135,7 @@ function UsDetail() {
         </Card>}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Repair Order" pad={false}>{ros.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Tidak ada.</p> : <ul className="divide-y divide-ink-100">{ros.map((r) => <li key={r.id}><Link to={`/purchasing/ro/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{r.no}</span><span className="text-xs text-ink-500">{r.vendor_name}</span><Badge className="ml-auto">{r.status}</Badge></Link></li>)}</ul>}</Card>
-          <Card title="Delivery Order" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum dikirim.</p> : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{d.no}</span><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>
+          <Card title="Delivery Order" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum dikirim.</p> : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{d.no}</span><Badge>{d.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>
         </div>
         {c.jo_id && <MaterialUsage joId={c.jo_id} />}
         <RelatedPdr by="us" id={c.id} />

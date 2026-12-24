@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, Plus, Send, Trash2, Truck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Plus, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
-import { fmtDate, fmtQty } from '@/lib/format'
+import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { placeLine, searchTerm } from '@/lib/rules'
-import type { DeliveryOrder, DoItem, LedgerRow, RepairOrder, RoItem, UsComponent } from '@/lib/types'
+import type { DeliveryOrder, DoItem, DoStatus, LedgerRow, RepairOrder, RoItem, UsComponent } from '@/lib/types'
 import { DO_DOCS } from '@/forms/dto'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner } from '@/components/ui/primitives'
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge, Tabs } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
-import { useToast } from '@/components/ui/overlay'
+import { ConfirmDialog, useToast } from '@/components/ui/overlay'
+import { Stepper, type Step } from '@/components/ui/anime'
 import { AttachmentsPanel, AuditTrail, DocNo, TempStockTag } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
@@ -23,9 +24,12 @@ import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported } from '@/components/ItemImport'
 import { NumberInput } from '@/components/ui/NumberInput'
 
+const STATUSES: (DoStatus | '')[] = ['', 'Pending Approval', 'Approved', 'Rejected']
+
 function DoList() {
-  const nav = useNavigate(); const { role } = useAuth()
-  const t = useServerTable<DeliveryOrder>({ table: 'delivery_orders', searchCols: ['no', 'deliver_to', 'your_ref', 'our_ref'], defaultSort: { col: 'created_at', asc: false } })
+  const nav = useNavigate(); const { role } = useAuth(); const [sp] = useSearchParams()
+  const [status, setStatus] = useState<DoStatus | ''>((sp.get('status') as DoStatus) ?? '')
+  const t = useServerTable<DeliveryOrder>({ table: 'delivery_orders', searchCols: ['no', 'deliver_to', 'your_ref', 'our_ref'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
   const cols: Column<DeliveryOrder>[] = [
     { key: 'no', header: 'DO No', sortKey: 'no', mobile: 'title', cell: (d) => <DocNo>{d.no}</DocNo> },
     { key: 'date', header: 'Date', sortKey: 'do_date', cell: (d) => fmtDate(d.do_date) },
@@ -33,13 +37,15 @@ function DoList() {
     { key: 'to', header: 'Deliver to', cell: (d) => d.deliver_to.split('\n')[0] },
     { key: 'ref', header: 'Your / Our ref', cell: (d) => `${d.your_ref || '-'} / ${d.our_ref || '-'}` },
     { key: 'by', header: 'Shipped by', cell: (d) => d.shipped_by_name },
+    { key: 'st', header: 'Status', sortKey: 'status', cell: (d) => <Badge>{d.status}</Badge> },
   ]
   return (
     <>
-      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO wajib merujuk US Component atau Repair Order. DO tidak mengubah stok; barang RO dicatat sebagai Temporary Stock."
+      <PageHeader title="Delivery Order (AT-031)" crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order' }]} subtitle="DO wajib merujuk US Component atau Repair Order dan disetujui Maintenance Manager sebelum terbit. DO tidak mengubah stok; barang RO dicatat sebagai Temporary Stock."
         actions={canDo(role, 'do.create') && <Button icon={Plus} onClick={() => nav('/delivery/new')}>Buat DO</Button>} />
       <PageBody>
         <Card pad={false}>
+          <Toolbar><Tabs value={status} onChange={setStatus} tabs={STATUSES.map((s) => ({ value: s, label: s || 'Semua' }))} /></Toolbar>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="DO No, tujuan, referensi" /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(d) => nav(`/delivery/${d.id}`)} empty={<EmptyState icon={Truck} title="Belum ada Delivery Order" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
@@ -126,7 +132,7 @@ function DoForm() {
         us_component_id: refType === 'US' ? usRef?.id ?? null : null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, us_component_id: l.us_component_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, received_date: h.received_date, shipped_by_name: h.shipped_by_name, note: h.note } })
-      toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
+      toast('success', 'Delivery Order diajukan; menunggu approval Maintenance Manager.'); nav(`/delivery/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
   return (
@@ -157,8 +163,8 @@ function DoForm() {
               toast('success', `${its.length} item ditambahkan dari Excel.`) }} />
           <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah</Button></>}>
           <Alert kind="info">{refType === 'US'
-            ? 'DO US Component: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered.'
-            : 'DO ke vendor: barang RO dicatat sebagai Temporary Stock dan tidak mengubah stok, jadi tidak perlu Saldo Awal.'}</Alert>
+            ? 'DO US Component: komponen customer yang sudah selesai (Completed) dan SVC. Tidak mengubah stok; komponen otomatis berstatus Delivered setelah DO disetujui Maintenance Manager.'
+            : 'DO ke vendor: barang RO dicatat sebagai Temporary Stock setelah DO disetujui Maintenance Manager dan tidak mengubah stok, jadi tidak perlu Saldo Awal.'}</Alert>
           <div className="mt-3 space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <div className="text-[13px] font-semibold text-ink-600 sm:col-span-6 lg:col-span-12">7. No. Item {i + 1}</div>
@@ -185,14 +191,15 @@ function DoForm() {
           </div>
         </Card>
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan DO</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Ajukan DO</Button></div>
       </PageBody>
     </>
   )
 }
 
 function DoDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth()
+  const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth(); const toast = useToast(); const act = useAction()
+  const [decide, setDecide] = useState<'Approved' | 'Rejected' | null>(null)
   const { data, error, loading, reload } = useAsync(async () => {
     const d = await must<DeliveryOrder>(sb().from('delivery_orders').select('*').eq('id', id).single())
     const items = await must<DoItem[]>(sb().from('do_items').select('*').eq('do_id', id).order('line_no'))
@@ -205,6 +212,16 @@ function DoDetail() {
   const { d, items, ro, moves } = data
   // DO baru tidak mengurangi stok (0119); DO lama (ke vendor / tanpa referensi) yang sudah memotong stok tetap ditampilkan
   const stockOut = !d.us_component_id && (moves.length > 0 || !d.ro_id)
+  const wait = d.status === 'Pending Approval'; const ok = d.status === 'Approved'
+  const steps: Step[] = [
+    { label: 'Diajukan', state: 'done', sub: fmtDate(d.do_date) },
+    { label: 'Approval MM', state: wait ? 'now' : ok ? 'done' : 'blocked', sub: d.approved_by_name ?? (ok ? 'DO lama' : undefined) },
+    { label: d.ro_id ? 'Dikirim ke vendor' : 'Dikirim ke customer', state: ok ? 'done' : 'todo', sub: ok && d.approved_at ? fmtDate(d.approved_at) : undefined },
+    { label: d.ro_id ? 'Diterima vendor' : 'Diterima customer', state: ok ? (d.received_date ? 'done' : 'now') : 'todo', sub: ok && d.received_date ? fmtDate(d.received_date) : undefined },
+  ]
+  const saveDecision = (note: string) => decide && void act.run(async () => {
+    try { await rpc('do_decide', { p_id: d.id, p_decision: decide, p_note: note }); toast('success', decide === 'Approved' ? 'DO disetujui.' : 'DO ditolak.'); setDecide(null); reload() } catch (e) { toast('error', (e as Error).message) }
+  })
   const outOf = (i: DoItem) => moves.filter((m) => m.doc_line_id === i.id)
   const cols: Column<DoItem>[] = [
     { key: 'desc', header: 'Description Item', mobile: 'title', cell: (i) => i.description },
@@ -218,19 +235,24 @@ function DoDetail() {
   ]
   return (
     <>
-      <PageHeader title={`Delivery Order ${d.no}`} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={d.deliver_to.split('\n')[0]}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Delivery Order {d.no}<StatusBadge value={d.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Delivery Order', to: '/delivery' }, { label: d.no }]} subtitle={d.deliver_to.split('\n')[0]}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/delivery')}>Daftar</Button><PrintButton kind="do" id={d.id} />
-          <CorrectionButton doc="do" id={d.id} ownerId={d.shipped_by} title={`DO ${d.no}`} onSaved={reload} values={d as unknown as Record<string, unknown>}
+          {wait && canDo(role, 'do.approve') && <><Button v="danger" icon={XCircle} onClick={() => setDecide('Rejected')}>Tolak</Button><Button v="success" icon={CheckCircle2} onClick={() => setDecide('Approved')}>Approve</Button></>}
+          {d.status !== 'Rejected' && <CorrectionButton doc="do" id={d.id} ownerId={d.shipped_by} title={`DO ${d.no}`} onSaved={reload} values={d as unknown as Record<string, unknown>}
             fields={[{ key: 'deliver_to', label: '2. Address Destination', type: 'textarea', required: true }, { key: 'your_ref', label: '3. Ref Customer' }, { key: 'your_ref_date', label: '4. Date Ref Customer', type: 'date' },
               { key: 'our_ref', label: '5. Reff. Internal RO/PO' }, { key: 'our_ref_date', label: '6. Date Issued', type: 'date' }, { key: 'note', label: 'Note', type: 'textarea' },
               { key: 'docs_shipped', label: '13. Put Tick On Appropriate Box', type: 'checks', options: DO_DOCS }, { key: 'comment', label: '14. Customer Comment', type: 'textarea' },
               { key: 'shipped_by_name', label: '15. Sign of Shipper' }, { key: 'received_by_name', label: '16. Sign of Receiver' }, { key: 'received_date', label: 'Date (diterima customer)', type: 'date' }]}
             itemFields={[{ key: 'description', label: '8. Description Item' }, { key: 'sn', label: '10. Serial Number' }, { key: 'remarks', label: '12. Remarks' }]}
-            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} /></>} />
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />}</>} />
       <PageBody>
+        <Card><Stepper steps={steps} /></Card>
+        {wait && <Alert kind="info" title="Menunggu approval Maintenance Manager">DO belum terbit; cetakan bertanda DRAFT sampai disetujui.</Alert>}
+        {d.status === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{d.approval_note}</Alert>}
         <Card title="Header (AT-031)">
           <KVGrid><KV k="Date" v={fmtDate(d.do_date)} /><KV k="2. Address Destination" v={<span className="whitespace-pre-line">{d.deliver_to}</span>} /><KV k="3. Ref Customer" v={d.your_ref} /><KV k="4. Date Ref Customer" v={fmtDate(d.your_ref_date)} /><KV k="5. Reff. Internal RO/PO" v={d.our_ref} /><KV k="6. Date Issued" v={fmtDate(d.our_ref_date)} />
             <KV k="15. Sign of Shipper" v={d.shipped_by_name} /><KV k="16. Sign of Receiver" v={d.received_by_name} /><KV k="Date (diterima customer)" v={fmtDate(d.received_date ?? null)} /><KV k="13. Put Tick On Appropriate Box" v={Object.keys(d.docs_shipped).filter((k) => d.docs_shipped[k]).join(', ') || '-'} />
+            {d.approved_at && <KV k={ok ? 'Approved by' : 'Rejected by'} v={`${d.approved_by_name} · ${fmtDateTime(d.approved_at)}`} />}{ok && d.approval_note && <KV k="Catatan approval" v={d.approval_note} />}
             {d.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${d.us_component_id}`}>Lihat komponen</Link>} />}
             {d.ro_id && <KV k="Repair Order" v={ro ? (canRead(role, 'ro') ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${ro.id}`}>{ro.no}</Link> : <span className="font-mono">{ro.no}</span>) : 'Terhubung'} />}{d.note && <KV k="Note" v={<span className="whitespace-pre-line">{d.note}</span>} />}{d.comment && <KV k="14. Customer Comment" v={d.comment} />}</KVGrid>
         </Card>
@@ -238,6 +260,11 @@ function DoDetail() {
         <AttachmentsPanel docType="do" docId={d.id} canUpload={canDo(role, 'do.create')} />
         <AuditTrail docType="do" docId={d.id} />
       </PageBody>
+      <ConfirmDialog open={!!decide} title={decide === 'Approved' ? 'Approve Delivery Order' : 'Tolak Delivery Order'} tone={decide === 'Approved' ? 'success' : 'danger'} busy={act.busy}
+        note={{ label: decide === 'Approved' ? 'Catatan (opsional)' : 'Alasan penolakan', required: decide === 'Rejected' }} onClose={() => setDecide(null)} onConfirm={saveDecision}>
+        <p>{decide === 'Rejected' ? 'DO yang ditolak tidak dapat dipakai lagi. Store membuat DO baru bila barang tetap akan dikirim.'
+          : d.ro_id ? 'Setelah disetujui DO terbit dan barang RO dicatat keluar ke vendor sebagai Temporary Stock.' : 'Setelah disetujui DO terbit dan komponen berstatus Delivered.'}</p>
+      </ConfirmDialog>
     </>
   )
 }

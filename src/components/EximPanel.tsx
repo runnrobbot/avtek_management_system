@@ -19,25 +19,26 @@ export interface ShipmentData {
 }
 export const EMPTY_SHIPMENT: ShipmentData = { shipper: '', awb: '', ship_date: '', freight_cost: 0, pib_no: '', pib_date: '', pib_cn: '', fob_pib: 0, bm: 0, ppn: 0, pph: 0, duty_tax: 0, ph_storage_cost: 0, note: '' }
 type Def = { k: keyof ShipmentData; label: string; type: 'text' | 'date' | 'idr'; hint?: string }
-/** Urutan kolom sesuai form Pak Donny (0095). */
-export const EXIM_EXPORT: Def[] = [
-  { k: 'shipper', label: 'Shipper', type: 'text' }, { k: 'ship_date', label: 'Date Shipment', type: 'date' },
-  { k: 'awb', label: 'No. AWB', type: 'text' }, { k: 'freight_cost', label: 'Freight Cost', type: 'idr' },
+/** Isian dikelompokkan per bagian agar mudah diisi dari dokumennya (Firman 24 Des); urutan kolom rekap tetap sesuai form Pak Donny (0095). */
+export const EXIM_SHIP: Record<EximDir, Def[]> = {
+  export: [{ k: 'awb', label: 'No. AWB', type: 'text' }, { k: 'shipper', label: 'Shipper', type: 'text' }, { k: 'ship_date', label: 'Date Shipment', type: 'date' }],
+  import: [{ k: 'awb', label: 'No AWB', type: 'text' }, { k: 'shipper', label: 'Shipper', type: 'text' }, { k: 'ship_date', label: 'Ship Date', type: 'date' }],
+}
+export const EXIM_PIB: Def[] = [
+  { k: 'pib_no', label: 'No PIB', type: 'text' }, { k: 'pib_date', label: 'Tgl PIB', type: 'date' }, { k: 'pib_cn', label: 'PIB / CN', type: 'text' },
+  { k: 'fob_pib', label: 'Nilai FOB PIB', type: 'idr', hint: 'Catatan; tidak dijumlahkan ke biaya.' },
 ]
-export const EXIM_IMPORT: Def[] = [
-  { k: 'awb', label: 'No AWB', type: 'text' }, { k: 'pib_no', label: 'No PIB', type: 'text' }, { k: 'pib_date', label: 'Tgl PIB', type: 'date' },
-  { k: 'pib_cn', label: 'PIB / CN', type: 'text' }, { k: 'ship_date', label: 'Ship Date', type: 'date' }, { k: 'shipper', label: 'Shipper', type: 'text' },
-  { k: 'freight_cost', label: 'Freight Cost', type: 'idr' }, { k: 'fob_pib', label: 'Nilai FOB PIB', type: 'idr', hint: 'Catatan; tidak dijumlahkan ke biaya.' },
-  { k: 'bm', label: 'BM', type: 'idr' }, { k: 'ppn', label: 'PPN', type: 'idr' }, { k: 'pph', label: 'PPH', type: 'idr' },
-  { k: 'duty_tax', label: 'Duty Tax', type: 'idr' }, { k: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'idr' },
+export const EXIM_FREIGHT: Def[] = [{ k: 'freight_cost', label: 'Freight Cost', type: 'idr' }]
+export const EXIM_TAX: Def[] = [{ k: 'bm', label: 'BM', type: 'idr' }, { k: 'ppn', label: 'PPN', type: 'idr' }, { k: 'pph', label: 'PPH', type: 'idr' }]
+export const EXIM_OTHER: Def[] = [
+  { k: 'duty_tax', label: 'Duty Tax', type: 'idr', hint: 'Jangan diisi dobel bila sudah dirinci di BM / PPN / PPH.' }, { k: 'ph_storage_cost', label: 'Biaya PH & Storage', type: 'idr' },
 ]
-export const eximDefs = (d: EximDir) => (d === 'export' ? EXIM_EXPORT : EXIM_IMPORT)
 /** Jumlah biaya satu isian (Nilai FOB PIB tidak dihitung). */
 export const shipmentTotal = (f: ShipmentData, d: EximDir) => Number(f.freight_cost) + (d === 'import' ? Number(f.bm) + Number(f.ppn) + Number(f.pph) + Number(f.duty_tax) + Number(f.ph_storage_cost) : 0)
 
-export function EximFields({ dir, value, onChange, disabled }: { dir: EximDir; value: ShipmentData; onChange: (v: ShipmentData) => void; disabled?: boolean }) {
-  return <>{eximDefs(dir).map((x) => <Field key={x.k} label={x.type === 'idr' ? `${x.label} (IDR)` : x.label} hint={x.hint}>{(fid) =>
-    x.type === 'idr' ? <MoneyInput id={fid} value={Number(value[x.k]) || 0} onChange={(n) => onChange({ ...value, [x.k]: n })} disabled={disabled} />
+export function EximFields({ defs, value, onChange, disabled }: { defs: Def[]; value: ShipmentData; onChange: (v: ShipmentData) => void; disabled?: boolean }) {
+  return <>{defs.map((x) => <Field key={x.k} label={x.type === 'idr' ? `${x.label} (IDR)` : x.label} hint={x.hint}>{(fid) =>
+    x.type === 'idr' ? <MoneyInput id={fid} blankZero value={Number(value[x.k]) || 0} onChange={(n) => onChange({ ...value, [x.k]: n })} disabled={disabled} />
       : <input id={fid} type={x.type === 'date' ? 'date' : 'text'} className="input" disabled={disabled} value={String(value[x.k] ?? '')} onChange={(e) => onChange({ ...value, [x.k]: e.target.value })} />}</Field>)}</>
 }
 

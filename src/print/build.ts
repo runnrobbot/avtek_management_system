@@ -57,7 +57,8 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const d = await one<DeliveryOrder>('delivery_orders', id); const it = await many<DoItem>('do_items', 'do_id', id)
       const { bound, pages } = bindDO({ no: d.no, toLines: d.deliver_to.split(/\n/).filter(Boolean).slice(0, 4), yourRef: d.your_ref, yourRefDate: d.your_ref_date ?? '', ourRef: d.our_ref, ourRefDate: d.our_ref_date ?? '', date: d.do_date, shippedBy: d.shipped_by_name, note: d.note ?? '', receivedBy: d.received_by_name, receivedDate: d.received_date ?? '',
         items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks })), docs: Object.fromEntries(DO_DOCS.map((k) => [k, !!d.docs_shipped[k]])) })
-      return { title: `Delivery Order ${d.no}`, code: FORM_CODE.do, fileName: file('AT-031', d.no), pages: gridPages(DO_SPEC, bound, pages) }
+      return { title: `Delivery Order ${d.no}`, code: FORM_CODE.do, fileName: file('AT-031', d.no), draft: d.status !== 'Approved', pages: gridPages(DO_SPEC, bound, pages),
+        note: d.status === 'Pending Approval' ? 'DO belum disetujui Maintenance Manager.' : d.status === 'Rejected' ? 'DO ditolak Maintenance Manager.' : undefined }
     }
     case 'jo': {
       const j = await one<JobOrder>('job_orders', id)
