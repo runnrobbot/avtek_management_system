@@ -2569,8 +2569,6 @@
 "DO wajib merujuk US Component atau Repair Order. DO ke vendor (RO) untuk barang AVTEK mengurangi stok; DO US Component (barang customer) tidak.": "A DO must reference a US Component or a Repair Order. A DO to a vendor (RO) for AVTEK goods reduces stock; a US Component DO (customer goods) does not.",
 "Hanya Maintenance Manager yang dapat mengubah Modul Sales.": "Only the Maintenance Manager can change the Sales module.",
 "Komponen {0} / SN {1} bukan US Component yang dirujuk DO ini.": "Component {0} / SN {1} is not the US Component referenced by this DO.",
-"Komponen belum selesai (Completed) dan SVC, atau sudah dikirim.": "The component is not finished (Completed) and SVC, or has already been delivered.",
-"Komponen US Component yang sudah selesai (Completed) dan SVC.": "US Component that is finished (Completed) and SVC.",
 "Modul Sales": "Sales module",
 "Modul Sales (RQ/SQ)": "Sales module (RQ/SQ)",
 "Modul Sales sedang dinonaktifkan Maintenance Manager: MT tidak dapat bersumber {0}.": "The Sales module is disabled by the Maintenance Manager: an MT cannot have source {0}.",
@@ -2580,7 +2578,6 @@
 "nonaktif": "disabled",
 "Pilih referensi DO: US Component atau Repair Order.": "Select a DO reference: US Component or Repair Order.",
 "Status Modul Sales wajib diisi.": "Sales module status is required.",
-"Tidak ada komponen Completed & SVC yang belum dikirim.": "No Completed & SVC components waiting for delivery.",
 "Document Received tidak dikenal: {0}": "Unknown Document Received: {0}",
 "Hapus baris {0}": "Delete row {0}",
 "Isian Conform tidak valid.": "Invalid Conform value.",
@@ -3241,8 +3238,14 @@
 "Otomatis bila actual per tahap diisi.": "Automatic once actual per stage is filled in.",
 "Otomatis dari actual per tahap.": "Automatic from the actual per stage.",
 "Otomatis dari actual per tahap. Tersimpan sebelumnya: {0}.": "Automatic from the actual per stage. Previously saved: {0}.",
-"Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks.": "The component has been assessed: progress and man-hours are locked. Only the status and remarks can be changed.",
 "Komponen sudah dinilai serviceability-nya; status hanya dapat Completed, WPT, atau WSP.": "The component's serviceability has been assessed; the status can only be Completed, WPT, or WSP.",
 "Komponen sudah dinilai serviceability-nya; progress dan man-hours tidak dapat diubah.": "The component's serviceability has been assessed; progress and man-hours cannot be changed.",
-"Semua status selain Completed dan Delivered. WPT / WSP setelah Penilaian SVC dihitung selesai.": "Every status except Completed and Delivered. WPT / WSP after the SVC assessment count as completed."
+"Semua status selain Completed dan Delivered. WPT / WSP setelah Penilaian SVC dihitung selesai.": "Every status except Completed and Delivered. WPT / WSP after the SVC assessment count as completed.",
+"Komponen US Component yang sudah selesai dan SVC. Komponen WPT (Waiting Payment) ditahan.": "US Components that are completed and SVC. WPT (Waiting Payment) components are on hold.",
+"Komponen belum selesai dan SVC, masih WPT (Waiting Payment), atau sudah dikirim.": "The component is not completed and SVC yet, is still WPT (Waiting Payment), or has already been shipped.",
+"Tidak ada komponen selesai & SVC yang siap dikirim.": "There are no completed & SVC components ready to ship.",
+"Menunggu pembayaran": "Waiting for payment",
+"Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.": "The component has been assessed: progress and man-hours are locked. Only the status and remarks can be changed. While WPT, the DO is on hold; change it to WSP or Completed once payment is received.",
+"Komponen {0} / SN {1} masih WPT (Waiting Payment); DO belum dapat dibuat. Setelah pembayaran diterima, PPIC mengubah statusnya ke WSP atau Completed.": "Component {0} / SN {1} is still WPT (Waiting Payment); the DO cannot be created yet. Once payment is received, PPIC changes its status to WSP or Completed.",
+"Komponen {0} / SN {1} masih WPT (Waiting Payment); DO belum dapat disetujui. Setelah pembayaran diterima, PPIC mengubah statusnya ke WSP atau Completed.": "Component {0} / SN {1} is still WPT (Waiting Payment); the DO cannot be approved yet. Once payment is received, PPIC changes its status to WSP or Completed."
 }

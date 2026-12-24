@@ -167,7 +167,7 @@ type RefType = 'US' | 'RO'
 interface UsOpt { id: string; pn: string; sn: string; description: string; customer_name: string; customer_address: string; customer_city: string; customer_province: string; customer_country: string; customer_wo: string; jo_no: string | null }
 const REF_HINT: Record<RefType, string> = {
   RO: 'Repair Order: DO ke vendor.',
-  US: 'Komponen US Component yang sudah selesai (Completed) dan SVC.',
+  US: 'Komponen US Component yang sudah selesai dan SVC. Komponen WPT (Waiting Payment) ditahan.',
 }
 const REF_LABEL: Record<RefType, string> = { US: 'US Component', RO: 'RO' }
 function DoForm() {
@@ -211,7 +211,7 @@ function DoForm() {
       try {
         const c = await must<UsComponent>(sb().from('us_components').select('*').eq('id', id).single())
         const o = (await rpc<UsOpt[]>('do_us_options', { p_search: c.sn || c.pn })).find((x) => x.id === id)
-        if (!o) return setErr('Komponen belum selesai (Completed) dan SVC, atau sudah dikirim.')
+        if (!o) return setErr('Komponen belum selesai dan SVC, masih WPT (Waiting Payment), atau sudah dikirim.')
         usCache.set(o.id, o); pickUs(o)
       } catch (e) { setErr((e as Error).message) }
     })() // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,7 +241,7 @@ function DoForm() {
               <div className="flex-1">{refType === 'RO'
                 ? <select id={id} className="input" value={roId} onChange={(e) => void pickRo(e.target.value)}><option value="">-</option>{ros.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {r.vendor_name}</option>)}</select>
                 : <AsyncCombobox key="US" id={id} value={usRef?.id ?? null} label={usRef?.no} search={searchUs} onChange={(o) => pickUs(o ? usCache.get(o.value) ?? null : null)} placeholder="Cari PN, SN, customer, WO, JO…"
-                    emptyHint="Tidak ada komponen Completed & SVC yang belum dikirim." />}</div></div>}</Field>
+                    emptyHint="Tidak ada komponen selesai & SVC yang siap dikirim." />}</div></div>}</Field>
             <HeadFields h={h} setH={setH} />
           </div>
         </Card>

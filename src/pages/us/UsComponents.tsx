@@ -96,7 +96,7 @@ function UsDetail() {
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
     { label: 'Pengerjaan', state: done || c.status === 'Delivered' ? 'done' : c.status === 'At Store' ? 'todo' : 'now', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? 'now' : 'todo', sub: liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
+    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
   ]
   const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
   const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
@@ -119,7 +119,7 @@ function UsDetail() {
           {active && c.jo_id && canDo(role, 'us.progress') && c.status !== 'At Vendor' && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
           {active && c.jo_id && canDo(role, 'ro.create') && !done && c.status !== 'At Vendor' && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
-          {c.svc === 'SVC' && done && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
+          {c.svc === 'SVC' && done && c.status !== 'WPT' && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
@@ -174,7 +174,7 @@ function UsDetail() {
             </div>}
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
-          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks.</Alert> : <>
+          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
             <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
           <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages, pgCat?.weights)}%${pgCat ? ` (bobot ${pgCat.name})` : ' (rata-rata)'}`}</p>

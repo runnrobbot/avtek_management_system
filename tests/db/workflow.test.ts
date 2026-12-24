@@ -725,9 +725,12 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     await prog('WPT'); expect(await comp()).toBe('WPT')
     await fails(t.rpc(u.ppic_workshop, 'progress_set_category', ['us', id.comp, null]).then(async () => t.rpc(u.ppic_workshop, 'progress_set_category', ['us', id.comp, (await t.sql('select id from public.progress_categories limit 1'))[0].id])), /tidak dapat diubah pada status WPT/)
     expect(await t.as(u.ppic_workshop, `select id from public.v_production_progress where kind = 'us' and id = $1`, [id.comp])).toEqual([])
-    expect((await t.as<{ id: string }>(u.store, `select id from public.do_us_options('')`)).map((x) => x.id)).toContain(id.comp)
-    await prog('WSP')
+    // 0128: selama WPT, DO tidak dapat dibuat, tidak tampil di pilihan, dan yang sudah diajukan tidak dapat disetujui
+    const opts = async () => (await t.as<{ id: string }>(u.store, `select id from public.do_us_options('')`)).map((x) => x.id)
+    expect(await opts()).not.toContain(id.comp); await fails(t.rpc(u.store, 'do_create', doArgs), /masih WPT.*belum dapat dibuat/)
+    await prog('WSP'); expect(await opts()).toContain(id.comp)
     const d2 = await t.rpc<string>(u.store, 'do_create', doArgs)
+    await prog('WPT'); await fails(t.rpc(u.maintenance_manager, 'do_decide', [d2, 'Approved', '']), /masih WPT.*belum dapat disetujui/); await prog('WSP')
     // hasil SVC berubah selama DO menunggu: approval ditolak sistem
     await t.sql(`update public.us_components set svc = 'U/S' where id = $1`, [id.comp])
     await fails(t.rpc(u.maintenance_manager, 'do_decide', [d2, 'Approved', '']), /tidak dapat dikirim sebagai serviceable/)
