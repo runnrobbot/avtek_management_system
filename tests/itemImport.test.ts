@@ -38,6 +38,14 @@ describe('Import item dokumen dari Excel', () => {
     expect(r[0]).toMatchObject({ expiry: '2026-12-31', status: 'Hold' }); expect(r[1].error).toMatch(/EXP\. DATE tidak dikenali/)
     expect([priceOf('1500'), priceOf('1,500,000.50'), priceOf('1.500,50'), priceOf('12,5'), priceOf('Rp 2.000.000'), priceOf('USD 10.25'), priceOf('x')]).toEqual([1500, 1500000.5, 1500.5, 12.5, 2000000, 10.25, null])
   })
+  it('Saldo Awal: header QTY dan QTY (ALT PN) menjadi dua baris; form lain mengabaikannya', () => {
+    const F: ItemField[] = [...SO, 'alt_pn', 'alt_qty']
+    const rows = [['PART NUMBER', 'ALT PN', 'QTY', 'QTY ( ALT PN )', 'RACK'], ['A-1', 'B-1', '3', '5', 'R1'], ['A-2', 'B-2', '0', '4', ''], ['A-3', '-', '2', '-', ''], ['A-4', '', '1', '2', ''], ['A-5', 'B-5', '1', 'dua', ''], ['A-6', 'X\nY', '0', '1', ''], ['A-7', 'B-7', '0', '0', '']]
+    const r = planItems(rows, 0, mapItemHeader(rows[0], F).idx)
+    expect(r.filter((x) => !x.error).map((x) => [x.line, x.pn, x.qty, !!x.alt, x.rack])).toEqual([[2, 'A-1', 3, false, 'R1'], [2, 'B-1', 5, true, 'R1'], [3, 'B-2', 4, true, ''], [4, 'A-3', 2, false, ''], [5, 'A-4', 1, false, '']])
+    expect(r.filter((x) => x.error).map((x) => [x.line, !!x.alt])).toEqual([[5, true], [6, false], [7, true], [8, false]])
+    expect(planItems(rows, 0, mapItemHeader(rows[0], RQ).idx).some((x) => x.alt)).toBe(false)
+  })
   it('template: kolom sesuai form + sheet petunjuk; hasil import mengganti baris kosong', () => {
     const t = itemTemplate(['pn', 'qty', 'uom'], 'RQ')
     expect(t[0].rows[0]).toEqual(['PART NUMBER', 'QTY', 'UOM']); expect(t[1].name).toBe('Petunjuk')

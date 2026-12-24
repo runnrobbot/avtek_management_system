@@ -1125,5 +1125,8 @@
 "Waiting Payment",
 "Waiting Shipment",
 "Man hours plan (total)",
-"AWB {0}:"
+"AWB {0}:",
+"ALT QTY",
+"QTY PN ALT",
+"QTY (ALT.PN)"
 ]

@@ -14,7 +14,7 @@ export const STOCK_COLS: { field: StockField; header: string; aliases: string[];
   { field: 'pn', header: 'PART NUMBER', aliases: ['PN', 'P/N', 'PART NO', 'PART NO.'], required: true, help: 'PN OEM.' },
   { field: 'qty', header: 'QTY. (PN.)', aliases: ['QTY', 'QTY PN', 'QTY OEM', 'QUANTITY', 'JUMLAH'], required: true, help: 'Qty PN OEM.' },
   { field: 'alt_pn', header: 'ALT. PART NUMBER', aliases: ['ALT PN', 'ALT P/N', 'ALTERNATE', 'ALTERNATE PN', 'PN ALT'], help: 'PN alternate.' },
-  { field: 'alt_qty', header: 'QTY. (ALT.PN)', aliases: ['QTY ALT', 'QTY ALT PN', 'QTY ALTERNATE'], help: 'Qty PN alternate (stok tercatat pada PN alternate).' },
+  { field: 'alt_qty', header: 'QTY. (ALT.PN)', aliases: ['QTY ALT', 'QTY ALT PN', 'QTY ALTERNATE', 'QTY PN ALT', 'ALT QTY'], help: 'Qty PN alternate (stok tercatat pada PN alternate).' },
   { field: 'description', header: 'DESCRIPTION', aliases: ['DESC', 'NAMA', 'NAMA BARANG'], help: 'Dipakai bila PN didaftarkan baru ke Master.' },
   { field: 'sn', header: 'SERIAL NUMBER', aliases: ['SN', 'S/N', 'SERIAL NO', 'SERIAL'], help: 'S/N lot.' },
   { field: 'uom', header: 'UOM', aliases: ['UNIT', 'SATUAN'], help: 'Satuan dari daftar UOM (Each, Kit, Liter, Galon, ...; singkatan EA/LTR/GAL diterima). Stok dicatat per PN + UOM; kosong = UOM Master PN.' },

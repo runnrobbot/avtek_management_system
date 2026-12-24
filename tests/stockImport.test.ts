@@ -16,6 +16,9 @@ describe('import stok awal (rekap INVENTORY STOCK)', () => {
     expect(f.sheet.name).toBe('STOK'); expect(f.row).toBe(1); expect(f.idx.pn).toBe(1); expect(f.idx.rack).toBe(3); expect(f.idx.alt_qty).toBe(-1)
     expect(findStockSheet([{ name: 'A', rows: [['PN', 'DESCRIPTION']] }])).toBeNull()
   })
+  it('header QTY dan QTY (ALT PN) dikenali', () => {
+    expect(findStockSheet([{ name: 'A', rows: [['PART NUMBER', 'ALT PN', 'QTY', 'QTY ( ALT PN )']] }])!.idx).toMatchObject({ pn: 0, alt_pn: 1, qty: 2, alt_qty: 3 })
+  })
   it('angka, tanggal (seri Excel & teks), kategori dari TYPE, beberapa PN alternate dalam satu sel', () => {
     expect([qtyOf('4'), qtyOf('1,5'), qtyOf('-'), qtyOf('1.000'), qtyOf('abc'), qtyOf('-2')]).toEqual([4, 1.5, 0, 1000, null, null])
     expect([dateOf('46063'), dateOf('2026-12-31'), dateOf('31/12/2026'), dateOf('5-Mar-27'), dateOf('Feb-27'), dateOf('-'), dateOf('31/02/2026'), dateOf('kemarin')])

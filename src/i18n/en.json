@@ -3259,5 +3259,18 @@
 "DO terbit": "DO issued",
 "DO lama ini sudah memotong stok: PN, Qty, dan UOM terkunci.": "This older DO already reduced stock: PN, Qty, and UOM are locked.",
 "Jalankan migration 0124 sampai 0128 terlebih dahulu.": "Run migrations 0124 to 0128 first.",
-"PN, Qty, UOM, dan jumlah item DO lama yang sudah memotong stok tidak dapat diubah.": "PN, Qty, UOM, and the number of items cannot be changed on an older DO that already reduced stock."
+"PN, Qty, UOM, dan jumlah item DO lama yang sudah memotong stok tidak dapat diubah.": "PN, Qty, UOM, and the number of items cannot be changed on an older DO that already reduced stock.",
+"Cetak / Simpan PDF": "Print / Save PDF",
+"Isian contoh": "Sample data",
+"Kosong": "Blank",
+"Pilih form": "Choose a form",
+"Preview Form": "Form Preview",
+"Tampilan cetak semua form, dengan isian contoh atau kosong. Tidak ada data yang disimpan.": "Print layout of every form, with sample data or blank. Nothing is saved.",
+"ALT. PART NUMBER berisi lebih dari satu PN; pisahkan per baris": "ALT. PART NUMBER contains more than one PN; split them into rows",
+"Opsional; PN alternate, wajib bila QTY (ALT.PN) diisi.": "Optional; alternate PN, required when QTY (ALT.PN) is filled.",
+"Opsional; qty PN alternate, menjadi baris tersendiri pada PN alternate. QTY boleh 0 bila kolom ini diisi.": "Optional; alternate PN qty, becomes its own line on the alternate PN. QTY may be 0 when this column is filled.",
+"PN alternate dari {0}.": "Alternate PN of {0}.",
+"QTY (ALT.PN) diisi tetapi ALT. PART NUMBER kosong": "QTY (ALT.PN) is filled but ALT. PART NUMBER is empty",
+"Qty ALT.PN tidak valid ({0})": "Invalid ALT.PN qty ({0})",
+"Satu baris boleh berisi QTY dan QTY (ALT.PN); qty PN alternate menjadi baris tersendiri pada PN alternate.": "One row may contain QTY and QTY (ALT.PN); the alternate PN qty becomes its own line on the alternate PN."
 }

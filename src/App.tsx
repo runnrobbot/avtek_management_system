@@ -46,6 +46,7 @@ const Audit = lazy(() => import('@/pages/admin/Audit'))
 const Users = lazy(() => import('@/pages/admin/Users'))
 const Numbering = lazy(() => import('@/pages/admin/Numbering'))
 const ProgressWeights = lazy(() => import('@/pages/admin/ProgressWeights'))
+const FormPreview = lazy(() => import('@/pages/admin/FormPreview'))
 const Profile = lazy(() => import('@/pages/admin/Profile'))
 const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
@@ -109,6 +110,7 @@ function Gate() {
           <Route path="/admin/users" element={g('admin', <Users />)} />
           <Route path="/admin/numbering" element={g('admin', <Numbering />)} />
           <Route path="/admin/progress-weights" element={g('admin', <ProgressWeights />)} />
+          <Route path="/admin/forms" element={g('admin', <FormPreview />)} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<PageBody><StatusPage code={404} /></PageBody>} />
         </Routes>

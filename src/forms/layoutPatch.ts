@@ -20,6 +20,9 @@ function sqLeadRemarks(L: any) {
   return { ...L, area: { ...L.area, c2: L.area.c2 + 1, ref: 'B1:K' + L.area.r2 }, cols, cells, styles }
 }
 
+/* SQ: blok hitam pekat di kanan dan bawah kotak total (warna isi sel template) dihapus (Firman 24 Des). */
+const sqNoBlack = (L: any) => ({ ...L, styles: Object.fromEntries(Object.entries<any>(L.styles).map(([k, s]) => [k, s.fill === '#000000' ? { ...s, fill: undefined } : s])) })
+
 /* RN: salah ketik template "Identifiaction/Unserviceable Tag" (J29) → "Identification/Unserviceable Tag" (Firman 19 Des). */
 const rnFix = (L: any) => ({ ...L, cells: L.cells.map((c: any) => (c.a === 'J29' && c.t === 'Identifiaction/Unserviceable Tag' ? { ...c, t: 'Identification/Unserviceable Tag' } : c)) })
 
@@ -90,4 +93,4 @@ function doTearDown(L: any) {
   return { ...L, cells: [...L.cells.filter((c: any) => !drop.includes(c.a)), ...moved] }
 }
 
-export const LAYOUTS: Record<string, any> = { ...RAW, DO: doTearDown(RAW.DO), JO: joR1(RAW.JO), SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }
+export const LAYOUTS: Record<string, any> = { ...RAW, DO: doTearDown(RAW.DO), JO: joR1(RAW.JO), SQ: sqNoBlack(sqLeadRemarks(RAW.SQ)), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }

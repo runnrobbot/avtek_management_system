@@ -5,7 +5,7 @@ import { PL_CATEGORIES, type MTPrint, type PLPrint } from '@/forms/dto'
 
 export interface DocPage { node: ReactNode; margins: { l: number; r: number; t: number; b: number }; zoom: number; key: string; codeUp?: number
   /** Kode form sejajar garis kiri kotak form (bukan pinggir area cetak). */ codeAtBox?: boolean }
-export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean }
+export interface DocBuild { title: string; code: string; fileName: string; pages: DocPage[]; note?: string; draft?: boolean; /** Tanda air pengganti DRAFT (mis. CONTOH di Preview Form). */ mark?: string }
 
 const F = 'Arial, "Liberation Sans", Helvetica, sans-serif'
 const bd = '1px solid #000'
@@ -87,7 +87,7 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
 }
 
 /* ---------- kertas A4 ---------- */
-export function Paper({ page, preview, idx, total, draft, code }: { page: DocPage; preview?: boolean; idx: number; total: number; draft?: boolean; code?: string }) {
+export function Paper({ page, preview, idx, total, mark, code }: { page: DocPage; preview?: boolean; idx: number; total: number; mark?: string; code?: string }) {
   const m = page.margins
   return (
     <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
@@ -96,11 +96,11 @@ export function Paper({ page, preview, idx, total, draft, code }: { page: DocPag
         {code && page.codeAtBox && <div style={{ fontFamily: F, fontSize: `${8 / page.zoom}pt`, color: '#000', marginTop: 4 - (page.codeUp ?? 0) / page.zoom, textAlign: 'left' }}>Form {code}</div>}</div>
       {/* kode form AT di luar kotak form, kiri bawah, seragam untuk semua form */}
       {code && !page.codeAtBox && <div style={{ fontFamily: F, fontSize: '8pt', color: '#000', marginTop: 4 - (page.codeUp ?? 0), textAlign: 'left' }}>Form {code}</div>}
-      {draft && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>DRAFT</div>}
+      {mark && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', fontSize: 120, fontWeight: 800, color: 'rgba(200,48,44,0.08)', transform: 'rotate(-30deg)', fontFamily: F }}>{mark}</div>}
       {preview && total > 1 && <div style={{ position: 'absolute', right: 8, bottom: 4, fontSize: 10, color: '#94a3b8' }}>Halaman {idx + 1}/{total}</div>}
     </section>
   )
 }
 export function Pages({ doc, preview }: { doc: DocBuild; preview?: boolean }) {
-  return <>{doc.pages.map((p, i) => <div key={i} style={{ marginBottom: preview ? 16 : 0 }}><Paper page={p} preview={preview} idx={i} total={doc.pages.length} draft={doc.draft} code={/^AT-/.test(doc.code) ? doc.code : undefined} /></div>)}</>
+  return <>{doc.pages.map((p, i) => <div key={i} style={{ marginBottom: preview ? 16 : 0 }}><Paper page={p} preview={preview} idx={i} total={doc.pages.length} mark={doc.mark ?? (doc.draft ? 'DRAFT' : undefined)} code={/^AT-/.test(doc.code) ? doc.code : undefined} /></div>)}</>
 }

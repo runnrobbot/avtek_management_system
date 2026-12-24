@@ -1,21 +1,23 @@
 /**
- * Import item dokumen (RQ/SQ, MT, DO, RN US Component, Saldo Awal) dari Excel / CSV.
+ * Import item dokumen (RQ/SQ, MT, DO, Saldo Awal) dari Excel / CSV.
  * Judul kolom dicari di 20 baris teratas setiap sheet dan dicocokkan lewat nama/alias (huruf besar-kecil, spasi, titik,
  * garis miring diabaikan). Wajib: PART NUMBER dan QTY. Setiap baris lalu dicocokkan ke Master Part Number oleh form.
  */
-import { capOf, categoryOf } from '@/lib/masterSheet'
-import { dateOf, qtyOf } from '@/lib/stockImport'
+import { categoryOf } from '@/lib/masterSheet'
+import { dateOf, qtyOf, splitPns } from '@/lib/stockImport'
 import { knownUoms, matchUom } from '@/lib/uom'
 import type { MatCategory } from '@/lib/types'
 import type { SheetSpec, SheetTable } from '@/lib/xlsx'
 
-export type ItemField = 'pn' | 'description' | 'qty' | 'uom' | 'sn' | 'unit_price' | 'cond' | 'tat' | 'remarks' | 'section' | 'cost_price' | 'markup_pct'
-  | 'category' | 'manufacturer' | 'condition' | 'expiry' | 'batch' | 'store' | 'rack' | 'status' | 'conform' | 'decision' | 'insp_note'
+export type ItemField = 'pn' | 'description' | 'qty' | 'alt_pn' | 'alt_qty' | 'uom' | 'sn' | 'unit_price' | 'cond' | 'tat' | 'remarks' | 'section' | 'cost_price' | 'markup_pct'
+  | 'category' | 'manufacturer' | 'condition' | 'expiry' | 'batch' | 'store' | 'rack' | 'status'
 
 export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; help: string; example: string }> = {
   pn: { header: 'PART NUMBER', aliases: ['PN', 'P/N', 'PART NO', 'PARTNUMBER'], help: 'Wajib. Dicocokkan ke Master Part Number (huruf besar-kecil diabaikan).', example: '23081-018' },
   description: { header: 'DESCRIPTION', aliases: ['DESC', 'NAMA BARANG', 'NAMA', 'DESCRIPTION ITEM', 'ITEM'], help: 'PN terdaftar: diambil dari Master. PN belum terdaftar: wajib diisi.', example: 'FILTER ELEMENT' },
-  qty: { header: 'QTY', aliases: ['QUANTITY', 'JUMLAH', 'QTY REQUEST', 'QTY.'], help: 'Wajib, lebih dari 0.', example: '2' },
+  qty: { header: 'QTY', aliases: ['QUANTITY', 'JUMLAH', 'QTY REQUEST', 'QTY.', 'QTY PN', 'QTY OEM'], help: 'Wajib, lebih dari 0.', example: '2' },
+  alt_pn: { header: 'ALT. PART NUMBER', aliases: ['ALT PN', 'ALT P/N', 'ALTERNATE', 'ALTERNATE PN', 'PN ALT'], help: 'Opsional; PN alternate, wajib bila QTY (ALT.PN) diisi.', example: '' },
+  alt_qty: { header: 'QTY (ALT.PN)', aliases: ['QTY ALT', 'QTY ALTERNATE', 'QTY PN ALT', 'ALT QTY'], help: 'Opsional; qty PN alternate, menjadi baris tersendiri pada PN alternate. QTY boleh 0 bila kolom ini diisi.', example: '' },
   uom: { header: 'UOM', aliases: ['UNIT', 'SATUAN', 'UOM.'], help: 'Kosong = UOM Master PN (PN baru: Each). Singkatan EA, LTR, GAL, KG, FT, M dikenali.', example: 'Each' },
   sn: { header: 'SERIAL NUMBER', aliases: ['SN', 'S/N', 'SERIAL NO', 'SERIAL'], help: 'Opsional.', example: '' },
   unit_price: { header: 'UNIT PRICE', aliases: ['PRICE', 'HARGA', 'HARGA SATUAN', 'UNITPRICE'], help: 'Opsional; angka dalam mata uang dokumen.', example: '1500' },
@@ -33,9 +35,6 @@ export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; h
   store: { header: 'LOCATION STORE', aliases: ['STORE', 'STORE LOCATION', 'STORE_LOCATION', 'LOCATION', 'LOKASI'], help: 'Opsional.', example: '' },
   rack: { header: 'LOCATION RACK', aliases: ['RACK', 'RAK'], help: 'Opsional.', example: '' },
   status: { header: 'STATUS', aliases: ['LOT STATUS'], help: 'Opsional: Available (bawaan) atau Hold.', example: '' },
-  conform: { header: 'CONFORM', aliases: ['SESUAI'], help: 'Y atau N. Kosong = Y.', example: '' },
-  decision: { header: 'HASIL INSPEKSI', aliases: ['INSPEKSI', 'INSPECTION', 'KEPUTUSAN INSPEKSI'], help: 'Accept, Hold, atau Reject. Kosong = dipilih di form sebelum RN disimpan.', example: '' },
-  insp_note: { header: 'CATATAN INSPEKSI', aliases: ['INSPECTION NOTE'], help: 'Wajib bila hasil inspeksi Hold atau Reject.', example: '' },
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '')
@@ -70,19 +69,20 @@ export function priceOf(v: string): number | null {
 export interface ItemRow {
   line: number; pn: string; qty: number; description: string; uom: string; sn: string; unit_price: number | null; cond: string; tat: string; remarks: string
   section: string; cost_price: number | null; markup_pct: number | null; category: MatCategory | ''; manufacturer: string; condition: string; expiry: string
-  batch: string; store: string; rack: string; status: 'Available' | 'Hold'; conform: boolean; decision: '' | 'Accepted' | 'Hold' | 'Rejected'; insp_note: string; error?: string; warn?: string
+  batch: string; store: string; rack: string; status: 'Available' | 'Hold'; /** Baris qty PN alternate (QTY ALT.PN). */ alt?: boolean; error?: string; warn?: string
 }
 
-/** Baris data di bawah judul → item. Baris tanpa PN & qty dilewati; error = baris ditolak (ditampilkan di preview). */
+/** Baris data di bawah judul → item. QTY (ALT.PN) > 0 menambah satu baris pada PN alternate. Baris tanpa PN & qty dilewati; error = baris ditolak (ditampilkan di preview). */
 export function planItems(rows: string[][], headRow: number, idx: Record<ItemField, number>): ItemRow[] {
   const out: ItemRow[] = []; const uoms = knownUoms()
   rows.slice(headRow + 1).forEach((r, k) => {
     const g = (f: ItemField) => (idx[f] !== undefined && idx[f] >= 0 ? (r[idx[f]] ?? '').trim() : '')
-    if (!g('pn') && !g('qty') && !g('description')) return
+    if (!g('pn') && !g('qty') && !g('alt_qty') && !g('description')) return
     const errs: string[] = []; const warns: string[] = []
-    const qty = qtyOf(g('qty'))
+    const qty = qtyOf(g('qty')), altQty = qtyOf(g('alt_qty')); const onlyAlt = qty === 0 && !!altQty
     if (!g('pn')) errs.push('Part Number kosong')
-    if (qty === null || !(qty > 0)) errs.push(`Qty tidak valid (${g('qty') || 'kosong'})`)
+    if (altQty === null) errs.push(`Qty ALT.PN tidak valid (${g('alt_qty')})`)
+    if (!onlyAlt && (qty === null || !(qty > 0))) errs.push(`Qty tidak valid (${g('qty') || 'kosong'})`)
     const u = g('uom'); const uom = u ? matchUom(uoms, u) ?? u : ''
     if (u && !matchUom(uoms, u)) warns.push(`UOM "${u}" tidak ada di daftar UOM (tetap dipakai seperti diketik)`)
     const num = (f: ItemField) => { const v = g(f); if (!v) return null; const n = priceOf(v); if (n === null) errs.push(`${ITEM_COLS[f].header} bukan angka (${v})`); return n }
@@ -91,17 +91,19 @@ export function planItems(rows: string[][], headRow: number, idx: Record<ItemFie
     const cat = g('category') ? categoryOf(g('category')) : null
     if (g('category') && !cat) warns.push(`Kategori "${g('category')}" tidak dikenali (dikosongkan)`)
     const st = g('status').toLowerCase()
-    const conf = g('conform') ? capOf(g('conform')) : true; if (conf === null) errs.push(`CONFORM harus Y atau N (${g('conform')})`)
-    const ins = g('decision').toLowerCase(); const decision = !ins ? '' as const : /^accept(ed)?$/.test(ins) ? 'Accepted' as const : /^hold$/.test(ins) ? 'Hold' as const : /^reject(ed)?$/.test(ins) ? 'Rejected' as const : null
-    if (decision === null) errs.push(`HASIL INSPEKSI harus Accept, Hold, atau Reject (${g('decision')})`)
-    if ((decision === 'Hold' || decision === 'Rejected') && !g('insp_note')) errs.push('CATATAN INSPEKSI wajib untuk Hold / Reject')
-    out.push({
+    const row: ItemRow = {
       line: headRow + k + 2, pn: g('pn'), qty: qty ?? 0, description: g('description'), uom, sn: g('sn'),
       unit_price: num('unit_price'), cond: g('cond').toUpperCase(), tat: g('tat'), remarks: g('remarks'), section: g('section'), cost_price: num('cost_price'), markup_pct: num('markup_pct'),
       category: cat ?? '', manufacturer: g('manufacturer'), condition: g('condition'), expiry: exp ?? '', batch: g('batch'), store: g('store'), rack: g('rack'),
-      status: st === 'hold' ? 'Hold' : 'Available', conform: conf ?? true, decision: decision ?? '', insp_note: g('insp_note'),
+      status: st === 'hold' ? 'Hold' : 'Available',
       ...(errs.length ? { error: errs.join('; ') } : {}), ...(warns.length ? { warn: warns.join('; ') } : {}),
-    })
+    }
+    if (!onlyAlt) out.push(row)
+    if (altQty) {
+      const alts = splitPns(g('alt_pn')); const bad = alts.length === 1 ? '' : alts.length ? 'ALT. PART NUMBER berisi lebih dari satu PN; pisahkan per baris' : 'QTY (ALT.PN) diisi tetapi ALT. PART NUMBER kosong'
+      const error = [bad, onlyAlt ? row.error : ''].filter(Boolean).join('; ') || row.error
+      out.push({ ...row, pn: alts.join(', '), qty: altQty, alt: true, warn: [`PN alternate dari ${row.pn || '-'}.`, row.warn].filter(Boolean).join(' '), error })
+    }
   })
   return out
 }

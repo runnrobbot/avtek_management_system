@@ -56,7 +56,7 @@ function NewOpening({ onClose, onDone }: { onClose: () => void; onDone: () => vo
             <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
           </div>))}</div>
         <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button>
-          <ItemImportButton title="Saldo Awal" fields={['pn', 'description', 'qty', 'uom', 'sn', 'batch', 'condition', 'expiry', 'store', 'rack', 'status']} rule="required"
+          <ItemImportButton title="Saldo Awal" fields={['pn', 'description', 'qty', 'alt_pn', 'alt_qty', 'uom', 'sn', 'batch', 'condition', 'expiry', 'store', 'rack', 'status']} rule="required"
             onAdd={(its) => setLines((x) => mergeImported(x, (l) => !l.pn, its.map(({ row: r, pn: p }): Line => ({ pn: p, qty: r.qty, uom: r.uom || p!.uom, sn: r.sn, batch_lot: r.batch, condition: r.condition || 'NEW', expiry_date: r.expiry, store_location: r.store, rack: r.rack, status: r.status }))))} /></div>
         {err && <Alert kind="error">{err}</Alert>}
       </div>

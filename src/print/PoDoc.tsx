@@ -50,6 +50,7 @@ const price = (n: number) => { const s = String(Math.round(n * 10000) / 10000); 
 /** fit = jumlah karakter yang muat pada ukuran huruf normal; angka panjang (mis. IDR milyaran) dikecilkan agar tidak keluar garis kolom. */
 function Amt({ cur, v, unit, bold, fit = 16 }: { cur: string; v: number; unit?: boolean; bold?: boolean; fit?: number }) {
   const t = v === 0 && !unit ? '-' : unit ? price(v) : num(v, 2)
+  if (!cur) return null   // form kosong (Preview Form): kolom harga dibiarkan kosong
   const n = cur.length + 2 + t.length
   return <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4, fontWeight: bold ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', fontSize: n > fit ? `${Math.max(0.6, fit / n)}em` : undefined }}><span>{cur}</span><span>{t}</span></div>
 }
