@@ -3254,5 +3254,10 @@
 "{0} item dari {1} PO/RO dalam {2} pengiriman {3}": "{0} items from {1} PO/RO in {2} {3} shipment(s)",
 "Isian yang digabung": "Merged entries",
 "Semua isian Exim untuk PO/RO yang sama. Mengubah data dilakukan per isian.": "All Exim entries for the same PO/RO. Data is edited per entry.",
-"lihat di atas": "see above"
+"lihat di atas": "see above",
+"DO ditolak": "DO rejected",
+"DO terbit": "DO issued",
+"DO lama ini sudah memotong stok: PN, Qty, dan UOM terkunci.": "This older DO already reduced stock: PN, Qty, and UOM are locked.",
+"Jalankan migration 0124 sampai 0128 terlebih dahulu.": "Run migrations 0124 to 0128 first.",
+"PN, Qty, UOM, dan jumlah item DO lama yang sudah memotong stok tidak dapat diubah.": "PN, Qty, UOM, and the number of items cannot be changed on an older DO that already reduced stock."
 }

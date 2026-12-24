@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowLeft, BadgeCheck, ClipboardEdit, Download, Gauge, Plane, Plus, Truck, Wrench } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Download, Gauge, Plane, Plus, Truck, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
@@ -80,25 +80,23 @@ function UsDetail() {
     ])
     return { c, jo, ros, dos, rnNo: rn[0]?.no ?? null }
   }, [id])
-  const [review, setReview] = useState(false); const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
-  const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', target_svc: '', customer_wo: '' })   // Kode project dihapus dari tampilan (Firman 18 Des); kolom database tetap
+  const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
   const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh>; cat: string }>({ status: 'WIP', mh_actual: 0, note: '', stages: {}, cat: '' })
   const cats = useProgressCategories()
   const [sv, setSv] = useState<{ result: SvcResult; note: string; date: string }>({ result: 'SVC', note: '', date: today() })
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Komponen tidak ditemukan.')} retry={reload} /></PageBody>
   const { c, jo, ros, dos, rnNo } = data
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setReview(false); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const active = c.status !== 'Delivered'; const done = usDone(c)   // selesai: Completed, atau WPT / WSP setelah Penilaian SVC
-  const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1); const doWait = liveDo?.status === 'Pending Approval'
+  const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1)
   const steps: Step[] = [
     { label: 'Diterima (RN US)', state: 'done', sub: fmtDate(c.received_date) },
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
     { label: 'Pengerjaan', state: done || c.status === 'Delivered' ? 'done' : c.status === 'At Store' ? 'todo' : 'now', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
+    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo?.no },
   ]
-  const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
   const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
   const cat = c.progress_category_id ? cats.byId.get(c.progress_category_id) ?? null : null
   const pgCat = pg.cat ? cats.byId.get(pg.cat) ?? null : null
@@ -114,12 +112,10 @@ function UsDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{c.description}<StatusBadge value={c.status} /></span>} crumbs={[{ label: 'US Component', to: '/us' }, { label: `${c.pn} / ${c.sn || '-'}` }]} subtitle={`${c.customer_name} · ${c.civ_mil}`}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/us')}>Daftar</Button>
-          {active && canDo(role, 'us.review') && <Button v="secondary" icon={ClipboardEdit} onClick={openReview}>Review / scope</Button>}
           {active && !c.jo_id && canDo(role, 'jo.create') && <Button icon={Wrench} onClick={() => nav(`/jo/new?us=${c.id}`)}>Terbitkan JO</Button>}
           {active && c.jo_id && canDo(role, 'us.progress') && c.status !== 'At Vendor' && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
-          {active && c.jo_id && canDo(role, 'ro.create') && !done && c.status !== 'At Vendor' && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
-          {c.svc === 'SVC' && done && c.status !== 'WPT' && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
+          {c.svc === 'SVC' && done && c.status !== 'WPT' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
@@ -144,7 +140,7 @@ function UsDetail() {
         </Card>}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Repair Order" pad={false}>{ros.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Tidak ada.</p> : <ul className="divide-y divide-ink-100">{ros.map((r) => <li key={r.id}><Link to={`/purchasing/ro/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{r.no}</span><span className="text-xs text-ink-500">{r.vendor_name}</span><Badge className="ml-auto">{r.status}</Badge></Link></li>)}</ul>}</Card>
-          <Card title="Delivery Order" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum dikirim.</p> : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{d.no}</span><Badge>{d.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>
+          <Card title="Delivery Order" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum dikirim.</p> : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px]">{d.no}</span>{d.status === 'Rejected' && <Badge tone="red">Ditolak</Badge>}<span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>
         </div>
         {c.jo_id && <MaterialUsage joId={c.jo_id} />}
         <RelatedPdr by="us" id={c.id} />
@@ -152,17 +148,6 @@ function UsDetail() {
         <AuditTrail docType="us" docId={c.id} />
       </PageBody>
 
-      <Modal open={review} onClose={() => setReview(false)} size="lg" title="Review komponen (PPIC & Engineering)"
-        footer={<><Button v="secondary" onClick={() => setReview(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(() => rpc('us_review', { p_id: c.id, p: { ...rv, target_svc: rv.target_svc || null } }), 'Review disimpan.')}>Simpan</Button></>}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Cap / No Cap">{(fid) => <select id={fid} className="input" value={rv.capability} onChange={(e) => setRv({ ...rv, capability: e.target.value })}><option>Review</option><option>Capable</option><option>No Cap</option></select>}</Field>
-          <Field label="Manual book">{(fid) => <input id={fid} className="input" value={rv.manual_ref} onChange={(e) => setRv({ ...rv, manual_ref: e.target.value })} placeholder="CMM 32-40-08, Rev. 15" />}</Field>
-          <Field label="Shop">{(fid) => <input id={fid} className="input" value={rv.shop} onChange={(e) => setRv({ ...rv, shop: e.target.value })} placeholder="Brake" />}</Field>
-          <Field label="Scope">{(fid) => <input id={fid} className="input" value={rv.scope} onChange={(e) => setRv({ ...rv, scope: e.target.value })} placeholder="Repair / Overhaul / Test" />}</Field>
-          <Field label="Target SVC">{(fid) => <input id={fid} type="date" className="input" value={rv.target_svc} onChange={(e) => setRv({ ...rv, target_svc: e.target.value })} />}</Field>
-          <Field label="WO customer">{(fid) => <input id={fid} className="input" value={rv.customer_wo} onChange={(e) => setRv({ ...rv, customer_wo: e.target.value })} />}</Field>
-        </div>
-      </Modal>
       <Modal open={prog} onClose={() => setProg(false)} size="lg" title="Update progress pengerjaan"
         footer={<><Button v="secondary" onClick={() => setProg(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(saveProg, 'Progress diperbarui.')}>Simpan</Button></>}>
         <div className="space-y-3">

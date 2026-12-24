@@ -248,7 +248,7 @@ function RoDetail() {
         </Card>
         <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
-          : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span><Badge>{d.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
+          : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span>{d.status === 'Rejected' && <Badge tone="red">Ditolak</Badge>}<span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
         <EximPanel doc="ro" id={r.id} />
         <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} />
         <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />

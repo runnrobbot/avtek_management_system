@@ -254,14 +254,14 @@ export interface PickList {
 }
 export interface PickListItem { id: string; pick_list_id: string; line_no: number; mt_item_id: string | null; rn_item_id?: string | null; ref_item_id: string | null; part_number_id: string; pn: string; description: string; qty: number; uom: string; remarks: string }
 
-export type DoStatus = 'Pending Approval' | 'Approved' | 'Rejected'
+/** Approval MM untuk DO dihapus (0129): Approved = terbit; Rejected hanya DO lama yang pernah ditolak. */
+export type DoStatus = 'Approved' | 'Rejected'
 export interface DeliveryOrder {
   id: string; no: string; do_date: string; kind: 'Material' | 'US Component'; deliver_to: string; your_ref: string; our_ref: string; docs_shipped: Record<string, boolean>
   comment: string; received_by_name: string; shipped_by_name: string; shipped_by?: string; us_component_id: string | null; created_at: string
   your_ref_date: string | null; our_ref_date: string | null; note?: string
   /** Tanggal barang diterima customer ("Date :" di atas Received by). */ received_date?: string | null
-  /** Approval MM (0123); DO sebelum migrasi = Approved tanpa approved_at. */
-  status: DoStatus; approved_by_name: string | null; approved_at: string | null; approval_note: string
+  status: DoStatus; approval_note: string
   /** DO ke vendor untuk RO (jenis Material). */
   ro_id: string | null
 }

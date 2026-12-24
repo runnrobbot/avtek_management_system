@@ -34,8 +34,6 @@ describe('Modul Sales selalu aktif', () => {
     const row = await t.one(u.store, 'select kind, deliver_to, your_ref, us_component_id from public.delivery_orders where id = $1', [d])
     expect(row).toEqual({ kind: 'US Component', deliver_to: 'PT. Customer US', your_ref: 'WO-77', us_component_id: comp })
     expect(await t.one(u.store, 'select pn, sn, qty::int, uom from public.do_items where do_id = $1', [d])).toEqual({ pn: 'HC-B3TN-3D', sn: 'SN-9', qty: 1, uom: 'Each' })
-    expect(await opts(u.store)).toEqual([])   // DO menunggu approval: komponen tidak ditawarkan lagi
-    await t.rpc(u.maintenance_manager, 'do_decide', [d, 'Approved', ''])
     expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [comp])).status).toBe('Delivered')
     expect(await opts(u.store)).toEqual([])
     await fails(t.rpc(u.store, 'do_create', [{ us_component_id: comp }, []]), /sudah dikirim/)
