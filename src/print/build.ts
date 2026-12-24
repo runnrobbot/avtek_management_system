@@ -19,7 +19,7 @@ export const RN_REV = '(Dec 16,2026)'
 /** Tanggal revisi template MT, dicetak permanen di samping kode form. */
 export const MT_REV = '(04 Dec 2026)'
 /** Revisi template JO, PDR, dan Pick List; dicetak permanen di samping kode form (Firman 21 Des). */
-export const JO_REV = '(23 Oct 2026)'
+export const JO_REV = 'R1 (23 Oct 2026)'
 export const PDR_REV = '(05 Jun 2024)'
 export const PL_REV = 'R1 (04 Dec 2026)'
 /** Bingkai luar form + kode form di pojok kiri bawah garis bingkai (RO, Pak Donny 22 Des). */
