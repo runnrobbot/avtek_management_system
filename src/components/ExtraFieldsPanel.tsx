@@ -16,8 +16,8 @@ export interface ExtraField {
   type?: 'text' | 'date' | 'number' | 'money' | 'textarea' | 'select' | 'combo'
   options?: string[]
 }
-export function ExtraFieldsPanel({ title = 'Isian tambahan', fields, values, canEdit, save, onSaved, currency = 'IDR' }: {
-  title?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string
+export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.', fields, values, canEdit, save, onSaved, currency = 'IDR' }: {
+  title?: string; subtitle?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string
   save: (v: Record<string, string>) => { fn: string; args: Record<string, unknown> }; onSaved: () => void
 }) {
   const toast = useToast(); const act = useAction()
@@ -50,7 +50,7 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', fields, values, can
   if (!fields.length) return null
   return (
     <>
-      <Card title={<span className="inline-flex items-center gap-2"><ListPlus size={15} />{title}</span>} subtitle="Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail."
+      <Card title={<span className="inline-flex items-center gap-2"><ListPlus size={15} />{title}</span>} subtitle={subtitle}
         actions={canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={() => { setV(init()); setErr(null); setOpen(true) }}>Ubah</Button>}>
         <KVGrid>{fields.map((f) => <KV key={f.key} k={f.label} v={show(f)} />)}</KVGrid>
       </Card>

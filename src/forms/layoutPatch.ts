@@ -57,4 +57,27 @@ function roTotals5(L: any) {
   return { ...L, cells }
 }
 
-export const LAYOUTS: Record<string, any> = { ...RAW, SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }
+/* JO: mengikuti contoh AT-009 R1 pada "8 FORM SYSTEM (1).xlsx" (Firman 24 Des): baris 7 = 10. A/C Reg, 11. MSN, 12. A/C Hrs;
+   13. Main Request (baris 8-9) dan 14. Additional Request (baris 10-11) masing-masing satu kotak. Jumlah & tinggi baris tetap.
+   Label kolom kiri melebar sampai D ("4. Customer Order No."), nilai di F; lebar D dikurangi untuk F. */
+const JO_SHIFT = 17
+function joR1(L: any) {
+  const r1 = L.area.r1, c1 = L.area.c1; const styles = { ...L.styles }
+  const by = (a: string) => L.cells.find((c: any) => c.a === a)
+  const cols = [...L.cols]; cols[2] -= JO_SHIFT; cols[4] += JO_SHIFT
+  const put = (a: string, like: string, t: string | null, cs = 1, rs = 1, add?: Record<string, unknown>) => {
+    const src = by(like); let s = src.s
+    if (add) { s = `jo_${a}`; styles[s] = { ...styles[src.s], ...add } }
+    return { ...src, a, c: a.charCodeAt(0) - 64 - c1, r: Number(a.slice(1)) - r1, cs, rs, t, s }
+  }
+  const left = (row: number, label: string) => [put(`B${row}`, 'B5', label, 3), put(`E${row}`, 'C5', ':'), put(`F${row}`, 'D5', null)]
+  const box = { v: 'top', pt: 11 }
+  const req = (row: number, label: string) => [put(`B${row}`, 'B7', label, 3, 2, box), put(`E${row}`, 'E7', ':', 1, 2, box), put(`F${row}`, 'F7', null, 7, 2, box)]
+  const cells = L.cells.filter((c: any) => { const row = c.r + r1; return row < 5 || row > 11 || (row < 7 && c.a >= 'G') })
+  cells.push(...left(5, '  4. Customer Order No.'), ...left(6, '  5. Amend No.'), ...left(7, '  10. A/C Reg'),
+    put('G7', 'G6', '11. MSN'), put('H7', 'H6', ':'), put('I7', 'I6', null), put('J7', 'J6', '12. A/C Hrs'), put('K7', 'K6', ': '), put('L7', 'L6', null),
+    ...req(8, '  13. Main Request'), ...req(10, '  14. Additional Request'))
+  return { ...L, cols, cells, styles }
+}
+
+export const LAYOUTS: Record<string, any> = { ...RAW, JO: joR1(RAW.JO), SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }

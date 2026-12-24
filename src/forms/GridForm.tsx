@@ -47,6 +47,7 @@ function css(st: Record<string, any>): CSSProperties {
   o.verticalAlign = st.v === 'center' ? 'middle' : st.v === 'top' ? 'top' : 'bottom'
   if (st.wrap) { o.whiteSpace = 'pre-wrap'; o.wordBreak = 'break-word' } else { o.whiteSpace = 'pre'; o.overflow = 'visible' }
   if (st.ind) o.paddingLeft = 3 + st.ind * 9
+  if (st.pt) o.paddingTop = st.pt
   return o
 }
 /** Penanda teks tebal di awal baris (judul catatan, judul kelompok item). */
@@ -264,10 +265,11 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
     </div>
   })
   const overlays = overlayNode(false)
+  // form tanpa tabel item (JO): dipatok dari bawah agar tanda tangan ikut turun saat teks panjang memperlebar baris di atasnya
   const pics = Object.entries(spec.images || {}).map(([k, o]) => {
     const src = bound.images?.[k]; if (!src) return null
     const A = cellBox(o.from), B = cellBox(o.to); const w = B.x - A.x + L.cols[split(o.to).c - L.area.c1], h = o.h ?? B.y - A.y + L.rows[split(o.to).r - r1]
-    return <img key={k} data-image={k} src={src} alt="" style={{ position: 'absolute', left: A.x + 2 + (o.dx ?? 0), top: A.y - (spec.items ? bottomY0 : 0) + 2, width: w - 4, height: h - 4, objectFit: 'contain', objectPosition: 'center' }} />
+    return <img key={k} data-image={k} src={src} alt="" style={{ position: 'absolute', left: A.x + 2 + (o.dx ?? 0), ...(spec.items ? { top: A.y - bottomY0 + 2 } : { bottom: cum(RH, RH.length) - A.y - h + 2 }), width: w - 4, height: h - 4, objectFit: 'contain', objectPosition: 'center' }} />
   })
   if (!spec.items) return <div style={{ position: 'relative', width: L.widthPx, color: '#000' }}>{tbl(<tbody>{rowsOf(0, L.rows.length, 'r')}</tbody>, 'one')}{decor}{overlays}{pics}</div>
   return (

@@ -284,7 +284,7 @@ function JoDetail() {
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>
-        <ExtraFieldsPanel canEdit={canDo(role, 'jo.create')} onSaved={reload} values={j} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: v } })}
+        <ExtraFieldsPanel subtitle="A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail." canEdit={canDo(role, 'jo.create')} onSaved={reload} values={j} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: v } })}
           fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...JO_EXTRA]} />
         <ProductionProgress id={j.id} />
         <MaterialUsage joId={j.id} />
