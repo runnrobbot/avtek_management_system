@@ -50,7 +50,9 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
   ]))
   if (canRead(role, 'us', pages)) jobs.push(add('US Component Monitoring', Plane, [
     ['Komponen aktif', () => countUsActive(), '/us', 'brand'],
-    ['Awaiting parts', () => count('us_components', { status: 'Awaiting Parts' }), '/us?status=Awaiting Parts', 'amber'],
+    ['Waiting Approval', () => count('us_components', { status: 'WAP' }), '/us?status=WAP', 'amber'],
+    ['Waiting Payment', () => count('us_components', { status: 'WPT' }), '/us?status=WPT', 'amber'],
+    ['Waiting Shipment', () => count('us_components', { status: 'WSP' }), '/us?status=WSP', 'amber'],
     ['Selesai, menunggu release/DO', () => count('us_components', { status: 'Completed' }), '/us?status=Completed', 'green'],
   ]))
   if (canRead(role, 'quotation', pages)) jobs.push(add('Repair Quotation (RQ)', FileText, [

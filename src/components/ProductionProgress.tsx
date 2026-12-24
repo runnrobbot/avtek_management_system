@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { rpc } from '@/services/db'
 import { canRead, type READ } from '@/lib/roles'
+import { usDone } from '@/lib/types'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { Badge, Card, ErrorState, Skeleton } from '@/components/ui/primitives'
 import { Stepper, type Step } from '@/components/ui/anime'
@@ -30,7 +31,7 @@ export function joSteps(b: JoBlock): Step[] {
   const mtOpen = b.mts.filter((m) => !['Closed', 'Cancelled', 'Rejected'].includes(m.stage))
   const buyOpen = [...b.pos, ...b.ros].filter((d) => OPEN_DOC.includes(d.status))
   const us = b.us
-  const doneWork = us ? ['Completed', 'Delivered'].includes(us.status) || us.svc === 'SVC' : b.jo.status === 'Closed'
+  const doneWork = us ? usDone(us) || us.status === 'Delivered' || us.svc === 'SVC' : b.jo.status === 'Closed'
   const delivered = us ? us.status === 'Delivered' : b.jo.status === 'Closed'
   return [
     { label: 'JO diterbitkan', state: 'done', sub: fmtDate(b.jo.jo_date) },

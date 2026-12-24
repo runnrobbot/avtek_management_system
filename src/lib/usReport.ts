@@ -6,7 +6,7 @@ import { getLang } from '@/i18n/lang'
 import { tr } from '@/i18n/translate'
 import { toTsv, type CsvColumn } from '@/lib/csv'
 import { fmtDate } from '@/lib/format'
-import type { ProgressCategory, UsComponent, UsStatus } from '@/lib/types'
+import { usDone, type ProgressCategory, type UsComponent, type UsStatus } from '@/lib/types'
 import { colName } from '@/lib/xlsx'
 import { PALETTE, ReportSheet, writeReport, xlDate, xlDateTime, type CellStyle } from '@/lib/xlsxReport'
 import { PROD_STAGES, stageLabel, stagePct } from '@/components/ProgressChart'
@@ -19,7 +19,7 @@ export interface UsHistory { id: string; at: string; by: string; from: string | 
 export interface UsReportData { links: UsLink[]; history: UsHistory[] }
 export interface UsReportContext { today: string; now: string; by: string; period: string; filter: string; categories: Map<string, ProgressCategory>; /** alamat aplikasi (https://...) untuk link dokumen */ origin: string }
 
-const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
+const STATUSES: UsStatus[] = ['At Store', 'WIP', 'WAP', 'WPT', 'WSP', 'At Vendor', 'Completed', 'Delivered']
 /** Batas "jatuh tempo dekat" dan "progress lama tidak diperbarui" (hari). */
 const SOON = 14, STALE = 14
 const days = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 864e5)
@@ -48,7 +48,7 @@ export function usReportRows(list: UsComponent[], data: UsReportData, ctx: Pick<
   for (const h of data.history) { const p = last.get(h.id); if (!p || h.at > p.at) last.set(h.id, h) }
   return list.map((c) => {
     const k = links.get(c.id) ?? { id: c.id, ...NO_LINK }; const cat = c.progress_category_id ? ctx.categories.get(c.progress_category_id) : undefined
-    const active = c.status !== 'Completed' && c.status !== 'Delivered'; const pct = stagePct(c.production_stages, cat?.weights)
+    const active = !usDone(c) && c.status !== 'Delivered'; const pct = stagePct(c.production_stages, cat?.weights)
     const left = active && c.target_svc ? days(ctx.today, c.target_svc) : null
     const schedule: Schedule = active ? (left === null ? 'none' : left < 0 ? 'late' : left <= SOON ? 'soon' : 'ok')
       : c.target_svc && c.svc_date ? (c.svc_date <= c.target_svc ? 'done_ok' : 'done_late') : 'done'
@@ -112,7 +112,6 @@ export function usIssues(r: UsReportRow, today: string): string[] {
   if (r.schedule === 'soon') out.push(L('Target SVC sudah dekat'))
   if (!r.c.jo_id) out.push(L('Belum ada JO'))
   if (!r.c.target_svc) out.push(L('Target SVC belum diisi'))
-  if (r.c.status === 'Awaiting Parts') out.push(L('Menunggu material'))
   if (r.k.pdr_open > 0) out.push(L('Ada PDR terbuka'))
   // At Vendor: progress tidak dapat diperbarui di sistem, jadi tidak dihitung
   if (r.c.jo_id && r.c.status !== 'At Vendor' && days(r.updated ? localDay(r.updated) : r.k.jo_date ?? r.c.received_date, today) > STALE) out.push(L('Progress lama tidak diperbarui'))
@@ -221,7 +220,7 @@ const isLate = (r: UsReportRow) => r.schedule === 'late'
 function summary(rows: UsReportRow[], ctx: UsReportContext) {
   const s = new ReportSheet(L('Ringkasan')); s.widths = [32, 13, 13, 16, 13, 13, 13]
   let r = letterhead(s, L('Laporan Progress US Component'), ctx, 1, 6)
-  const act = rows.filter((x) => x.active), done = rows.filter((x) => x.c.status === 'Completed'), sent = rows.filter((x) => x.c.status === 'Delivered')
+  const act = rows.filter((x) => x.active), done = rows.filter((x) => usDone(x.c)), sent = rows.filter((x) => x.c.status === 'Delivered')
   const late = act.filter(isLate), rated = rows.filter((x) => x.schedule === 'done_ok' || x.schedule === 'done_late'), onTime = rated.filter((x) => x.schedule === 'done_ok')
   const tiles: [string, string | number, CellStyle?][] = [
     [L('Total komponen'), rows.length], [L('Masih dikerjakan'), act.length], [L('Selesai, belum dikirim'), done.length], [L('Sudah dikirim'), sent.length],
@@ -262,7 +261,7 @@ function summary(rows: UsReportRow[], ctx: UsReportContext) {
     }), [W, I, I, P, I, N, N])
   const by = (key: (x: UsReportRow) => string) => {
     const m = new Map<string, UsReportRow[]>(); for (const x of rows) { const k = key(x); const g = m.get(k); if (g) g.push(x); else m.set(k, [x]) }
-    return [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([k, x]) => { const y = x.filter((z) => z.active); return [k, x.length, y.length, avg(y), lateN(x), x.filter((z) => z.c.status === 'Completed').length, x.filter((z) => z.c.status === 'Delivered').length] })
+    return [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([k, x]) => { const y = x.filter((z) => z.active); return [k, x.length, y.length, avg(y), lateN(x), x.filter((z) => usDone(z.c)).length, x.filter((z) => z.c.status === 'Delivered').length] })
   }
   const heads = (k: string) => [k, L('Total'), L('Masih dikerjakan'), avgHead, lateHead, L('Selesai'), L('Dikirim')]; const f = [W, I, I, P, I, I, I]
   const tot = [L('Total'), rows.length, act.length, avg(act), late.length, done.length, sent.length]
@@ -371,7 +370,8 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
   const defs: [string, string][] = [
     ['Progress', L('Jumlah % tiap tahap dikali bobot jenis komponennya. Bila jenis komponen belum dipilih, progress adalah rata-rata 9 tahap.')],
     [L('Tahap terakhir'), L('Tahap paling akhir yang sudah diisi progress-nya. Tahap sebelumnya bisa saja belum 100%.')],
-    [L('Masih dikerjakan'), L('Semua status selain Completed dan Delivered.')],
+    [L('Masih dikerjakan'), L('Semua status selain Completed dan Delivered. WPT / WSP setelah Penilaian SVC dihitung selesai.')],
+    ['WIP / WAP / WPT / WSP', 'WIP = Work in Progress, WAP = Waiting Approval, WPT = Waiting Payment, WSP = Waiting Shipment.'],
     [L('Lewat target'), L('Komponen masih dikerjakan dan tanggal Target SVC sudah lewat.')],
     [L('Jatuh tempo dekat'), L(`Target SVC jatuh dalam ${SOON} hari ke depan.`)],
     [L('Selesai tepat waktu'), L('Tanggal SVC tidak melewati Target SVC. Komponen tanpa salah satu tanggal itu tidak dihitung.')],

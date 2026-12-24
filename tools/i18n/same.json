@@ -1118,5 +1118,11 @@
 "TELEPON CUSTOMER",
 "UNSERVICEABLE TAG",
 "WO CUSTOMER",
-"YOUR REF"
+"YOUR REF",
+"WIP / WAP / WPT / WSP",
+"WIP = Work in Progress, WAP = Waiting Approval, WPT = Waiting Payment, WSP = Waiting Shipment.",
+"Waiting Approval",
+"Waiting Payment",
+"Waiting Shipment",
+"Man hours plan (total)"
 ]

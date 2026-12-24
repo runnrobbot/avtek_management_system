@@ -39,7 +39,7 @@ const STATUS_TONE: Record<string, Tone> = {
   Draft: 'neutral', Submitted: 'blue', Approved: 'green', Rejected: 'red', Cancelled: 'neutral', Closed: 'dark', 'Pending Approval': 'amber',
   Issued: 'blue', 'Partially Received': 'amber', Received: 'green', 'Pending Inspection': 'amber', Hold: 'gold', Completed: 'green', Recorded: 'blue',
   Pending: 'amber', Accepted: 'green', 'N/A': 'neutral', Available: 'green', Expired: 'red', Open: 'blue', Returned: 'red', Registered: 'green',
-  'At Store': 'neutral', 'At Workshop': 'blue', WIP: 'brand', 'Awaiting Parts': 'amber', 'Awaiting Stage': 'amber', 'At Vendor': 'gold', Delivered: 'dark',
+  'At Store': 'neutral', WIP: 'brand', WAP: 'amber', WPT: 'amber', WSP: 'amber', 'At Vendor': 'gold', Delivered: 'dark',
   SVC: 'green', 'U/S': 'red', RAI: 'gold', 'Not Assessed': 'neutral', Verified: 'green', 'Pending Verification': 'amber', Active: 'green', Inactive: 'neutral',
   Civil: 'blue', Military: 'dark', Urgent: 'amber', AOG: 'red', Normal: 'neutral', Capable: 'green', 'No Cap': 'red', Review: 'amber',
 }

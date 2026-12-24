@@ -15,7 +15,7 @@ const link = (id: string, o: Partial<UsLink> = {}): UsLink => ({ id, rn_no: 'RN.
 const full = Object.fromEntries(Object.keys(BRAKE.weights).map((s) => [s, { pct: 100 }]))
 
 const list = [
-  comp({ id: 'a', target_svc: '2026-12-10', progress_category_id: 'brake', stage_note: 'Tunggu O-ring', status: 'Awaiting Parts', production_stages: { 'Preliminary Inspection': { pct: 100, plan: 2, actual: 1.5 }, Disassembly: { pct: 100, plan: 4, actual: 3 }, Cleaning: { pct: 80 } } }),
+  comp({ id: 'a', target_svc: '2026-12-10', progress_category_id: 'brake', stage_note: 'Tunggu O-ring', status: 'WAP', production_stages: { 'Preliminary Inspection': { pct: 100, plan: 2, actual: 1.5 }, Disassembly: { pct: 100, plan: 4, actual: 3 }, Cleaning: { pct: 80 } } }),
   comp({ id: 'b', description: 'FUEL PUMP', pn: '0123-4', sn: '', shop: 'Accessories', target_svc: '2026-12-30', production_stages: { Repair: { pct: 90 } } }),
   comp({ id: 'c', description: 'NOSE WHEEL', status: 'At Store', jo_id: null, customer_name: 'TNI AU', civ_mil: 'Military', shop: '', received_date: '2026-12-20', mh_plan: 0, mh_actual: 0 }),
   comp({ id: 'd', description: 'ACTUATOR', status: 'Delivered', svc: 'SVC', svc_date: '2026-11-20', target_svc: '2026-11-25', production_stages: full }),
@@ -24,7 +24,7 @@ const list = [
 const data: UsReportData = {
   links: [link('a', { mt_total: 3, mt_open: 1, po_open: 1, pdr_open: 1, mts: [{ id: 'm1', no: 'MT.0001/10/26/BRK', status: 'Closed' }, { id: 'm2', no: 'MT.0002/11/26/RO', status: 'Approved' }], ros: [{ id: 'r1', no: 'RO.0007/11/26', vendor: 'PLATING VENDOR', status: 'Issued' }] }), link('b'), link('c', { jo_no: null, jo_date: null, jo_ecd: null, jo_status: null, main_work: null }), link('d', { jo_status: 'Closed', dos: [{ no: 'DO.0003/11/26', date: '2026-11-22' }] }), link('e')],
   history: [
-    { id: 'a', at: '2026-11-05T03:00:00Z', by: 'PPIC A', from: 'WIP', to: 'WIP', progress: 15, mh_actual: 3, note: 'Disassembly selesai' }, { id: 'a', at: '2026-12-18T03:00:00Z', by: 'PPIC B', from: 'WIP', to: 'Awaiting Parts', progress: 23, mh_actual: 10.5, note: 'Tunggu O-ring' },
+    { id: 'a', at: '2026-11-05T03:00:00Z', by: 'PPIC A', from: 'WIP', to: 'WIP', progress: 15, mh_actual: 3, note: 'Disassembly selesai' }, { id: 'a', at: '2026-12-18T03:00:00Z', by: 'PPIC B', from: 'WIP', to: 'WAP', progress: 23, mh_actual: 10.5, note: 'Tunggu O-ring' },
     { id: 'lain', at: '2026-12-18T03:00:00Z', by: 'PPIC B', from: 'WIP', to: 'WIP', progress: 1, mh_actual: null, note: 'bukan bagian laporan' },
   ],
 }
@@ -41,7 +41,7 @@ describe('laporan progress US Component', () => {
     expect(by('e').schedule).toBe('done_late')
   })
   it('tindak lanjut hanya untuk komponen yang masih dikerjakan', () => {
-    expect(usIssues(by('a'), ctx.today)).toEqual(['Lewat target SVC', 'Menunggu material', 'Ada PDR terbuka'])
+    expect(usIssues(by('a'), ctx.today)).toEqual(['Lewat target SVC', 'Ada PDR terbuka'])
     expect(usIssues(by('b'), ctx.today)).toEqual(['Target SVC sudah dekat', 'Progress lama tidak diperbarui'])
     expect(usIssues(by('c'), ctx.today)).toEqual(['Belum ada JO', 'Target SVC belum diisi'])
     expect(usIssues(by('e'), ctx.today)).toEqual([])
@@ -56,7 +56,7 @@ describe('laporan progress US Component', () => {
     expect(cell(1, 'Link MT')).toBe('https://avims.test/mt/m1\nhttps://avims.test/mt/m2'); expect(cell(1, 'Link RO')).toBe('https://avims.test/purchasing/ro/r1'); expect(cell(2, 'Link MT') ?? '').toBe('')
     expect(book[3].rows.filter((r) => /^https/.test(r[3] ?? '')).map((r) => [r[0], r[1], r[3]])).toEqual([['MT', 'MT.0001/10/26/BRK', 'https://avims.test/mt/m1'], ['MT', 'MT.0002/11/26/RO', 'https://avims.test/mt/m2'], ['RO', 'RO.0007/11/26', 'https://avims.test/purchasing/ro/r1']])
     expect(Number(cell(6, 'Plan'))).toBe(96)      // baris total
-    const sum = Object.fromEntries(book[0].rows.map((r) => [r[0], r])); expect(sum['Awaiting Parts'].slice(1, 5)).toEqual(['1', '0.2', '0.23', '1']); expect(sum['NAM AIR'].slice(1, 3)).toEqual(['4', '2']); expect(sum['Belum diisi'][1]).toBe('1')
+    const sum = Object.fromEntries(book[0].rows.map((r) => [r[0], r])); expect(sum['WAP'].slice(1, 5)).toEqual(['1', '0.2', '0.23', '1']); expect(sum['NAM AIR'].slice(1, 3)).toEqual(['4', '2']); expect(sum['Belum diisi'][1]).toBe('1')
     expect(book[6].rows.filter((r) => /^\d+$/.test(r[0] ?? '')).map((r) => r[2])).toEqual(['MAIN WHEEL BRAKE ASSY', 'FUEL PUMP', 'NOSE WHEEL'])
     expect(book[7].rows.filter((r) => r[9]).map((r) => r[9])).toEqual(['Remarks PPIC', 'Tunggu O-ring', 'Disassembly selesai'])
     expect(Buffer.from(file).includes(Buffer.from(logo))).toBe(true)

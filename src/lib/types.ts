@@ -48,7 +48,15 @@ export interface PnRequest {
   source: 'quotation' | 'mt' | 'rn'; category: MatCategory | null; manufacturer: string; requested_by_name: string
 }
 
-export type UsStatus = 'At Store' | 'At Workshop' | 'WIP' | 'Awaiting Parts' | 'Awaiting Stage' | 'At Vendor' | 'Completed' | 'Delivered'
+export type UsStatus = 'At Store' | 'WIP' | 'WAP' | 'WPT' | 'WSP' | 'At Vendor' | 'Completed' | 'Delivered'
+/** Status yang dapat dipilih di Update progress (0126, 0127) sebelum dan sesudah Penilaian SVC; cocok dengan us_update_progress. */
+export const US_PROGRESS_STATUSES: UsStatus[] = ['WIP', 'WAP', 'WPT', 'WSP']
+export const US_DONE_STATUSES: UsStatus[] = ['Completed', 'WPT', 'WSP']
+/** Selesai diproses, belum dikirim: Completed, atau WPT / WSP yang sudah dinilai (cermin _us_done di database). */
+export const usDone = (c: { status: string; svc: string }) => c.status === 'Completed' || (['WPT', 'WSP'].includes(c.status) && c.svc !== 'Not Assessed')
+const US_STATUS_NAME: Partial<Record<UsStatus, string>> = { WIP: 'Work in Progress', WAP: 'Waiting Approval', WPT: 'Waiting Payment', WSP: 'Waiting Shipment' }
+/** Singkatan status beserta kepanjangannya, mis. "WAP = Waiting Approval". */
+export const usStatusLabel = (s: UsStatus) => (US_STATUS_NAME[s] ? `${s} = ${US_STATUS_NAME[s]}` : s)
 export type SvcResult = 'Not Assessed' | 'SVC' | 'U/S' | 'RAI'
 /** Product Discrepancy Report · AT-059R1. Nomor blok form pada komentar. */
 export interface Pdr {

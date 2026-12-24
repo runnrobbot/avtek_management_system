@@ -615,10 +615,13 @@ describe('Pick List, Material Return, Stock Ledger', () => {
     await fails(t.rpc(u.store, 'pl_return_verify', [r1, 'Available', '']), /sudah diverifikasi/)
     expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(92)
   })
-  it('MT tertutup otomatis setelah seluruh qty dikeluarkan; komponen Awaiting Parts kembali WIP', async () => {
+  it('MT tertutup otomatis setelah seluruh qty dikeluarkan; total man-hours dari isian per tahap', async () => {
     await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'WIP', null, { Repair: { pct: 120 } }, '']), /maksimal 100%/)
     await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'WIP', null, { Repair: { pct: '50' } }, '']), /tidak valid/)
-    await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Awaiting Parts', 10, { Disassembly: { plan: 4, actual: 3, pct: 100 }, Cleaning: { pct: 80 } }, 'Tunggu O-ring'])
+    await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Awaiting Parts', null, null, '']), /Status progress tidak valid/)
+    await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'WIP', 10, { Disassembly: { plan: 4, actual: 3, pct: 100 }, Cleaning: { pct: 80 } }, 'Tunggu O-ring'])
+    // 0127: total plan & actual = jumlah isian per tahap (4 dan 3), bukan angka total yang dikirim
+    expect(await t.one(u.ppic_workshop, 'select mh_plan::float p, mh_actual::float a from public.us_components where id = $1', [id.comp])).toEqual({ p: 4, a: 3 })
     // progress komponen = rata-rata % 9 tahap: (100 + 80) / 9
     expect(await t.one(u.ppic_workshop, `select pct::text, stage_note from public.v_production_progress where kind = 'us' and id = $1`, [id.comp])).toEqual({ pct: '20.0', stage_note: 'Tunggu O-ring' })
     await t.rpc(u.production, 'pl_issue', [id.mt, { name: 'Bayu', on_duty: 'Store A' }, [{ mt_item_id: id.mi1, qty: 90 }]])   // Production juga dapat menerbitkan Pick Slip
@@ -648,6 +651,12 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     const mi = await roMtItem('2606672-4', 1, id.jo)
     await fails(t.rpc(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind' }, [{ mt_item_id: mi, qty: 2 }]]), /melebihi sisa MT/)
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'X' }, [{ mt_item_id: mi, qty: 1 }]]), /MT jenis RO dibuatkan Repair Order/)
+    // 0126: status WAP / WPT / WSP dapat dipilih di Update progress; dari WSP komponen tetap dapat dibuatkan RO
+    for (const st of ['WAP', 'WPT', 'WSP']) {
+      await t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, st, null, null, ''])
+      expect((await t.one<{ status: string }>(u.store, 'select status from public.us_components where id = $1', [id.comp])).status).toBe(st)
+    }
+    await fails(t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, 'Completed', null, null, '']), /Status progress tidak valid/)
     id.ro = await t.rpc<string>(u.purchasing, 'ro_create', [{ vendor_name: 'Precision Rewind', scope: 'Overhaul' },
       [{ mt_item_id: mi, sn: 'BC1047', qty: 1, unit_price: 1000 }]])
     expect(await t.one(u.purchasing, `select no ~ '^RO\\.0001/\\d\\d/\\d\\d$' as ok, us_component_id, (select mt_item_id from public.ro_items where ro_id = r.id) as mt_item_id from public.repair_orders r where id = $1`, [id.ro]))
@@ -709,6 +718,15 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     await t.rpc(u.maintenance_manager, 'do_decide', [d, 'Rejected', 'Alamat salah'])
     expect(await doc(d)).toEqual({ status: 'Rejected', signed: true, note: 'Alamat salah' }); expect(await comp()).toBe('Completed')
     await fails(t.rpc(u.maintenance_manager, 'do_decide', [d, 'Approved', '']), /tidak sedang menunggu approval/)
+    // 0127: setelah penilaian SVC statusnya dapat WPT / WSP, tetap dihitung selesai; progress dan man-hours terkunci
+    const prog = (st: string, mh: number | null = null, stages: unknown = null) => t.rpc(u.ppic_workshop, 'us_update_progress', [id.comp, st, mh, stages, ''])
+    await fails(prog('WIP'), /hanya dapat Completed, WPT, atau WSP/)
+    await fails(prog('WPT', 5), /man-hours tidak dapat diubah/); await fails(prog('WPT', null, { Repair: { pct: 10 } }), /man-hours tidak dapat diubah/)
+    await prog('WPT'); expect(await comp()).toBe('WPT')
+    await fails(t.rpc(u.ppic_workshop, 'progress_set_category', ['us', id.comp, null]).then(async () => t.rpc(u.ppic_workshop, 'progress_set_category', ['us', id.comp, (await t.sql('select id from public.progress_categories limit 1'))[0].id])), /tidak dapat diubah pada status WPT/)
+    expect(await t.as(u.ppic_workshop, `select id from public.v_production_progress where kind = 'us' and id = $1`, [id.comp])).toEqual([])
+    expect((await t.as<{ id: string }>(u.store, `select id from public.do_us_options('')`)).map((x) => x.id)).toContain(id.comp)
+    await prog('WSP')
     const d2 = await t.rpc<string>(u.store, 'do_create', doArgs)
     // hasil SVC berubah selama DO menunggu: approval ditolak sistem
     await t.sql(`update public.us_components set svc = 'U/S' where id = $1`, [id.comp])

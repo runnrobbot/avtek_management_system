@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase'
 import { mayRead, must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, today } from '@/lib/format'
-import type { DeliveryOrder, JobOrder, RepairOrder, StageMh, SvcResult, UsComponent, UsStatus } from '@/lib/types'
+import { US_DONE_STATUSES, US_PROGRESS_STATUSES, usDone, usStatusLabel, type DeliveryOrder, type JobOrder, type RepairOrder, type StageMh, type SvcResult, type UsComponent, type UsStatus } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -21,8 +21,14 @@ import { MaterialUsage } from './JobOrders'
 import { CategorySelect, PctBar, PROD_STAGES, StageChart, StagePctInputs, stageLabel, stagePct, useProgressCategories } from '@/components/ProgressChart'
 import { NumberInput } from '@/components/ui/NumberInput'
 
-const STATUSES: UsStatus[] = ['At Store', 'At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'Completed', 'Delivered']
+const STATUSES: UsStatus[] = ['At Store', 'WIP', 'WAP', 'WPT', 'WSP', 'At Vendor', 'Completed', 'Delivered']
 const late = (c: UsComponent) => c.status !== 'Delivered' && !!c.target_svc && c.target_svc < today()
+
+/** Total man-hours plan / actual dari isian per tahap; null = belum ada tahap yang diisi. */
+function stageTotal(stages: Record<string, StageMh>, key: 'plan' | 'actual'): number | null {
+  const v = PROD_STAGES.map((s) => stages[s]?.[key]).filter((x) => x != null)
+  return v.length ? Math.round(v.reduce<number>((a, x) => a + Number(x), 0) * 100) / 100 : null
+}
 
 const SEARCH = ['description', 'pn', 'sn', 'customer_name', 'customer_wo']
 
@@ -50,7 +56,7 @@ function UsList() {
         <Card pad={false}>
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Komponen, PN, SN, customer, WO" />
-            <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUSES} />
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: usStatusLabel(s) }))} />
             <FilterSelect label="SVC" value={svc} onChange={setSvc} options={['Not Assessed', 'SVC', 'U/S', 'RAI']} />
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(c) => nav(`/us/${c.id}`)} empty={<EmptyState icon={Plane} title="Belum ada US Component" />} />
@@ -75,7 +81,7 @@ function UsDetail() {
     return { c, jo, ros, dos, rnNo: rn[0]?.no ?? null }
   }, [id])
   const [review, setReview] = useState(false); const [prog, setProg] = useState(false); const [svcOpen, setSvcOpen] = useState(false); const [rel, setRel] = useState<'docs' | 'auth' | null>(null)
-  const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', mh_plan: 0, target_svc: '', customer_wo: '' })   // Kode project dihapus dari tampilan (Firman 18 Des); kolom database tetap
+  const [rv, setRv] = useState({ capability: 'Review', manual_ref: '', scope: '', shop: '', target_svc: '', customer_wo: '' })   // Kode project dihapus dari tampilan (Firman 18 Des); kolom database tetap
   const [pg, setPg] = useState<{ status: UsStatus; mh_actual: number; note: string; stages: Record<string, StageMh>; cat: string }>({ status: 'WIP', mh_actual: 0, note: '', stages: {}, cat: '' })
   const cats = useProgressCategories()
   const [sv, setSv] = useState<{ result: SvcResult; note: string; date: string }>({ result: 'SVC', note: '', date: today() })
@@ -83,22 +89,25 @@ function UsDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Komponen tidak ditemukan.')} retry={reload} /></PageBody>
   const { c, jo, ros, dos, rnNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setReview(false); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const active = c.status !== 'Delivered'
+  const active = c.status !== 'Delivered'; const done = usDone(c)   // selesai: Completed, atau WPT / WSP setelah Penilaian SVC
   const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1); const doWait = liveDo?.status === 'Pending Approval'
   const steps: Step[] = [
     { label: 'Diterima (RN US)', state: 'done', sub: fmtDate(c.received_date) },
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
-    { label: 'Pengerjaan', state: ['WIP', 'Awaiting Parts', 'Awaiting Stage', 'At Vendor', 'At Workshop'].includes(c.status) ? 'now' : c.status === 'Completed' || c.status === 'Delivered' ? 'done' : 'todo', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
+    { label: 'Pengerjaan', state: done || c.status === 'Delivered' ? 'done' : c.status === 'At Store' ? 'todo' : 'now', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
     { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && c.status === 'Completed' ? 'now' : 'todo', sub: liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
+    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? 'now' : 'todo', sub: liveDo && (doWait ? `${liveDo.no} · menunggu approval MM` : liveDo.no) },
   ]
-  const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, mh_plan: c.mh_plan, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
-  const openProg = () => { setPg({ status: ['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'].includes(c.status) ? c.status : 'WIP', mh_actual: c.mh_actual, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
+  const openReview = () => { setRv({ capability: c.capability, manual_ref: c.manual_ref, scope: c.scope, shop: c.shop, target_svc: c.target_svc ?? '', customer_wo: c.customer_wo }); setReview(true) }
+  const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '' }); setProg(true) }
   const cat = c.progress_category_id ? cats.byId.get(c.progress_category_id) ?? null : null
   const pgCat = pg.cat ? cats.byId.get(pg.cat) ?? null : null
+  const autoPlan = stageTotal(pg.stages, 'plan'); const mhPlan = autoPlan ?? (stageTotal(c.production_stages, 'plan') === null ? c.mh_plan : 0)
+  const autoMh = stageTotal(pg.stages, 'actual'); const mhActual = autoMh ?? pg.mh_actual
   const saveProg = async () => {
+    if (done) return void await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_note: pg.note })
     if ((pg.cat || null) !== c.progress_category_id) await rpc('progress_set_category', { p_kind: 'us', p_id: c.id, p_category: pg.cat || null })
-    await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: pg.mh_actual, p_stages: pg.stages, p_note: pg.note })
+    await rpc('us_update_progress', { p_id: c.id, p_status: pg.status, p_mh_actual: mhActual, p_stages: pg.stages, p_note: pg.note })
   }
   return (
     <>
@@ -107,10 +116,10 @@ function UsDetail() {
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/us')}>Daftar</Button>
           {active && canDo(role, 'us.review') && <Button v="secondary" icon={ClipboardEdit} onClick={openReview}>Review / scope</Button>}
           {active && !c.jo_id && canDo(role, 'jo.create') && <Button icon={Wrench} onClick={() => nav(`/jo/new?us=${c.id}`)}>Terbitkan JO</Button>}
-          {active && canDo(role, 'us.progress') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
-          {active && c.jo_id && canDo(role, 'ro.create') && !['Completed', 'At Vendor'].includes(c.status) && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
+          {active && c.jo_id && canDo(role, 'us.progress') && c.status !== 'At Vendor' && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
+          {active && c.jo_id && canDo(role, 'ro.create') && !done && c.status !== 'At Vendor' && <Button v="secondary" title="RO ditarik dari MT jenis RO; komponen tertaut otomatis lewat JO" onClick={() => nav(`/purchasing/ro/new`)}>Buat RO (sub-contract)</Button>}
           {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
-          {c.svc === 'SVC' && c.status === 'Completed' && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
+          {c.svc === 'SVC' && done && !doWait && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
@@ -150,7 +159,6 @@ function UsDetail() {
           <Field label="Manual book">{(fid) => <input id={fid} className="input" value={rv.manual_ref} onChange={(e) => setRv({ ...rv, manual_ref: e.target.value })} placeholder="CMM 32-40-08, Rev. 15" />}</Field>
           <Field label="Shop">{(fid) => <input id={fid} className="input" value={rv.shop} onChange={(e) => setRv({ ...rv, shop: e.target.value })} placeholder="Brake" />}</Field>
           <Field label="Scope">{(fid) => <input id={fid} className="input" value={rv.scope} onChange={(e) => setRv({ ...rv, scope: e.target.value })} placeholder="Repair / Overhaul / Test" />}</Field>
-          <Field label="Man hours plan">{(fid) => <NumberInput id={fid} value={rv.mh_plan} onChange={(n) => setRv({ ...rv, mh_plan: n })} />}</Field>
           <Field label="Target SVC">{(fid) => <input id={fid} type="date" className="input" value={rv.target_svc} onChange={(e) => setRv({ ...rv, target_svc: e.target.value })} />}</Field>
           <Field label="WO customer">{(fid) => <input id={fid} className="input" value={rv.customer_wo} onChange={(e) => setRv({ ...rv, customer_wo: e.target.value })} />}</Field>
         </div>
@@ -159,10 +167,14 @@ function UsDetail() {
         footer={<><Button v="secondary" onClick={() => setProg(false)}>Batal</Button><Button busy={act.busy} onClick={() => void run(saveProg, 'Progress diperbarui.')}>Simpan</Button></>}>
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(['At Workshop', 'WIP', 'Awaiting Parts', 'Awaiting Stage'] as UsStatus[]).map((s) => <option key={s}>{s}</option>)}</select>}</Field>
-            <Field label="Man hours actual (total)">{(fid) => <NumberInput id={fid} value={pg.mh_actual} onChange={(n) => setPg({ ...pg, mh_actual: n })} />}</Field>
+            <Field label="Status">{(fid) => <select id={fid} className="input" value={pg.status} onChange={(e) => setPg({ ...pg, status: e.target.value as UsStatus })}>{(done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).map((s) => <option key={s} value={s}>{usStatusLabel(s)}</option>)}</select>}</Field>
+            {!done && <div className="grid grid-cols-2 gap-3">
+              <Field label="Man hours plan (total)" hint={autoPlan === null ? 'Terhitung otomatis dari plan per tahap.' : autoPlan !== Number(c.mh_plan) ? `Otomatis dari plan per tahap. Tersimpan sebelumnya: ${c.mh_plan}.` : 'Otomatis dari plan per tahap.'}>{(fid) => <NumberInput id={fid} readOnly className="bg-ink-50" value={mhPlan} onChange={() => {}} />}</Field>
+              <Field label="Man hours actual (total)" hint={autoMh === null ? 'Otomatis bila actual per tahap diisi.' : autoMh !== Number(c.mh_actual) ? `Otomatis dari actual per tahap. Tersimpan sebelumnya: ${c.mh_actual}.` : 'Otomatis dari actual per tahap.'}>{(fid) => <NumberInput id={fid} readOnly={autoMh !== null} className={autoMh !== null ? 'bg-ink-50' : undefined} value={mhActual} onChange={(n) => setPg({ ...pg, mh_actual: n })} />}</Field>
+            </div>}
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
+          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks.</Alert> : <>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
             <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
           <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages, pgCat?.weights)}%${pgCat ? ` (bobot ${pgCat.name})` : ' (rata-rata)'}`}</p>
@@ -173,6 +185,7 @@ function UsDetail() {
               <NumberInput label={`${s} plan`} placeholder="Plan" value={pg.stages[s]?.plan ?? ''} onChange={(n) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: n } } })} onClear={() => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], plan: undefined } } })} />
               <NumberInput label={`${s} actual`} placeholder="Act" value={pg.stages[s]?.actual ?? ''} onChange={(n) => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: n } } })} onClear={() => setPg({ ...pg, stages: { ...pg.stages, [s]: { ...pg.stages[s], actual: undefined } } })} />
             </div></div>))}</div>
+          </>}
         </div>
       </Modal>
       <Modal open={svcOpen} onClose={() => setSvcOpen(false)} title="Penilaian serviceability"

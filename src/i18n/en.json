@@ -2942,7 +2942,6 @@
 "Selesai tepat waktu": "Completed on time",
 "Selesai terlambat": "Completed late",
 "Selesai, belum dikirim": "Completed, not delivered",
-"Semua status selain Completed dan Delivered.": "Every status except Completed and Delivered.",
 "Semua tahap selesai": "All stages complete",
 "semua tanggal": "all dates",
 "semua": "all",
@@ -3235,5 +3234,15 @@
 "Sudah di Export lain": "Already in other Export",
 "Sudah di Import lain": "Already in other Import",
 "Tanpa AWB": "No AWB",
-"Ubah data": "Edit data"
+"Ubah data": "Edit data",
+"Terhitung otomatis dari plan per tahap.": "Calculated automatically from the plan per stage.",
+"Otomatis dari plan per tahap.": "Automatic from the plan per stage.",
+"Otomatis dari plan per tahap. Tersimpan sebelumnya: {0}.": "Automatic from the plan per stage. Previously saved: {0}.",
+"Otomatis bila actual per tahap diisi.": "Automatic once actual per stage is filled in.",
+"Otomatis dari actual per tahap.": "Automatic from the actual per stage.",
+"Otomatis dari actual per tahap. Tersimpan sebelumnya: {0}.": "Automatic from the actual per stage. Previously saved: {0}.",
+"Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status dan remarks.": "The component has been assessed: progress and man-hours are locked. Only the status and remarks can be changed.",
+"Komponen sudah dinilai serviceability-nya; status hanya dapat Completed, WPT, atau WSP.": "The component's serviceability has been assessed; the status can only be Completed, WPT, or WSP.",
+"Komponen sudah dinilai serviceability-nya; progress dan man-hours tidak dapat diubah.": "The component's serviceability has been assessed; progress and man-hours cannot be changed.",
+"Semua status selain Completed dan Delivered. WPT / WSP setelah Penilaian SVC dihitung selesai.": "Every status except Completed and Delivered. WPT / WSP after the SVC assessment count as completed."
 }
