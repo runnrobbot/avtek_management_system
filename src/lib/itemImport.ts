@@ -3,14 +3,14 @@
  * Judul kolom dicari di 20 baris teratas setiap sheet dan dicocokkan lewat nama/alias (huruf besar-kecil, spasi, titik,
  * garis miring diabaikan). Wajib: PART NUMBER dan QTY. Setiap baris lalu dicocokkan ke Master Part Number oleh form.
  */
-import { categoryOf } from '@/lib/masterSheet'
+import { capOf, categoryOf } from '@/lib/masterSheet'
 import { dateOf, qtyOf } from '@/lib/stockImport'
 import { knownUoms, matchUom } from '@/lib/uom'
 import type { MatCategory } from '@/lib/types'
 import type { SheetSpec, SheetTable } from '@/lib/xlsx'
 
 export type ItemField = 'pn' | 'description' | 'qty' | 'uom' | 'sn' | 'unit_price' | 'cond' | 'tat' | 'remarks' | 'section' | 'cost_price' | 'markup_pct'
-  | 'category' | 'manufacturer' | 'condition' | 'expiry' | 'batch' | 'store' | 'rack' | 'status'
+  | 'category' | 'manufacturer' | 'condition' | 'expiry' | 'batch' | 'store' | 'rack' | 'status' | 'conform' | 'decision' | 'insp_note'
 
 export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; help: string; example: string }> = {
   pn: { header: 'PART NUMBER', aliases: ['PN', 'P/N', 'PART NO', 'PARTNUMBER'], help: 'Wajib. Dicocokkan ke Master Part Number (huruf besar-kecil diabaikan).', example: '23081-018' },
@@ -33,6 +33,9 @@ export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; h
   store: { header: 'LOCATION STORE', aliases: ['STORE', 'STORE LOCATION', 'STORE_LOCATION', 'LOCATION', 'LOKASI'], help: 'Opsional.', example: '' },
   rack: { header: 'LOCATION RACK', aliases: ['RACK', 'RAK'], help: 'Opsional.', example: '' },
   status: { header: 'STATUS', aliases: ['LOT STATUS'], help: 'Opsional: Available (bawaan) atau Hold.', example: '' },
+  conform: { header: 'CONFORM', aliases: ['SESUAI'], help: 'Y atau N. Kosong = Y.', example: '' },
+  decision: { header: 'HASIL INSPEKSI', aliases: ['INSPEKSI', 'INSPECTION', 'KEPUTUSAN INSPEKSI'], help: 'Accept, Hold, atau Reject. Kosong = dipilih di form sebelum RN disimpan.', example: '' },
+  insp_note: { header: 'CATATAN INSPEKSI', aliases: ['INSPECTION NOTE'], help: 'Wajib bila hasil inspeksi Hold atau Reject.', example: '' },
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '')
@@ -67,7 +70,7 @@ export function priceOf(v: string): number | null {
 export interface ItemRow {
   line: number; pn: string; qty: number; description: string; uom: string; sn: string; unit_price: number | null; cond: string; tat: string; remarks: string
   section: string; cost_price: number | null; markup_pct: number | null; category: MatCategory | ''; manufacturer: string; condition: string; expiry: string
-  batch: string; store: string; rack: string; status: 'Available' | 'Hold'; error?: string; warn?: string
+  batch: string; store: string; rack: string; status: 'Available' | 'Hold'; conform: boolean; decision: '' | 'Accepted' | 'Hold' | 'Rejected'; insp_note: string; error?: string; warn?: string
 }
 
 /** Baris data di bawah judul → item. Baris tanpa PN & qty dilewati; error = baris ditolak (ditampilkan di preview). */
@@ -88,11 +91,15 @@ export function planItems(rows: string[][], headRow: number, idx: Record<ItemFie
     const cat = g('category') ? categoryOf(g('category')) : null
     if (g('category') && !cat) warns.push(`Kategori "${g('category')}" tidak dikenali (dikosongkan)`)
     const st = g('status').toLowerCase()
+    const conf = g('conform') ? capOf(g('conform')) : true; if (conf === null) errs.push(`CONFORM harus Y atau N (${g('conform')})`)
+    const ins = g('decision').toLowerCase(); const decision = !ins ? '' as const : /^accept(ed)?$/.test(ins) ? 'Accepted' as const : /^hold$/.test(ins) ? 'Hold' as const : /^reject(ed)?$/.test(ins) ? 'Rejected' as const : null
+    if (decision === null) errs.push(`HASIL INSPEKSI harus Accept, Hold, atau Reject (${g('decision')})`)
+    if ((decision === 'Hold' || decision === 'Rejected') && !g('insp_note')) errs.push('CATATAN INSPEKSI wajib untuk Hold / Reject')
     out.push({
       line: headRow + k + 2, pn: g('pn'), qty: qty ?? 0, description: g('description'), uom, sn: g('sn'),
       unit_price: num('unit_price'), cond: g('cond').toUpperCase(), tat: g('tat'), remarks: g('remarks'), section: g('section'), cost_price: num('cost_price'), markup_pct: num('markup_pct'),
       category: cat ?? '', manufacturer: g('manufacturer'), condition: g('condition'), expiry: exp ?? '', batch: g('batch'), store: g('store'), rack: g('rack'),
-      status: st === 'hold' ? 'Hold' : 'Available',
+      status: st === 'hold' ? 'Hold' : 'Available', conform: conf ?? true, decision: decision ?? '', insp_note: g('insp_note'),
       ...(errs.length ? { error: errs.join('; ') } : {}), ...(warns.length ? { warn: warns.join('; ') } : {}),
     })
   })

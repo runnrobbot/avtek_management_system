@@ -13,7 +13,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
-import { AttachmentsPanel, AuditTrail, TempStockTag } from '@/components/shared'
+import { AttachmentsPanel, AuditTrail, PnPicker, TempStockTag } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { PrintButton } from '@/print/PrintPreview'
 import { NumberInput } from '@/components/ui/NumberInput'
@@ -48,6 +48,8 @@ export default function RnDetail() {
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
+  // PN ditolak Engineering: Store mengganti PN item (0121)
+  const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean } | null>(null)
   const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; qty: Record<string, number> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
@@ -66,6 +68,13 @@ export default function RnDetail() {
     try { await rpc('rn_inspect', { p_item_id: ins.item.id, p_decision: ins.d, p_note: f.note, p_store: f.store, p_rack: f.rack }); toast('success', `${ins.item.pn}: ${ins.d}.`); setIns(null); reload() }
     catch (e) { toast('error', (e as Error).message) }
   })
+  const replacePn = () => rep && act.run(async () => {
+    try {
+      await rpc('rn_item_replace_pn', { p_item_id: rep.item.id, p: rep.isNew ? { pn: rep.pn.trim(), description: rep.description.trim(), uom: rep.item.uom } : { part_number_id: rep.pnId } })
+      toast('success', rep.isNew ? 'PN diajukan ke Engineering; komponen ditahan sampai PN terdaftar.' : 'PN item diganti.'); setRep(null); reload()
+    } catch (e) { toast('error', (e as Error).message) }
+  })
+  const heldPn = items.filter((i) => i.pn_status === 'Pending' || i.pn_status === 'Rejected')
   const actions = (i: RnItem) => {
     if (!can) return null
     const opts: InspectionStatus[] = i.inspection_status === 'Pending' ? ['Accepted', 'Hold', 'Rejected'] : i.inspection_status === 'Hold' ? ['Accepted', 'Rejected'] : []
@@ -73,7 +82,7 @@ export default function RnDetail() {
   }
   const cols: Column<RnItem>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
-    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span>{r.source === 'RO' && !temp.length && !pls.length && <TempStockTag />}{i.pn_status === 'Pending' ? <Badge tone="amber" className="ml-1">PN menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red" className="ml-1">PN ditolak Engineering</Badge> : null}<span className="block text-xs text-ink-500">{i.description}</span></> },
+    { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span>{r.source === 'RO' && !temp.length && !pls.length && <TempStockTag />}{i.pn_status === 'Pending' ? <Badge tone="amber" className="ml-1">PN menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <><Badge tone="red" className="ml-1">PN ditolak Engineering</Badge>{canDo(role, 'rn.create') && <Button size="sm" v="secondary" className="ml-1" onClick={() => setRep({ item: i, pnId: null, pn: '', description: '', isNew: false })}>Ganti PN</Button>}</> : null}<span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'sn', header: 'Serial No', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'conf', header: 'Conform', cell: (i) => <Badge tone={i.conform ? 'green' : 'red'}>{i.conform ? 'Yes' : 'No'}</Badge> },
@@ -109,6 +118,7 @@ export default function RnDetail() {
         {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">{r.source === 'US'
           ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya, lalu Store memutuskan Accepted atau Rejected.'
           : `Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.${items.some((i) => i.inspection_status === 'Hold' && !pdrOf(i)) && canRead(role, 'pdr', pages) ? ' Item Hold yang belum punya PDR: buat PDR dari kolom PDR.' : ''}`}</Alert>}
+        {heldPn.length > 0 && <Alert kind="warn" title="Komponen ditahan">{`Job Order belum dapat diterbitkan untuk ${heldPn.map((i) => i.pn).join(', ')} sampai Engineering mendaftarkan PN-nya. PN yang ditolak diganti Store lewat tombol Ganti PN.`}</Alert>}
         <Card title="Header (AT-008-R2)">
           <KVGrid>
             <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
@@ -144,6 +154,15 @@ export default function RnDetail() {
             <div className="sm:col-span-2"><p className="font-mono text-[13px]">{t.pn}</p><p className="text-xs text-ink-500">{t.description}{t.sn ? ` · S/N ${t.sn}` : ''} · sisa {fmtQty(Number(t.qty_in_stock))} {t.uom}</p></div>
             <Field label="Qty keluar">{(fid) => <NumberInput id={fid} value={pl.qty[t.rn_item_id] ?? 0} onChange={(n) => setPl({ ...pl, qty: { ...pl.qty, [t.rn_item_id]: n } })} />}</Field>
           </div>)}
+        </div>}
+      </Modal>
+      <Modal open={!!rep} onClose={() => setRep(null)} title={rep ? `Ganti PN ${rep.item.pn}` : ''}
+        footer={<><Button v="secondary" onClick={() => setRep(null)}>Batal</Button><Button busy={act.busy} disabled={!rep || (rep.isNew ? !rep.pn.trim() || !rep.description.trim() : !rep.pnId)} onClick={() => void replacePn()}>Simpan PN</Button></>}>
+        {rep && <div className="space-y-3">
+          <Field label={rep.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} required>{(fid) => rep.isNew
+            ? <div className="flex gap-1"><input id={fid} className="input font-mono uppercase" value={rep.pn} onChange={(e) => setRep({ ...rep, pn: e.target.value.toUpperCase() })} /><Button v="ghost" size="sm" onClick={() => setRep({ ...rep, isNew: false, pn: '', description: '' })}>Batal</Button></div>
+            : <PnPicker id={fid} value={rep.pnId} label={rep.pn || undefined} onChange={(p) => setRep({ ...rep, pnId: p?.id ?? null, pn: p?.pn ?? '', description: p?.description ?? '' })} onRequestNew={(q) => setRep({ ...rep, isNew: true, pnId: null, pn: q.trim().toUpperCase(), description: rep.item.description })} />}</Field>
+          <Field label="Description" required={rep.isNew}>{(fid) => <input id={fid} className="input" value={rep.description} disabled={!rep.isNew} onChange={(e) => setRep({ ...rep, description: e.target.value })} />}</Field>
         </div>}
       </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}

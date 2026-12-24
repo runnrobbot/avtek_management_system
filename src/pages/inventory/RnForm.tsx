@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeft, Copy, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc, uploadAttachment } from '@/services/db'
+import { listAll, must, rpc, uploadAttachment } from '@/services/db'
 import { PendingFiles } from '@/components/FilePreview'
 import { fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
-import type { Customer, MissingItem, PurchaseOrder, RepairOrder, RoItem, ShopLine } from '@/lib/types'
+import type { Customer, MissingItem, PartNumber, PurchaseOrder, RepairOrder, RoItem, ShopLine } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field, Tabs } from '@/components/ui/primitives'
 import { AsyncCombobox, type Option } from '@/components/ui/Combobox'
 import { useToast } from '@/components/ui/overlay'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { UomInput } from '@/components/Uom'
-import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
+import { ItemImportButton, mergeImported, type ImportFull, type ImportedItem } from '@/components/ItemImport'
+import { matchCustomer, MISSING_MAX, parseRnBook, RN_ITEM_FIELDS, rnItemSheets, rnTemplate } from '@/lib/rnImport'
+import { pnKey } from '@/lib/stockImport'
 import { NumberInput } from '@/components/ui/NumberInput'
 
 type Source = 'PO' | 'RO' | 'US'
@@ -87,6 +89,39 @@ export default function RnForm() {
   }, [])
   const setM = (i: number, p: Partial<Missing>) => setMissing((x) => x.map((m, k) => (k === i ? { ...m, ...p } : m)))
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  /** Import satu RN lengkap: header, dokumen, missing item, dan customer (baru → Master Customer, sama seperti "Tambah customer baru"). */
+  const full = useMemo<ImportFull>(() => ({
+    template: rnTemplate, itemSheets: rnItemSheets,
+    intro: ['Satu file untuk satu RN: sheet RN mengisi header, customer, dan dokumen; sheet Missing Item mengisi (9). Sel kosong tidak mengubah isian form.', 'Customer yang belum terdaftar disimpan ke Master Customer. Komponen dengan PN baru ditahan (belum dapat dibuatkan Job Order) sampai Engineering mendaftarkan PN-nya.'],
+    check: async (book) => {
+      const b = parseRnBook(book, today()); const errors = [...b.errors]
+      const found = b.customer ? matchCustomer(await listAll<Customer>({ table: 'customers', select: '*', order: { col: 'name', asc: true } }), b.customer) : null
+      if (found && !found.active) errors.push(`Customer ${found.name} berstatus Deactive. Hubungi Maintenance Manager untuk mengaktifkan.`)
+      const codes = [...new Set(b.missing.flatMap((m) => [m.pn, pnKey(m.pn)]).filter(Boolean))]
+      const pns = codes.length ? await must<PartNumber[]>(sb().from('part_numbers').select('*').in('pn', codes)) : []
+      const add = b.missing.map((m): Missing => {
+        const same = pns.filter((x) => pnKey(x.pn) === pnKey(m.pn)); const p = same.find((x) => x.active) ?? same[0]
+        if (p && !p.active) errors.push(`Missing Item baris ${m.line}: PN ${p.pn} berstatus Inactive.`)
+        if (p) return { part_number_id: p.id, pn: p.pn, desc: p.description, qty: m.qty }
+        if (m.pn && !m.desc) errors.push(`Missing Item baris ${m.line}: PN ${m.pn} belum terdaftar, DESCRIPTION wajib diisi.`)
+        return { part_number_id: null, isNew: true, pn: m.pn, desc: m.desc, qty: m.qty }
+      })
+      if (b.missing.length <= MISSING_MAX && missing.length + add.length > MISSING_MAX) errors.push(`Missing Item maksimal ${MISSING_MAX} baris; di form sudah ada ${missing.length}.`)
+      const rows: [string, string][] = [['Customer', !b.customer ? 'Tidak ada di file, pilih di form' : found ? found.name : `${b.newCustomer.name} (customer baru, disimpan ke Master Customer)`],
+        ['Jalur', b.head.shop_line ?? ''], ['(4) Your Ref', b.head.your_ref ?? ''], ['(5) Date', b.head.your_ref_date ?? ''], ['(6) Our Ref', b.head.our_ref ?? ''],
+        ['(9) Missing Item', add.map((m) => `${m.pn} (${m.qty})${m.isNew ? ' PN baru' : ''}`).join(', ')],
+        ['(10) Document Received', ([['po', 'PO/RO/WO'], ['dn', 'Delivery Note'], ['tag', 'Identification/Unserviceable Tag'], ['other', 'Other']] as const).filter(([k]) => b.docs[k]).map(([, l]) => l).join(', ')],
+        ['Others', b.others], ['(11) Non-Conformity', b.head.nonconformity ?? ''], ['(12) Suggestion', b.head.suggestion ?? '']]
+      return {
+        errors, view: <dl className="grid gap-x-6 gap-y-1 rounded-lg bg-ink-50 p-3 sm:grid-cols-2">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-40 shrink-0 text-ink-500">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></div>)}</dl>,
+        apply: async () => {
+          if (b.customer) setCust(found ?? await must<Customer>(sb().from('customers').select('*').eq('id', await rpc<string>('customer_quick_create', { p: b.newCustomer })).single()))
+          setH((x) => ({ ...x, ...b.head })); setDocs((x) => ({ ...x, ...b.docs })); if (b.others) setOthers(b.others)
+          if (add.length) setMissing((x) => [...x, ...add])
+        },
+      }
+    },
+  }), [missing.length])
   const submit = () => act.run(async () => {
     setErr(null)
     if (src === 'PO' && !po) return setErr('Pilih PO yang diterima.')
@@ -146,10 +181,11 @@ export default function RnForm() {
           </div>
         </Card>
         <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang RO dicatat sebagai Temporary Stock dan tidak menambah stok. Hanya RO lama yang stoknya sudah dipotong DO yang masuk stok lagi saat Accept.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
-          actions={src === 'US' && <><ItemImportButton title="RN US Component" fields={['pn', 'description', 'qty', 'uom', 'sn', 'manufacturer', 'condition', 'expiry', 'store', 'rack']} rule="required"
-            onAdd={(its: ImportedItem[]) => { setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.pn, its.map(({ row: r, pn: p }): Line => ({ ...blankUs(), part_number_id: p!.id, pn: p!.pn, description: p!.description, uom: r.uom || p!.uom,
-              sn: r.sn, qty: r.qty, manufacturer: r.manufacturer || p!.manufacturer || '', condition: r.condition, expiry_date: r.expiry, location: r.store, location_rack: r.rack }))))
-              toast('success', `${its.length} komponen ditambahkan dari Excel. Pilih hasil inspeksi per item.`) }} />
+          actions={src === 'US' && <><ItemImportButton title="RN US Component" fields={RN_ITEM_FIELDS} rule="new" full={full} rowError={(r) => (Number.isInteger(r.qty) ? '' : 'Qty komponen harus bilangan bulat.')}
+            onAdd={(its: ImportedItem[]) => { setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.pn, its.map(({ row: r, pn: p }): Line => ({ ...blankUs(), ...(p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: r.uom || p.uom } : { isNew: true, pn: r.pn.trim().toUpperCase(), description: r.description.trim().toUpperCase(), uom: r.uom || 'Each' }),
+              conform: r.conform, decision: r.decision, inspection_note: r.insp_note.toUpperCase(),
+              sn: r.sn, qty: r.qty, manufacturer: r.manufacturer || p?.manufacturer || '', condition: r.condition, expiry_date: r.expiry, location: r.store, location_rack: r.rack }))))
+              toast('success', `${its.length} komponen ditambahkan dari Excel.${its.some((x) => !x.row.decision) ? ' Pilih hasil inspeksi per item.' : ' Periksa kembali, lalu simpan RN.'}`) }} />
             <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button></>}>
           {lines.length === 0 ? <p className="text-[13px] text-ink-500">{src === 'US' ? '' : 'Pilih dokumen sumber untuk menampilkan item outstanding.'}</p> : <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
@@ -167,7 +203,7 @@ export default function RnForm() {
                 <div className="flex justify-end lg:col-span-1">{lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="Hapus" />}</div>
                 {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                   <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
-                  <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT}</p>
+                  <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT} {src === 'US' && 'Job Order belum dapat diterbitkan sampai PN terdaftar.'}</p>
                 </div>}
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>

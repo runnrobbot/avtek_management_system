@@ -1555,6 +1555,25 @@ describe('Master UOM & stok per PN + UOM (0074)', () => {
 })
 
 describe('RN ↔ JO (0096): PN baru dari RN, Our Ref = nomor JO, RN Closed otomatis', () => {
+  it('PN ditolak Engineering: JO tetap ditahan sampai Store mengganti PN (0121)', async () => {
+    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust }, [{ pn: 'hold-pn-1', description: 'Pump', uom: 'Each', sn: 'HP-1', qty: 1, decision: 'Accepted' }]])
+    const it0 = async () => t.one<{ id: string; pn: string; pn_status: string; pn_request_id: string | null }>(u.store, 'select id, pn, pn_status, pn_request_id from public.rn_items where rn_id = $1', [rn])
+    const i = await it0(); const c = (await t.one<{ id: string }>(u.store, 'select id from public.us_components where rn_id = $1', [rn])).id
+    const jo = () => t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: c, main_work: 'Repair' }])
+    // JO langsung ke RN (tanpa memilih komponen) juga ditahan
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', location_code: 'CGK', ac_reg: 'PK-XYZ', rn_id: rn, main_work: 'Inspection' }]), /masih menunggu Engineering/)
+    await t.rpc(u.engineering, 'pn_request_resolve', [i.pn_request_id, 'reject', null, 'Salah ketik'])
+    await fails(jo(), /PN HOLD-PN-1 ditolak Engineering/)
+    await fails(t.rpc(u.ppic_workshop, 'rn_item_replace_pn', [i.id, { part_number_id: id['2606672-4'] }]), /./)
+    // diajukan ulang sebagai PN lain → kembali menunggu; ditolak lagi → diganti PN Master → JO terbit
+    await t.rpc(u.store, 'rn_item_replace_pn', [i.id, { pn: 'hold-pn-2', description: 'Pump', uom: 'Each' }])
+    const i2 = await it0(); expect(i2).toMatchObject({ pn: 'HOLD-PN-2', pn_status: 'Pending' }); await fails(jo(), /HOLD-PN-2 masih menunggu/)
+    await t.rpc(u.engineering, 'pn_request_resolve', [i2.pn_request_id, 'reject', null, 'Pakai PN Master'])
+    await t.rpc(u.store, 'rn_item_replace_pn', [i.id, { part_number_id: id['2606672-4'] }])
+    expect(await it0()).toMatchObject({ pn: '2606672-4', pn_status: 'OK', pn_request_id: null })
+    expect(await t.one(u.store, 'select pn from public.us_components where id = $1', [c])).toEqual({ pn: '2606672-4' })
+    expect(await jo()).toBeTruthy()
+  })
   it('PN baru di RN US & Missing Item diajukan ke Engineering lalu tertaut; JO terbit → Our Ref & Closed', async () => {
     const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust, your_ref: 'WO-NEW-1', missing_items: [{ pn: 'miss-new-1', desc: 'Washer', qty: '2' }] }, [
       { pn: 'rn-new-pn-1', description: 'Starter Generator', uom: 'Each', sn: 'SG-1', qty: 1, decision: 'Accepted' },
@@ -1569,6 +1588,14 @@ describe('RN ↔ JO (0096): PN baru dari RN, Our Ref = nomor JO, RN Closed otoma
     const h0 = await head(); expect(h0.status).toBe('Completed'); expect(h0.missing_items[0]).toMatchObject({ pn: 'MISS-NEW-1' }); expect(h0.missing_items[0].pn_request_id).toBeTruthy()
     // JO komponen 1 → Our Ref = nomor JO, RN masih Completed (komponen 2 belum ber-JO; item Rejected tidak dihitung)
     const comps = await t.as<{ id: string; rn_item_id: string }>(u.ppic_workshop, 'select c.id, c.rn_item_id from public.us_components c join public.rn_items i on i.id = c.rn_item_id where c.rn_id = $1 order by i.line_no', [rn])
+    // 0121: PN masih menunggu Engineering → komponen ditahan, JO belum dapat diterbitkan
+    await fails(t.rpc(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: comps[0].id, main_work: 'Overhaul' }]), /PN RN-NEW-PN-1 masih menunggu Engineering/)
+    await fails(t.rpc(u.store, 'rn_item_replace_pn', [items[0].id, { part_number_id: id['2606672-4'] }]), /hanya dapat diganti bila ditolak/)
+    // Engineering mendaftarkan PN → item RN & komponen tertaut ke Master
+    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('RN-NEW-PN-1', 'STARTER GENERATOR', 'Each', 'ROTABLE') returning id`)
+    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
+    expect(await t.one(u.store, 'select part_number_id, description, pn_status from public.rn_items where id = $1', [items[0].id])).toEqual({ part_number_id: pn.id, description: 'STARTER GENERATOR', pn_status: 'OK' })
+    expect(await t.one(u.ppic_workshop, 'select description from public.us_components where id = $1', [comps[0].id])).toEqual({ description: 'STARTER GENERATOR' })
     const j1 = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: comps[0].id, main_work: 'Overhaul' }])
     const n1 = (await t.one<{ jo_no: string; pn: string }>(u.store, 'select jo_no, pn from public.job_orders where id = $1', [j1]))
     expect(n1.pn).toBe('RN-NEW-PN-1')
@@ -1576,12 +1603,6 @@ describe('RN ↔ JO (0096): PN baru dari RN, Our Ref = nomor JO, RN Closed otoma
     const j2 = await t.rpc<string>(u.ppic_workshop, 'jo_create', [{ jo_type: 'CN', us_component_id: comps[1].id, main_work: 'Repair' }])
     const n2 = (await t.one<{ jo_no: string }>(u.store, 'select jo_no from public.job_orders where id = $1', [j2])).jo_no
     expect(await head()).toMatchObject({ status: 'Closed', our_ref: `${n1.jo_no}, ${n2}` })
-    // Engineering mendaftarkan PN → item RN, komponen, JO, dan Missing Item tertaut ke Master
-    const pn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('RN-NEW-PN-1', 'STARTER GENERATOR', 'Each', 'ROTABLE') returning id`)
-    await t.rpc(u.engineering, 'pn_request_resolve', [req.id, 'register', pn.id, 'OK'])
-    expect(await t.one(u.store, 'select part_number_id, description, pn_status from public.rn_items where id = $1', [items[0].id])).toEqual({ part_number_id: pn.id, description: 'STARTER GENERATOR', pn_status: 'OK' })
-    expect(await t.one(u.store, 'select part_description from public.job_orders where id = $1', [j1])).toEqual({ part_description: 'STARTER GENERATOR' })
-    expect(await t.one(u.ppic_workshop, 'select description from public.us_components where id = $1', [comps[0].id])).toEqual({ description: 'STARTER GENERATOR' })
     const mreq = (await head()).missing_items[0].pn_request_id!
     const mpn = await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('MISS-NEW-1', 'WASHER', 'Each', 'CONSUMABLE') returning id`)
     await t.rpc(u.engineering, 'pn_request_resolve', [mreq, 'register', mpn.id, 'OK'])

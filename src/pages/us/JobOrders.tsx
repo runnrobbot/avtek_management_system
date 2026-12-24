@@ -85,7 +85,7 @@ function JoList() {
 }
 
 type RnHead = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'customer_id' | 'your_ref' | 'your_ref_date'>
-type RnLine = Pick<RnItem, 'id' | 'line_no' | 'part_number_id' | 'pn' | 'description' | 'sn' | 'qty' | 'uom' | 'inspection_status'> & { part_numbers: { cap_civil: boolean; cap_military: boolean } | null }
+type RnLine = Pick<RnItem, 'id' | 'line_no' | 'part_number_id' | 'pn' | 'description' | 'sn' | 'qty' | 'uom' | 'inspection_status' | 'pn_status'> & { part_numbers: { cap_civil: boolean; cap_military: boolean } | null }
 type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer' | 'capability' | 'manual_ref' | 'shop' | 'mh_plan' | 'mh_actual'>
 /** ADD. ISIAN FIELD JO (tidak dicetak). */
 const JO_EXTRA: ExtraField[] = [
@@ -124,7 +124,7 @@ function JoForm() {
   const rnData = useAsync(async () => {
     if (!rnId) return null
     const [items, comps] = await Promise.all([
-      must<RnLine[]>(sb().from('rn_items').select('id, line_no, part_number_id, pn, description, sn, qty, uom, inspection_status, part_numbers(cap_civil, cap_military)').eq('rn_id', rnId).order('line_no')),
+      must<RnLine[]>(sb().from('rn_items').select('id, line_no, part_number_id, pn, description, sn, qty, uom, inspection_status, pn_status, part_numbers(cap_civil, cap_military)').eq('rn_id', rnId).order('line_no')),
       must<RnComp[]>(sb().from('us_components').select('id, rn_item_id, description, pn, sn, customer_name, customer_wo, scope, jo_id, status, manufacturer, capability, manual_ref, shop, mh_plan, mh_actual').eq('rn_id', rnId)),
     ])
     return { items, comps }
@@ -149,7 +149,9 @@ function JoForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // satu item → langsung terpilih
-  const okItem = (i: RnLine) => i.inspection_status === 'Accepted' || i.inspection_status === 'N/A'
+  const inspected = (i: RnLine) => i.inspection_status === 'Accepted' || i.inspection_status === 'N/A'
+  const pnHold = (i: RnLine) => (i.pn_status === 'Pending' ? 'PN menunggu Engineering' : i.pn_status === 'Rejected' ? 'PN ditolak Engineering' : '')   // 0121
+  const okItem = (i: RnLine) => inspected(i) && !pnHold(i)
   useEffect(() => { const its = rnData.data?.items.filter((i) => okItem(i) && !hasJo(i)); if (its && its.length === 1 && !itemId) setItemId(its[0].id) }, [rnData.data, itemId])   // eslint-disable-line react-hooks/exhaustive-deps
   // isi otomatis field yang sama dari RN / komponen (tetap dapat diubah)
   useEffect(() => {
@@ -175,6 +177,8 @@ function JoForm() {
     if (rnRequired && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).')
     if (pickCustomer && !cust) return setErr('JO Internal tanpa RN: pilih customer dari Master Customer.')
     if (rnId && lines.length > 1 && !itemId) return setErr('Pilih item / komponen RN yang dikerjakan JO ini.')
+    const held = item ?? (lines.length === 1 ? lines[0] : null)
+    if (held && inspected(held) && pnHold(held)) return setErr(`${pnHold(held)} (${held.pn}). Job Order dapat diterbitkan setelah PN terdaftar di Master.`)
     if (item && !okItem(item)) return setErr('Item RN belum lolos inspeksi Store (harus Accepted).')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
     if (isHangar && !/^[A-Za-z0-9]{3}$/.test(loc.trim())) return setErr('Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).')
@@ -199,7 +203,7 @@ function JoForm() {
               <select id={id} className="input" value={rnId} onChange={(e) => pickRn(e.target.value)}><option value="">{rns.loading ? 'Memuat RN…' : rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>
             {rnId && <Field label="Item / komponen RN" required={lines.length > 1} hint="Item yang sudah memiliki JO tidak ditampilkan.">{(id) =>
               <select id={id} className="input" value={itemId} onChange={(e) => setItemId(e.target.value)} disabled={!rnData.data}><option value="">{rnData.loading ? 'Memuat item…' : 'Pilih item…'}</option>
-                {lines.map((i) => <option key={i.id} value={i.id} disabled={!okItem(i)}>{i.line_no}. {i.pn} · {i.description}{i.sn ? ` · SN ${i.sn}` : ''}{!okItem(i) ? ` (inspeksi: ${i.inspection_status})` : ''}</option>)}</select>}</Field>}
+                {lines.map((i) => <option key={i.id} value={i.id} disabled={!okItem(i)}>{i.line_no}. {i.pn} · {i.description}{i.sn ? ` · SN ${i.sn}` : ''}{!inspected(i) ? ` (inspeksi: ${i.inspection_status})` : pnHold(i) ? ` (${pnHold(i)})` : ''}</option>)}</select>}</Field>}
           </div>
           {rn && <div className="mt-4 grid gap-x-6 gap-y-2 rounded-xl bg-ink-50 p-3 text-[13px] sm:grid-cols-4">
             <div><p className="text-[11px] uppercase text-ink-500">Customer</p><p className="font-medium">{customerName || '-'}</p></div>
@@ -207,7 +211,8 @@ function JoForm() {
             <div><p className="text-[11px] uppercase text-ink-500">Your Ref (WO customer)</p><p>{rn.your_ref || '-'}</p></div>
             <div><p className="text-[11px] uppercase text-ink-500">Komponen</p><p>{comp ? comp.status : item ? 'Tidak tercatat' : '-'}</p></div>
           </div>}
-          {rnData.data && rnData.data.items.length > 0 && !rnData.data.items.some(okItem) && <div className="mt-3"><Alert kind="warn" title="RN belum lolos inspeksi">JO dapat diterbitkan setelah Store / Material Inspector meng-Accept item RN ini.</Alert></div>}
+          {rnData.data && rnData.data.items.length > 0 && !rnData.data.items.some(inspected) && <div className="mt-3"><Alert kind="warn" title="RN belum lolos inspeksi">JO dapat diterbitkan setelah Store / Material Inspector meng-Accept item RN ini.</Alert></div>}
+          {lines.some((i) => inspected(i) && pnHold(i)) && <div className="mt-3"><Alert kind="warn" title="Komponen ditahan">{`Job Order dapat diterbitkan setelah PN terdaftar di Master: ${lines.filter((i) => inspected(i) && pnHold(i)).map((i) => `${i.pn} (${pnHold(i)})`).join(', ')}.`}</Alert></div>}
         </Card>
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
