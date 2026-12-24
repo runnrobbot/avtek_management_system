@@ -72,10 +72,13 @@
 .print-root { display: none; }
 @page { size: A4; margin: 0; }
 @page fixedform { size: A4; margin: 0; }
+@page landscapeform { size: A4 landscape; margin: 0; }   /* PDF data Exim */
+.exim-measure { position: absolute; left: -9999px; top: 0; visibility: hidden; font-family: Arial, 'Liberation Sans', Helvetica, sans-serif; }
 @media print {
   body.printing > *:not(.print-root) { display: none !important; }
   body.printing .print-root { display: block; }
   body.printing .paper { box-shadow: none !important; page: fixedform; break-after: page; margin: 0; }
+  body.printing .paper.paper-landscape { page: landscapeform; }
   body.printing .paper:last-child { break-after: auto; }
   body.printing .paper tr { break-inside: avoid; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff; }

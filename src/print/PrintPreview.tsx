@@ -9,7 +9,7 @@ import { Pages, type DocBuild } from './Docs'
 
 /* Cetak memakai mesin cetak browser (A4, margin dari workbook). "Unduh PDF" membuka dialog yang sama dengan nama file terisi;
    pengguna memilih tujuan "Save as PDF". Tidak ada library PDF tambahan sehingga hasil tetap vektor & teks dapat dipilih. */
-function printDoc(doc: DocBuild, onDone: () => void) {
+export function printDoc(doc: Pick<DocBuild, 'fileName'>, onDone: () => void) {
   const prevTitle = document.title
   document.title = doc.fileName
   document.body.classList.add('printing')
