@@ -3278,5 +3278,13 @@
 "Isi data di sheet STOK AWAL mulai baris 2. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.": "Fill the STOK AWAL sheet starting at row 2. Column order is free; unused columns may be left empty or deleted.",
 "PN yang belum terdaftar di Master Part Number tidak diposting sebelum didaftarkan Engineering / Maintenance Manager.": "PNs not yet in Master Part Number are not posted until Engineering / Maintenance Manager registers them.",
 "Template import stok awal.xlsx": "Opening stock import template.xlsx",
-"Unduh template, atau pakai file rekap stok sendiri (.xlsx/.csv). Sheet dan baris judul kolom dicari otomatis; wajib kolom PART NUMBER dan QTY. Kolom lain bila ada:": "Download the template, or use your own stock recap file (.xlsx/.csv). The sheet and header row are found automatically; PART NUMBER and QTY columns are required. Other columns if present:"
+"Unduh template, atau pakai file rekap stok sendiri (.xlsx/.csv). Sheet dan baris judul kolom dicari otomatis; wajib kolom PART NUMBER dan QTY. Kolom lain bila ada:": "Download the template, or use your own stock recap file (.xlsx/.csv). The sheet and header row are found automatically; PART NUMBER and QTY columns are required. Other columns if present:",
+"Bila QTY. (ALT.PN) diisi, ALT. PART NUMBER wajib berisi satu PN. QTY. (PN.) boleh 0 bila hanya PN alternate yang ada stoknya.": "If QTY. (ALT.PN) is filled, ALT. PART NUMBER must contain exactly one PN. QTY. (PN.) may be 0 when only the alternate PN has stock.",
+"Catatan Store; tidak diimpor.": "Store note; not imported.",
+"Nomor urut; tidak diimpor.": "Row number; not imported.",
+"Kolom tambahan": "Additional columns",
+"Isi data di sheet STOK AWAL mulai baris 5. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.": "Fill the STOK AWAL sheet starting at row 5. Column order is free; unused columns may be left empty or deleted.",
+"Opsional: Available (bawaan) atau Hold. Isian lain (mis. NEW, SVC) dibaca sebagai kondisi barang.": "Optional: Available (default) or Hold. Other values (e.g. NEW, SVC) are read as the item condition.",
+"Tidak ada di template; tambahkan di kolom mana pun bila diperlukan.": "Not in the template; add them in any column if needed.",
+"EXP. DATE / SELF LIVE \"{0}\" bukan tanggal.": "EXP. DATE / SELF LIVE \"{0}\" is not a date."
 }

@@ -3,7 +3,7 @@ import { Download, FileSpreadsheet, ListPlus } from 'lucide-react'
 import { sb } from '@/lib/supabase'
 import { must } from '@/services/db'
 import { cx, fmtQty } from '@/lib/format'
-import { downloadXlsx, readBook, type SheetTable } from '@/lib/xlsx'
+import { downloadXlsx, readBook, type SheetSpec, type SheetTable } from '@/lib/xlsx'
 import { findItemSheet, ITEM_COLS, itemTemplate, planItems, type ItemField, type ItemRow } from '@/lib/itemImport'
 import { pnKey } from '@/lib/stockImport'
 import { useUoms } from '@/lib/uom'
@@ -20,7 +20,7 @@ type Status = 'master' | 'new' | 'error'
 const STATUS: Record<Status, { tone: 'green' | 'amber' | 'red' }> = { master: { tone: 'green' }, new: { tone: 'amber' }, error: { tone: 'red' } }
 const PREVIEW_MAX = 300
 
-interface Props { title: string; fields: readonly ItemField[]; rule: ItemImportRule; onAdd: (items: ImportedItem[]) => void }
+interface Props { title: string; fields: readonly ItemField[]; rule: ItemImportRule; /** Template pengganti (bawaan: kolom dari fields). */ template?: () => SheetSpec[]; onAdd: (items: ImportedItem[]) => void }
 
 /** Tombol "Import Excel" + modal: baca file, cocokkan ke Master Part Number, lalu tambahkan baris ke form. Isian baris tetap dapat diubah setelahnya. */
 export function ItemImportButton(props: Props & { disabled?: boolean }) {
@@ -31,7 +31,7 @@ export function ItemImportButton(props: Props & { disabled?: boolean }) {
   </>
 }
 
-export function ItemImport({ title, fields, rule, onAdd, onClose }: Props & { onClose: () => void }) {
+export function ItemImport({ title, fields, rule, template, onAdd, onClose }: Props & { onClose: () => void }) {
   useUoms()   // daftar UOM untuk mencocokkan kolom UOM
   const picker = useRef<HTMLInputElement>(null)
   const [book, setBook] = useState<SheetTable[] | null>(null); const [sheet, setSheet] = useState(''); const [file, setFile] = useState<File | null>(null)
@@ -88,7 +88,7 @@ export function ItemImport({ title, fields, rule, onAdd, onClose }: Props & { on
           <li>Baris ditambahkan ke daftar item (baris kosong diganti); semua isian tetap dapat diubah, dan tombol Tambah baris tetap dapat dipakai.</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
-          <Button v="secondary" icon={Download} onClick={() => downloadXlsx(`Template import item ${title.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, itemTemplate(fields, title))}>Unduh template</Button>
+          <Button v="secondary" icon={Download} onClick={() => downloadXlsx(`Template import item ${title.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, template?.() ?? itemTemplate(fields, title))}>Unduh template</Button>
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
           <Button icon={FileSpreadsheet} busy={busy && !book} onClick={() => picker.current?.click()}>Pilih file</Button>
           {file && <span className="truncate text-ink-500">{file.name}</span>}<FilePreviewButton file={file} />

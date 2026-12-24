@@ -7,7 +7,7 @@
 import { categoryOf } from '@/lib/masterSheet'
 import { knownUoms, matchUom } from '@/lib/uom'
 import type { MatCategory } from '@/lib/types'
-import type { SheetSpec, SheetTable } from '@/lib/xlsx'
+import { XF, type SheetSpec, type SheetTable } from '@/lib/xlsx'
 
 export type StockField = 'pn' | 'qty' | 'alt_pn' | 'alt_qty' | 'description' | 'sn' | 'uom' | 'condition' | 'type' | 'expiry' | 'eff' | 'customer' | 'store' | 'rack' | 'batch'
 export const STOCK_COLS: { field: StockField; header: string; aliases: string[]; required?: boolean; help: string }[] = [
@@ -20,7 +20,7 @@ export const STOCK_COLS: { field: StockField; header: string; aliases: string[];
   { field: 'uom', header: 'UOM', aliases: ['UNIT', 'SATUAN'], help: 'Satuan dari daftar UOM (Each, Kit, Liter, Galon, ...; singkatan EA/LTR/GAL diterima). Stok dicatat per PN + UOM; kosong = UOM Master PN.' },
   { field: 'condition', header: 'STATUS', aliases: ['CONDITION', 'KONDISI', 'COND'], help: 'Kondisi lot: NEW, SVC, U/S, OH, NS, FN, …' },
   { field: 'type', header: 'TYPE', aliases: ['MATERIAL CATEGORY', 'CATEGORY', 'KATEGORI'], help: 'EXP / ROT / CON / TOOLS atau nama kategori (untuk PN baru).' },
-  { field: 'expiry', header: 'EXP. DATE', aliases: ['EXP DATE', 'EXPIRY', 'EXPIRY DATE', 'EXPIRED DATE', 'KEDALUWARSA'], help: 'Tanggal kedaluwarsa (tanggal Excel, 2026-12-31, 31/12/2026, atau 31-Dec-26).' },
+  { field: 'expiry', header: 'EXP. DATE', aliases: ['EXP DATE', 'EXPIRY', 'EXPIRY DATE', 'EXPIRED DATE', 'KEDALUWARSA', 'SELF LIVE', 'SELF LIFE', 'SHELF LIFE'], help: 'Tanggal kedaluwarsa (tanggal Excel, 2026-12-31, 31/12/2026, atau 31-Dec-26).' },
   { field: 'eff', header: 'EFF.', aliases: ['EFF', 'EFFECTIVITY'], help: 'Effectivity (untuk PN baru).' },
   { field: 'customer', header: 'CUSTOMER', aliases: ['OWNER', 'PEMILIK'], help: 'Pemilik barang; selain AVTEK dilewati.' },
   { field: 'store', header: 'LOCATION STORE', aliases: ['STORE', 'LOKASI', 'LOCATION', 'STORE LOCATION'], help: 'Lokasi store.' },
@@ -28,21 +28,30 @@ export const STOCK_COLS: { field: StockField; header: string; aliases: string[];
   { field: 'batch', header: 'BATCH / LOT', aliases: ['BATCH', 'LOT', 'BATCH NO', 'LOT NO'], help: 'Batch / lot.' },
 ]
 
-/** Judul kolom di template; semuanya dikenali mapStockHeader. */
-const TEMPLATE_HEAD: Partial<Record<StockField, string>> = { qty: 'QTY', alt_qty: 'QTY (ALT PN)' }
-const EXAMPLE: Record<StockField, string> = {
-  pn: 'MS29513-012', qty: '3', alt_pn: 'M83248/1-012', alt_qty: '5', description: 'PACKING, PREFORMED', sn: '', uom: 'Each', condition: 'NEW', type: 'EXP',
-  expiry: '31/12/2027', eff: '', customer: 'AVTEK', store: 'PROPELLER', rack: 'K1.6', batch: '',
-}
+/* Tata letak template = "REKAP STORE BIZHUB" (Firman 24 Des): judul, kepala kolom, baris filter, lalu data. SO dan NO hanya catatan Store, tidak diimpor. */
+const LAYOUT: { h: string; f?: StockField; w: number; ex: string; help?: string }[] = [
+  { h: 'SO', w: 12, ex: 'SO 2026-2', help: 'Catatan Store; tidak diimpor.' }, { h: 'NO', w: 8, ex: '1', help: 'Nomor urut; tidak diimpor.' },
+  { h: 'DESCRIPTION', f: 'description', w: 34, ex: 'RING RETAINING' }, { h: 'PART NUMBER', f: 'pn', w: 22, ex: 'A1636-33' }, { h: 'ALT. PART NUMBER', f: 'alt_pn', w: 22, ex: 'MS16625-2225' },
+  { h: 'SERIAL NUMBER', f: 'sn', w: 18, ex: '' }, { h: 'QTY.\n(PN.)', f: 'qty', w: 9, ex: '4' }, { h: 'QTY.\n(ALT.PN)', f: 'alt_qty', w: 10, ex: '2' }, { h: 'UOM', f: 'uom', w: 9, ex: 'EA' },
+  { h: 'STATUS', f: 'condition', w: 10, ex: 'NEW' }, { h: 'TYPE', f: 'type', w: 9, ex: 'EXP' }, { h: 'SELF LIVE', f: 'expiry', w: 13, ex: '31/12/2027' }, { h: 'LOCATION', f: 'store', w: 14, ex: 'STORE' }, { h: 'LOCATION RACK', f: 'rack', w: 16, ex: 'A3.3' },
+]
+const EXTRA: StockField[] = ['eff', 'customer', 'batch']   // tidak ada di rekap; tetap dibaca bila kolomnya ditambahkan
+const BLANK_ROWS = 300
 /** Template Excel import stok awal. Contoh hanya di sheet Petunjuk (tersusun ke bawah) supaya tidak pernah ikut terposting sebagai stok. */
 export function stockTemplate(): SheetSpec[] {
-  const head = (c: (typeof STOCK_COLS)[number]) => TEMPLATE_HEAD[c.field] ?? c.header
+  const col = (f: StockField) => STOCK_COLS.find((c) => c.field === f)!
+  const empty = () => LAYOUT.map(() => '')
   return [
-    { name: 'STOK AWAL', rows: [STOCK_COLS.map(head)], headerRow: 0, freeze: 1, widths: STOCK_COLS.map((c) => (c.field === 'description' ? 36 : c.field === 'pn' || c.field === 'alt_pn' ? 24 : 18)) },
+    { name: 'STOK AWAL', rows: [[], ['', '', 'REKAP STORE BIZHUB'], LAYOUT.map((c) => c.h), ...Array.from({ length: BLANK_ROWS + 1 }, empty)], freeze: 4, filterRow: 3, widths: LAYOUT.map((c) => c.w),
+      style: (r, c) => { const f = LAYOUT[c]?.f
+        if (r < 2) return r === 1 && c === 2 ? XF.TITLE : undefined
+        if (r <= 3) return f === 'qty' ? XF.HEAD_QTY : f === 'alt_qty' ? XF.HEAD_ALT : XF.HEAD
+        return f === 'qty' ? XF.CELL_QTY : f === 'alt_qty' ? XF.CELL_ALT : f && ['description', 'pn', 'alt_pn', 'sn'].includes(f) ? XF.CELL : XF.CELL_MID } },
     { name: 'Petunjuk', rows: [['Import stok awal (Saldo Awal / Stock Opname)'], [], ['Kolom', 'Wajib', 'Keterangan', 'Contoh'],
-      ...STOCK_COLS.map((c) => [head(c), c.required ? 'Ya' : '', c.help, EXAMPLE[c.field]]),
-      [], ['Catatan', '', 'Isi data di sheet STOK AWAL mulai baris 2. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.'],
-      ['', '', 'Bila QTY (ALT PN) diisi, ALT. PART NUMBER wajib berisi satu PN. QTY boleh 0 bila hanya PN alternate yang ada stoknya.'],
+      ...LAYOUT.map((c) => [c.h.replace('\n', ' '), c.f && col(c.f).required ? 'Ya' : '', c.help ?? col(c.f!).help, c.ex]),
+      [], ['Kolom tambahan', '', 'Tidak ada di template; tambahkan di kolom mana pun bila diperlukan.'], ...EXTRA.map((f) => [col(f).header, '', col(f).help, '']),
+      [], ['Catatan', '', 'Isi data di sheet STOK AWAL mulai baris 5. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.'],
+      ['', '', 'Bila QTY. (ALT.PN) diisi, ALT. PART NUMBER wajib berisi satu PN. QTY. (PN.) boleh 0 bila hanya PN alternate yang ada stoknya.'],
       ['', '', 'PN yang belum terdaftar di Master Part Number tidak diposting sebelum didaftarkan Engineering / Maintenance Manager.'],
       ['Daftar UOM', '', knownUoms().join(', ')]], headerRow: 2, titleRow: 0, widths: [22, 9, 90, 24] },
   ]
@@ -61,7 +70,7 @@ export const ownAvtek = (v: string) => blank(v) || /avtek/i.test(v)
 
 export function mapStockHeader(head: string[]) {
   const h = head.map((x) => norm(x ?? '')); const idx = {} as Record<StockField, number>
-  for (const c of STOCK_COLS) idx[c.field] = h.findIndex((x) => x && [c.header, c.field, ...c.aliases].some((n) => norm(n) === x))
+  for (const c of STOCK_COLS) idx[c.field] = h.indexOf([c.header, c.field, ...c.aliases].map(norm).find((n) => h.includes(n)) ?? '\0')   // nama utama didahulukan (mis. EXP. DATE sebelum SELF LIVE)
   return { idx, missing: STOCK_COLS.filter((c) => c.required && idx[c.field] < 0).map((c) => c.header) }
 }
 
@@ -124,7 +133,7 @@ export function planStock(rows: string[][], headRow: number, idx: Record<StockFi
     if (!ownAvtek(row.customer)) return set('skip', `Milik customer ${row.customer}; belum diimpor (menunggu keputusan Pak Donny).`)
     if (qty === null) return set('error', `QTY "${g('qty')}" bukan angka.`)
     if (altQty === null) return set('error', `QTY ALT "${g('alt_qty')}" bukan angka.`)
-    if (exp === null) return set('error', `EXP. DATE "${g('expiry')}" tidak dikenal.`)
+    if (exp === null) return set('error', `EXP. DATE / SELF LIVE "${g('expiry')}" bukan tanggal.`)
     if (row.uom && !matchUom(knownUoms(), row.uom)) return set('error', `UOM "${row.uom}" tidak ada di daftar UOM (${knownUoms().join(', ')}).`)
     if (!row.qty && !row.altQty) return set('skip', 'Qty 0.')
     if (row.altQty > 0 && splitPns(row.alt).length !== 1) return set('error', row.alt ? 'QTY ALT diisi tetapi ALT. PART NUMBER berisi lebih dari satu PN; pisahkan per baris.' : 'QTY ALT diisi tetapi ALT. PART NUMBER kosong.')

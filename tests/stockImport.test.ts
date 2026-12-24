@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readXlsxBook, writeXlsx } from '@/lib/xlsx'
 import { categoryOf } from '@/lib/masterSheet'
-import { dateOf, findStockSheet, missingAltLinks, newMasterPns, planStock, qtyOf, splitPns, STOCK_COLS, stockLots, stockTemplate } from '@/lib/stockImport'
+import { dateOf, findStockSheet, missingAltLinks, newMasterPns, planStock, qtyOf, splitPns, stockLots, stockTemplate } from '@/lib/stockImport'
+import { findItemSheet, planItems } from '@/lib/itemImport'
 import { hoursOf, legacyRows, findLegacySheet } from '@/lib/usLegacyImport'
 
 const HEAD = ['NO', 'DESCRIPTION', 'PART NUMBER', 'ALT. PART NUMBER', 'SERIAL NUMBER', 'QTY. \n(PN.)', 'QTY. \n(ALT.PN)', 'UOM', 'STATUS', 'TYPE', 'EXP. DATE', 'EFF.', 'CUSTOMER', 'LOCATION \nSTORE', 'LOCATION RACK']
@@ -19,13 +20,18 @@ describe('import stok awal (rekap INVENTORY STOCK)', () => {
   it('header QTY dan QTY (ALT PN) dikenali', () => {
     expect(findStockSheet([{ name: 'A', rows: [['PART NUMBER', 'ALT PN', 'QTY', 'QTY ( ALT PN )']] }])!.idx).toMatchObject({ pn: 0, alt_pn: 1, qty: 2, alt_qty: 3 })
   })
-  it('template: semua kolom dikenali, tanpa baris contoh di sheet data; contoh di Petunjuk bukan data', async () => {
+  it('template = tata letak REKAP STORE BIZHUB; contoh hanya di Petunjuk; kedua import membacanya', async () => {
     const book = await readXlsxBook(writeXlsx(stockTemplate())); const f = findStockSheet(book)!
-    expect(f.sheet.name).toBe('STOK AWAL'); expect(STOCK_COLS.map((c) => f.idx[c.field])).toEqual(STOCK_COLS.map((_, i) => i))
-    expect(planStock(f.sheet.rows, f.row, f.idx)).toEqual([]); expect(findStockSheet([book[1]])).toBeNull()
-    const ex = Object.fromEntries(book[1].rows.map((r) => [r[0], r[3] ?? '']))   // contoh di Petunjuk lolos aturan import
-    const r = planStock([f.sheet.rows[0], f.sheet.rows[0].map((h) => ex[h])], 0, f.idx)
-    expect(stockLots(r).map((l) => [l.pn, l.qty, l.uom, l.expiry_date])).toEqual([['MS29513-012', 3, 'Each', '2027-12-31'], ['M83248/1-012', 5, 'Each', '2027-12-31']])
+    const head = f.sheet.rows[f.row].map((h) => h.replace(/\s+/g, ' '))
+    expect(head).toEqual(['SO', 'NO', 'DESCRIPTION', 'PART NUMBER', 'ALT. PART NUMBER', 'SERIAL NUMBER', 'QTY. (PN.)', 'QTY. (ALT.PN)', 'UOM', 'STATUS', 'TYPE', 'SELF LIVE', 'LOCATION', 'LOCATION RACK'])
+    expect(f.sheet.name).toBe('STOK AWAL'); expect(planStock(f.sheet.rows, f.row, f.idx)).toEqual([]); expect(findStockSheet([book[1]])).toBeNull()
+    const ex = Object.fromEntries(book[1].rows.map((r) => [r[0], r[3] ?? ''])); const rows = [f.sheet.rows[f.row], [], head.map((h) => ex[h])]
+    expect(stockLots(planStock(rows, 0, f.idx))).toMatchObject([{ pn: 'A1636-33', qty: 4, uom: 'Each', condition: 'NEW', expiry_date: '2027-12-31', store_location: 'STORE', rack: 'A3.3' }, { pn: 'MS16625-2225', qty: 2, alt: true }])
+    const it = findItemSheet([{ name: 'x', rows }], ['pn', 'description', 'qty', 'alt_pn', 'alt_qty', 'uom', 'sn', 'condition', 'expiry', 'store', 'rack', 'status'])!
+    expect(planItems(rows, it.row, it.idx)).toMatchObject([{ pn: 'A1636-33', qty: 4, condition: 'NEW', status: 'Available', expiry: '2027-12-31', store: 'STORE', rack: 'A3.3' }, { pn: 'MS16625-2225', qty: 2, alt: true }])
+    // SELF LIVE bukan tanggal ditolak dengan alasan; EXP. DATE didahulukan bila keduanya ada
+    const g = findStockSheet([{ name: 'x', rows: [['PART NUMBER', 'QTY', 'SELF LIVE'], ['A', '1', '12 bulan']] }])!
+    expect(planStock(g.sheet.rows, 0, g.idx)[0]).toMatchObject({ status: 'error' }); expect(findStockSheet([{ name: 'x', rows: [['PN', 'QTY', 'SELF LIVE', 'EXP. DATE']] }])!.idx.expiry).toBe(3)
   })
   it('angka, tanggal (seri Excel & teks), kategori dari TYPE, beberapa PN alternate dalam satu sel', () => {
     expect([qtyOf('4'), qtyOf('1,5'), qtyOf('-'), qtyOf('1.000'), qtyOf('abc'), qtyOf('-2')]).toEqual([4, 1.5, 0, 1000, null, null])

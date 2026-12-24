@@ -30,11 +30,11 @@ export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; h
   category: { header: 'KATEGORI', aliases: ['CATEGORY', 'TYPE', 'MATERIAL CATEGORY'], help: 'Opsional, untuk PN baru (EXP / ROT / CON / TOOLS atau nama kategori).', example: '' },
   manufacturer: { header: 'MANUFACTURER', aliases: ['MANUFACTURE', 'MFR', 'PABRIKAN'], help: 'Opsional.', example: '' },
   condition: { header: 'CONDITION', aliases: ['KONDISI', 'STATUS BARANG'], help: 'Opsional, mis. NEW, SVC, U/S.', example: '' },
-  expiry: { header: 'EXP. DATE', aliases: ['EXP DATE', 'EXPIRY', 'EXPIRY DATE', 'EXPIRED DATE', 'EXPIRY_DATE', 'KEDALUWARSA'], help: 'Opsional (tanggal Excel, 2026-12-31, 31/12/2026, 31-Dec-26).', example: '' },
+  expiry: { header: 'EXP. DATE', aliases: ['EXP DATE', 'EXPIRY', 'EXPIRY DATE', 'EXPIRED DATE', 'EXPIRY_DATE', 'KEDALUWARSA', 'SELF LIVE', 'SELF LIFE', 'SHELF LIFE'], help: 'Opsional (tanggal Excel, 2026-12-31, 31/12/2026, 31-Dec-26).', example: '' },
   batch: { header: 'BATCH / LOT', aliases: ['BATCH', 'LOT', 'BATCH LOT', 'BATCH_LOT', 'BATCH NO', 'LOT NO'], help: 'Opsional.', example: '' },
   store: { header: 'LOCATION STORE', aliases: ['STORE', 'STORE LOCATION', 'STORE_LOCATION', 'LOCATION', 'LOKASI'], help: 'Opsional.', example: '' },
   rack: { header: 'LOCATION RACK', aliases: ['RACK', 'RAK'], help: 'Opsional.', example: '' },
-  status: { header: 'STATUS', aliases: ['LOT STATUS'], help: 'Opsional: Available (bawaan) atau Hold.', example: '' },
+  status: { header: 'STATUS', aliases: ['LOT STATUS'], help: 'Opsional: Available (bawaan) atau Hold. Isian lain (mis. NEW, SVC) dibaca sebagai kondisi barang.', example: '' },
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '')
@@ -43,7 +43,7 @@ const keys = (f: ItemField) => { const c = ITEM_COLS[f]; return [c.header, f, ..
 /** Indeks kolom per field (-1 = tidak ada). Wajib PART NUMBER dan QTY. */
 export function mapItemHeader(head: string[], fields: readonly ItemField[]) {
   const h = head.map((x) => norm(x ?? '')); const idx = {} as Record<ItemField, number>
-  for (const f of fields) { const k = keys(f); idx[f] = h.findIndex((x) => x && k.includes(x)) }
+  for (const f of fields) idx[f] = h.indexOf(keys(f).find((n) => h.includes(n)) ?? '\0')   // nama utama didahulukan
   return { idx, ok: idx.pn >= 0 && idx.qty >= 0 }
 }
 
@@ -94,7 +94,7 @@ export function planItems(rows: string[][], headRow: number, idx: Record<ItemFie
     const row: ItemRow = {
       line: headRow + k + 2, pn: g('pn'), qty: qty ?? 0, description: g('description'), uom, sn: g('sn'),
       unit_price: num('unit_price'), cond: g('cond').toUpperCase(), tat: g('tat'), remarks: g('remarks'), section: g('section'), cost_price: num('cost_price'), markup_pct: num('markup_pct'),
-      category: cat ?? '', manufacturer: g('manufacturer'), condition: g('condition'), expiry: exp ?? '', batch: g('batch'), store: g('store'), rack: g('rack'),
+      category: cat ?? '', manufacturer: g('manufacturer'), condition: g('condition') || (st && !/^(hold|available|-)$/.test(st) ? g('status').toUpperCase() : ''), expiry: exp ?? '', batch: g('batch'), store: g('store'), rack: g('rack'),
       status: st === 'hold' ? 'Hold' : 'Available',
       ...(errs.length ? { error: errs.join('; ') } : {}), ...(warns.length ? { warn: warns.join('; ') } : {}),
     }

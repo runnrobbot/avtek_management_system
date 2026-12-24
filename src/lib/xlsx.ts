@@ -7,7 +7,10 @@ import { parseCsv } from '@/lib/rules'
 
 /** headerRow / titleRow: indeks baris (0 = baris 1) yang ditebalkan; freeze: jumlah baris atas yang dibekukan. */
 /** Sel teks; angka (number) ditulis sebagai angka dengan format #,##0.00 agar dapat dijumlah di Excel. */
-export interface SheetSpec { name: string; rows: (string | number)[][]; widths?: number[]; headerRow?: number; titleRow?: number; freeze?: number }
+export interface SheetSpec { name: string; rows: (string | number)[][]; widths?: number[]; headerRow?: number; titleRow?: number; freeze?: number
+  /** Gaya sel tertentu (nomor XF), menggantikan gaya bawaan. */ style?: (r: number, c: number) => number | undefined; /** Tombol filter pada baris ini (0 = baris pertama). */ filterRow?: number }
+/** Gaya rekap Store (template stok awal): kepala oranye, kolom Qty hijau, kolom Qty alternate krem, bergaris. */
+export const XF = { HEAD: 6, HEAD_QTY: 7, HEAD_ALT: 8, CELL: 9, CELL_QTY: 10, CELL_ALT: 11, CELL_MID: 12, TITLE: 13 }
 
 const enc = new TextEncoder()
 const CRC = (() => {
@@ -55,19 +58,23 @@ function sheetXml(s: SheetSpec): string {
   const cols = Array.from({ length: width }, (_, i) => `<col min="${i + 1}" max="${i + 1}" width="${s.widths?.[i] ?? 18}" style="1" customWidth="1"/>`).join('')
   const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
     if (typeof v === 'number') return Number.isFinite(v) ? `<c r="${colName(ci)}${ri + 1}" s="5"><v>${v}</v></c>` : `<c r="${colName(ci)}${ri + 1}" s="1"/>`
-    const st = v && ri === s.headerRow ? 2 : v && ri === s.titleRow ? 4 : /\n/.test(v) ? 3 : 1
+    const st = s.style?.(ri, ci) ?? (v && ri === s.headerRow ? 2 : v && ri === s.titleRow ? 4 : /\n/.test(v) ? 3 : 1)
     return v === '' ? `<c r="${colName(ci)}${ri + 1}" s="${st}"/>` : `<c r="${colName(ci)}${ri + 1}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
   }).join('')}</row>`).join('')
   const pane = s.freeze ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${s.freeze}" topLeftCell="A${s.freeze + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : ''
-  return `${HEAD}<worksheet xmlns="${NS}">${pane}<cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`
+  const filter = s.filterRow === undefined ? '' : `<autoFilter ref="A${s.filterRow + 1}:${colName(width - 1)}${s.rows.length}"/>`
+  return `${HEAD}<worksheet xmlns="${NS}">${pane}<cols>${cols}</cols><sheetData>${rows}</sheetData>${filter}</worksheet>`
 }
 
+const gridXf = (font: number, fill: number, mid: boolean, num = 49) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment${mid ? ' horizontal="center"' : ''} vertical="center"${font === 3 || (font === 4 && num === 49) ? ' wrapText="1"' : ''}/></xf>`
+// urutan sama dengan XF (6–13)
+const GRID_XF = [gridXf(3, 3, true), gridXf(4, 4, true), gridXf(4, 5, true), gridXf(0, 0, false), gridXf(4, 4, true, 0), gridXf(4, 5, true, 0), gridXf(0, 0, true), '<xf numFmtId="49" fontId="5" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'].join('')
 const STYLES = `${HEAD}<styleSheet xmlns="${NS}">
-<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF1F3FBF"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font></fonts>
+<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill>${['F8CBAD', 'C6E0B4', 'FCE4D6'].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left', 'right', 'top', 'bottom'].map((b) => `<${b} style="thin"><color rgb="FF7F7F7F"/></${b}>`).join('')}<diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+<cellXfs count="14"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>${GRID_XF}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
 
