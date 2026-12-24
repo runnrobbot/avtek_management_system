@@ -23,7 +23,7 @@ describe('import stok awal (rekap INVENTORY STOCK)', () => {
   it('template = tata letak REKAP STORE BIZHUB; contoh hanya di Petunjuk; kedua import membacanya', async () => {
     const book = await readXlsxBook(writeXlsx(stockTemplate())); const f = findStockSheet(book)!
     const head = f.sheet.rows[f.row].map((h) => h.replace(/\s+/g, ' '))
-    expect(head).toEqual(['SO', 'NO', 'DESCRIPTION', 'PART NUMBER', 'ALT. PART NUMBER', 'SERIAL NUMBER', 'QTY. (PN.)', 'QTY. (ALT.PN)', 'UOM', 'STATUS', 'TYPE', 'SELF LIVE', 'LOCATION', 'LOCATION RACK'])
+    expect(head).toEqual(['SO', 'NO', 'DESCRIPTION', 'PART NUMBER', 'ALT. PART NUMBER', 'SERIAL NUMBER', 'QTY. (PN.)', 'QTY. (ALT.PN)', 'UOM', 'STATUS', 'TYPE', 'EXPIRED DATE', 'LOCATION', 'LOCATION RACK'])
     expect(f.sheet.name).toBe('STOK AWAL'); expect(planStock(f.sheet.rows, f.row, f.idx)).toEqual([]); expect(findStockSheet([book[1]])).toBeNull()
     const ex = Object.fromEntries(book[1].rows.map((r) => [r[0], r[3] ?? ''])); const rows = [f.sheet.rows[f.row], [], head.map((h) => ex[h])]
     expect(stockLots(planStock(rows, 0, f.idx))).toMatchObject([{ pn: 'A1636-33', qty: 4, uom: 'Each', condition: 'NEW', expiry_date: '2027-12-31', store_location: 'STORE', rack: 'A3.3' }, { pn: 'MS16625-2225', qty: 2, alt: true }])

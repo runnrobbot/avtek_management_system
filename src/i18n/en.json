@@ -3286,5 +3286,5 @@
 "Isi data di sheet STOK AWAL mulai baris 5. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.": "Fill the STOK AWAL sheet starting at row 5. Column order is free; unused columns may be left empty or deleted.",
 "Opsional: Available (bawaan) atau Hold. Isian lain (mis. NEW, SVC) dibaca sebagai kondisi barang.": "Optional: Available (default) or Hold. Other values (e.g. NEW, SVC) are read as the item condition.",
 "Tidak ada di template; tambahkan di kolom mana pun bila diperlukan.": "Not in the template; add them in any column if needed.",
-"EXP. DATE / SELF LIVE \"{0}\" bukan tanggal.": "EXP. DATE / SELF LIVE \"{0}\" is not a date."
+"EXPIRED DATE \"{0}\" bukan tanggal.": "EXPIRED DATE \"{0}\" is not a date."
 }

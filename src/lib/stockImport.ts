@@ -33,7 +33,7 @@ const LAYOUT: { h: string; f?: StockField; w: number; ex: string; help?: string 
   { h: 'SO', w: 12, ex: 'SO 2026-2', help: 'Catatan Store; tidak diimpor.' }, { h: 'NO', w: 8, ex: '1', help: 'Nomor urut; tidak diimpor.' },
   { h: 'DESCRIPTION', f: 'description', w: 34, ex: 'RING RETAINING' }, { h: 'PART NUMBER', f: 'pn', w: 22, ex: 'A1636-33' }, { h: 'ALT. PART NUMBER', f: 'alt_pn', w: 22, ex: 'MS16625-2225' },
   { h: 'SERIAL NUMBER', f: 'sn', w: 18, ex: '' }, { h: 'QTY.\n(PN.)', f: 'qty', w: 9, ex: '4' }, { h: 'QTY.\n(ALT.PN)', f: 'alt_qty', w: 10, ex: '2' }, { h: 'UOM', f: 'uom', w: 9, ex: 'EA' },
-  { h: 'STATUS', f: 'condition', w: 10, ex: 'NEW' }, { h: 'TYPE', f: 'type', w: 9, ex: 'EXP' }, { h: 'SELF LIVE', f: 'expiry', w: 13, ex: '31/12/2027' }, { h: 'LOCATION', f: 'store', w: 14, ex: 'STORE' }, { h: 'LOCATION RACK', f: 'rack', w: 16, ex: 'A3.3' },
+  { h: 'STATUS', f: 'condition', w: 10, ex: 'NEW' }, { h: 'TYPE', f: 'type', w: 9, ex: 'EXP' }, { h: 'EXPIRED\nDATE', f: 'expiry', w: 13, ex: '31/12/2027' }, { h: 'LOCATION', f: 'store', w: 14, ex: 'STORE' }, { h: 'LOCATION RACK', f: 'rack', w: 16, ex: 'A3.3' },
 ]
 const EXTRA: StockField[] = ['eff', 'customer', 'batch']   // tidak ada di rekap; tetap dibaca bila kolomnya ditambahkan
 const BLANK_ROWS = 300
@@ -70,7 +70,7 @@ export const ownAvtek = (v: string) => blank(v) || /avtek/i.test(v)
 
 export function mapStockHeader(head: string[]) {
   const h = head.map((x) => norm(x ?? '')); const idx = {} as Record<StockField, number>
-  for (const c of STOCK_COLS) idx[c.field] = h.indexOf([c.header, c.field, ...c.aliases].map(norm).find((n) => h.includes(n)) ?? '\0')   // nama utama didahulukan (mis. EXP. DATE sebelum SELF LIVE)
+  for (const c of STOCK_COLS) idx[c.field] = h.indexOf([c.header, c.field, ...c.aliases].map(norm).find((n) => h.includes(n)) ?? '\0')   // nama utama didahulukan (mis. EXP. DATE sebelum kolom SELF LIVE rekap lama)
   return { idx, missing: STOCK_COLS.filter((c) => c.required && idx[c.field] < 0).map((c) => c.header) }
 }
 
@@ -133,7 +133,7 @@ export function planStock(rows: string[][], headRow: number, idx: Record<StockFi
     if (!ownAvtek(row.customer)) return set('skip', `Milik customer ${row.customer}; belum diimpor (menunggu keputusan Pak Donny).`)
     if (qty === null) return set('error', `QTY "${g('qty')}" bukan angka.`)
     if (altQty === null) return set('error', `QTY ALT "${g('alt_qty')}" bukan angka.`)
-    if (exp === null) return set('error', `EXP. DATE / SELF LIVE "${g('expiry')}" bukan tanggal.`)
+    if (exp === null) return set('error', `EXPIRED DATE "${g('expiry')}" bukan tanggal.`)
     if (row.uom && !matchUom(knownUoms(), row.uom)) return set('error', `UOM "${row.uom}" tidak ada di daftar UOM (${knownUoms().join(', ')}).`)
     if (!row.qty && !row.altQty) return set('skip', 'Qty 0.')
     if (row.altQty > 0 && splitPns(row.alt).length !== 1) return set('error', row.alt ? 'QTY ALT diisi tetapi ALT. PART NUMBER berisi lebih dari satu PN; pisahkan per baris.' : 'QTY ALT diisi tetapi ALT. PART NUMBER kosong.')
