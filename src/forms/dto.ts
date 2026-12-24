@@ -86,7 +86,7 @@ export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 
 const pctTxt = (n: number) => String(Number(n)).replace('.', ',')
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.discount); const cur = p.cur || 'IDR'
-  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, round2(t.sub - t.discount), 2), I40: acct(cur, t.ppn, 2), I41: acct(cur, t.grand, 2),
+  const c: Record<string, string> = { B48: p.signerName, B49: p.signerTitle, H4: 'RO #', I4: p.no, I5: fdate(p.date, 'd-mmm-yy'), I6: p.ref, A22: p.buyer, B22: p.shipVia, C22: p.method, G22: p.terms, I22: p.fob, I37: acct(cur, t.sub, 2), I38: acct(cur, t.discount, 2), I39: acct(cur, round2(t.sub - t.discount), 2), I40: acct(cur, t.ppn, 2), I41: acct(cur, t.grand, 2),
     E38: p.discPct !== null && p.discPct !== undefined ? `Discount ${pctTxt(p.discPct)}%` : 'Discount', E40: `Tax PPn ${pctTxt(p.vatRate)}%` }
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
   // paket = item utama + rincian berurutan di bawahnya; nomor Item No. hanya untuk item bukan-rincian

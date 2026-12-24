@@ -74,7 +74,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
   const totalRows = poTotalRows(t, d.vatRate, d.discPct, { misc: 'Misc Charges/ Hazmat Fee' })
   return (
     <div style={{ width: W, fontFamily: F, color: '#000', border: bd, padding: '10px 12px 14px', boxSizing: 'border-box' }}>
-      {/* kop: logo & alamat Avtek (kiri), judul & kotak (1) PO # (2) Date (3) REF (kanan) */}
+      {/* kop: logo & alamat Avtek (kiri), judul & kotak (1) PO # (2) Date (3) Reference (kanan) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.35 }}>
           <img src={logoUrl} alt="AVTEK" style={{ width: 92, height: 'auto', display: 'block', marginBottom: 4 }} />
@@ -83,7 +83,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
         <div style={{ width: 236 }}>
           <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 15 }}>PURCHASE ORDER</div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}><tbody>
-            {[['PO #', d.no], ['Date', fdate(d.date, 'd-mmm-yy')], ['REF', d.ref], ['', '']].map(([k, v], i) => (
+            {[['PO #', d.no], ['Date', fdate(d.date, 'd-mmm-yy')], ['Reference', d.ref]].map(([k, v], i) => (
               <tr key={i} style={{ height: 15 }}><td style={td({ width: 96 })}>{k}</td><td style={td({ fontWeight: i === 0 ? 700 : 400, wordBreak: 'break-word' })}>{v}</td></tr>))}
           </tbody></table>
           {pages > 1 && <div style={{ fontSize: 9, textAlign: 'right', marginTop: 2 }}>Page {page + 1}/{pages}</div>}
