@@ -1,6 +1,7 @@
 {
 "(1) JO (manual, bila tidak ada di sistem)": "(1) JO (manual, if not in the system)",
 "A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.": "A/C Reg., MSN, and A/C Hours are printed on form AT-009; the other fields are not. Can be completed at any time; changes are recorded in the audit trail.",
+"Fungsi DO belum lengkap. Jalankan migration sebelumnya terlebih dahulu.": "The DO functions are incomplete. Run the earlier migrations first.",
 "(1) Job Order tidak ditemukan.": "(1) Job Order not found.",
 "(10)/(11) Qty harus angka ≥ 0.": "(10)/(11) Qty must be a number ≥ 0.",
 "(11) Total Rejected tidak boleh melebihi (10) Total Received.": "(11) Total Rejected must not exceed (10) Total Received.",

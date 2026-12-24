@@ -80,4 +80,14 @@ function joR1(L: any) {
   return { ...L, cols, cells, styles }
 }
 
-export const LAYOUTS: Record<string, any> = { ...RAW, JO: joR1(RAW.JO), SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }
+/* DO: "f. Tear Down Report" disisipkan di 13. Document Shipped (Firman 24 Des). Strip report menjadi g, dan h = titik-titik
+   (01(C) MAA01-01-2019 dihapus agar sama persis dengan contoh "8 FORM SYSTEM (1).xlsx"). Tinggi form tidak berubah. */
+function doTearDown(L: any) {
+  const by = (a: string) => L.cells.find((c: any) => c.a === a)
+  const at = (a: string, from: string, t?: string) => { const row = Number(a.slice(1)); const src = by(from); return { ...src, a, r: row - L.area.r1, t: t ?? src.t } }
+  const moved = [at('E32', 'E32', 'f.  Tear Down Report'), at('E33', 'E32', 'g.  Strip report'), at('E34', 'E34', 'h.  …....... …..........................................................')]
+  const drop = ['E32', 'E33', 'E34']
+  return { ...L, cells: [...L.cells.filter((c: any) => !drop.includes(c.a)), ...moved] }
+}
+
+export const LAYOUTS: Record<string, any> = { ...RAW, DO: doTearDown(RAW.DO), JO: joR1(RAW.JO), SQ: sqLeadRemarks(RAW.SQ), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }

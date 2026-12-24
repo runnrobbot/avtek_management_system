@@ -687,7 +687,7 @@ describe('US Component: RO, SVC, release, Delivery', () => {
     expect(await stage()).toBe('Closed')
   })
   it('DO komponen menunggu SVC; release (8130-3/CRS) di luar lingkup sistem material', async () => {
-    const doArgs = [{ kind: 'Material', deliver_to: 'NAM AIR', us_component_id: id.comp, docs_shipped: { 'FAA 8130-3': true } }, []]
+    const doArgs = [{ kind: 'Material', deliver_to: 'NAM AIR', us_component_id: id.comp, docs_shipped: { 'FAA 8130-3': true, 'Tear Down Report': true } }, []]
     await fails(t.rpc(u.store, 'do_create', doArgs), /belum selesai proses/)
     await t.rpc(u.engineering, 'us_set_svc', [id.comp, 'SVC', '', null])
     await fails(t.rpc(u.store, 'do_create', [{ ...doArgs[0] as object, docs_shipped: { Foo: true } }, []]), /tidak dikenal/)
@@ -1279,9 +1279,9 @@ describe('RQ/SQ: revisi R1/R2, narasi penutup, batal & selesai (Pak Donny, item 
     await fails(t.rpc(u.store, 'doc_correct', ['do', d, { header: { docs_shipped: { Foo: true } } }, 'x']), /tidak dikenal/)
     await fails(t.rpc(u.store, 'doc_correct', ['do', d, { header: { deliver_to: ' ' } }, 'x']), /Address Destination wajib/)
     const shipped = (await t.one<{ shipped_by_name: string }>(u.store, 'select shipped_by_name from public.delivery_orders where id = $1', [d])).shipped_by_name
-    await t.rpc(u.store, 'doc_correct', ['do', d, { header: { your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: '', docs_shipped: { 'C of C': true } } }, 'Lengkapi DO'])
+    await t.rpc(u.store, 'doc_correct', ['do', d, { header: { your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: '', docs_shipped: { 'C of C': true, 'Tear Down Report': true } } }, 'Lengkapi DO'])
     expect(await t.one(u.store, 'select your_ref_date::text, our_ref_date::text, received_date::text, shipped_by_name, docs_shipped from public.delivery_orders where id = $1', [d]))
-      .toEqual({ your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: shipped, docs_shipped: { 'C of C': true } })
+      .toEqual({ your_ref_date: '2026-12-01', our_ref_date: '2026-12-02', received_date: '2026-12-05', shipped_by_name: shipped, docs_shipped: { 'C of C': true, 'Tear Down Report': true } })
     expect(await t.as(u.store, 'select * from public.v_stock_reconciliation where not balanced')).toEqual([])
   })
 })
