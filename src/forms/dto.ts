@@ -204,5 +204,4 @@ export interface MTPrint { date: string; no: string; requirement: string; jo: st
   requestedSig?: string | null; storeSig?: string | null; approvedSig?: string | null }
 /** Kotak kategori Pick List (AT-074): pilihan di sistem = kotak tercetak. */
 export const PL_CATEGORIES = ['TOOLS', 'CHEMICAL', 'PAINT', 'COMPONENT', 'LOCAL PART', 'SPARE PART']
-export interface PLPrint { /** (15) Pick List No. */ no: string; name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string
-  /** Material Return (kode PL.R): judul cetak RETURN LIST. */ ret?: boolean }
+export interface PLPrint { /** (15) Pick List No. */ no: string; name: string; jo: string; date: string; wo: string; takeAt: string; returnAt: string; cats: string[]; items: { desc: string; pn: string; qty: number; remarks: string }[]; receivedBy: string; onDuty: string }

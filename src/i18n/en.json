@@ -3272,5 +3272,11 @@
 "PN alternate dari {0}.": "Alternate PN of {0}.",
 "QTY (ALT.PN) diisi tetapi ALT. PART NUMBER kosong": "QTY (ALT.PN) is filled but ALT. PART NUMBER is empty",
 "Qty ALT.PN tidak valid ({0})": "Invalid ALT.PN qty ({0})",
-"Satu baris boleh berisi QTY dan QTY (ALT.PN); qty PN alternate menjadi baris tersendiri pada PN alternate.": "One row may contain QTY and QTY (ALT.PN); the alternate PN qty becomes its own line on the alternate PN."
+"Satu baris boleh berisi QTY dan QTY (ALT.PN); qty PN alternate menjadi baris tersendiri pada PN alternate.": "One row may contain QTY and QTY (ALT.PN); the alternate PN qty becomes its own line on the alternate PN.",
+"Bila QTY (ALT PN) diisi, ALT. PART NUMBER wajib berisi satu PN. QTY boleh 0 bila hanya PN alternate yang ada stoknya.": "If QTY (ALT PN) is filled, ALT. PART NUMBER must contain exactly one PN. QTY may be 0 when only the alternate PN has stock.",
+"Import stok awal (Saldo Awal / Stock Opname)": "Opening stock import (Opening Balance / Stock Opname)",
+"Isi data di sheet STOK AWAL mulai baris 2. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.": "Fill the STOK AWAL sheet starting at row 2. Column order is free; unused columns may be left empty or deleted.",
+"PN yang belum terdaftar di Master Part Number tidak diposting sebelum didaftarkan Engineering / Maintenance Manager.": "PNs not yet in Master Part Number are not posted until Engineering / Maintenance Manager registers them.",
+"Template import stok awal.xlsx": "Opening stock import template.xlsx",
+"Unduh template, atau pakai file rekap stok sendiri (.xlsx/.csv). Sheet dan baris judul kolom dicari otomatis; wajib kolom PART NUMBER dan QTY. Kolom lain bila ada:": "Download the template, or use your own stock recap file (.xlsx/.csv). The sheet and header row are found automatically; PART NUMBER and QTY columns are required. Other columns if present:"
 }

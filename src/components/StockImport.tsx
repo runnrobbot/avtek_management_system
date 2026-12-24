@@ -6,9 +6,9 @@ import { sb } from '@/lib/supabase'
 import { must, rpc, toDbError } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { cx, fmtQty, today } from '@/lib/format'
-import { readBook, type SheetTable } from '@/lib/xlsx'
+import { downloadXlsx, readBook, type SheetTable } from '@/lib/xlsx'
 import { exportMaster, PN_SPEC } from '@/lib/masterSheet'
-import { findStockSheet, missingAltLinks, newMasterPns, planStock, pnKey, splitPns, STOCK_COLS, stockLots, type StockRow, type StockRowStatus } from '@/lib/stockImport'
+import { findStockSheet, missingAltLinks, newMasterPns, planStock, pnKey, splitPns, STOCK_COLS, stockLots, stockTemplate, type StockRow, type StockRowStatus } from '@/lib/stockImport'
 import { Alert, Badge, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { useUoms } from '@/lib/uom'
@@ -100,13 +100,14 @@ export function StockImport({ onClose, onDone }: { onClose: () => void; onDone: 
       footer={<><Button v="secondary" onClick={onClose}>Tutup</Button>{canPost && <Button icon={Send} busy={busy} disabled={!ready.length || !!done} onClick={() => void post()}>{`Posting ${ready.length} lot`}</Button>}</>}>
       <div className="space-y-4 text-[13px]">
         <ol className="list-decimal space-y-1 pl-5 text-ink-700">
-          <li>Pilih file rekap stok (.xlsx/.csv). Sheet dan baris judul kolom dicari otomatis; wajib kolom PART NUMBER dan QTY. Kolom lain bila ada: {STOCK_COLS.filter((c) => !c.required).map((c) => c.header).join(', ')}.</li>
+          <li>Unduh template, atau pakai file rekap stok sendiri (.xlsx/.csv). Sheet dan baris judul kolom dicari otomatis; wajib kolom PART NUMBER dan QTY. Kolom lain bila ada: {STOCK_COLS.filter((c) => !c.required).map((c) => c.header).join(', ')}.</li>
           <li>Satu baris boleh berisi qty PN (OEM) dan qty PN alternate (QTY ALT.PN); masing-masing menjadi lot pada PN-nya sendiri dan tampil satu baris di Inventory Stock.</li>
           <li>Dilewati: PN tidak valid (-, NPN, UNK), barang milik customer (kolom CUSTOMER selain AVTEK), qty 0, dan baris yang sama persis.</li>
           <li>PN yang belum terdaftar didaftarkan Engineering / Maintenance Manager terlebih dahulu (tombol di bawah, atau unduh daftarnya dalam format Master PN).</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
+          <Button v="secondary" icon={Download} onClick={() => downloadXlsx('Template import stok awal.xlsx', stockTemplate())}>Unduh template</Button>
           <Button icon={FileSpreadsheet} busy={busy && !book} onClick={() => picker.current?.click()}>Pilih file</Button>
           {fileName && <span className="truncate text-ink-500">{fileName}</span>}<FilePreviewButton file={file} />
           {book && book.length > 1 && <select aria-label="Sheet" className="input max-w-64" value={sheet} onChange={(e) => void changeSheet(e.target.value)}>{book.map((s) => <option key={s.name}>{s.name}</option>)}</select>}

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { readXlsxBook, writeXlsx } from '@/lib/xlsx'
 import { categoryOf } from '@/lib/masterSheet'
-import { dateOf, findStockSheet, missingAltLinks, newMasterPns, planStock, qtyOf, splitPns, stockLots } from '@/lib/stockImport'
+import { dateOf, findStockSheet, missingAltLinks, newMasterPns, planStock, qtyOf, splitPns, STOCK_COLS, stockLots, stockTemplate } from '@/lib/stockImport'
 import { hoursOf, legacyRows, findLegacySheet } from '@/lib/usLegacyImport'
 
 const HEAD = ['NO', 'DESCRIPTION', 'PART NUMBER', 'ALT. PART NUMBER', 'SERIAL NUMBER', 'QTY. \n(PN.)', 'QTY. \n(ALT.PN)', 'UOM', 'STATUS', 'TYPE', 'EXP. DATE', 'EFF.', 'CUSTOMER', 'LOCATION \nSTORE', 'LOCATION RACK']
@@ -18,6 +18,14 @@ describe('import stok awal (rekap INVENTORY STOCK)', () => {
   })
   it('header QTY dan QTY (ALT PN) dikenali', () => {
     expect(findStockSheet([{ name: 'A', rows: [['PART NUMBER', 'ALT PN', 'QTY', 'QTY ( ALT PN )']] }])!.idx).toMatchObject({ pn: 0, alt_pn: 1, qty: 2, alt_qty: 3 })
+  })
+  it('template: semua kolom dikenali, tanpa baris contoh di sheet data; contoh di Petunjuk bukan data', async () => {
+    const book = await readXlsxBook(writeXlsx(stockTemplate())); const f = findStockSheet(book)!
+    expect(f.sheet.name).toBe('STOK AWAL'); expect(STOCK_COLS.map((c) => f.idx[c.field])).toEqual(STOCK_COLS.map((_, i) => i))
+    expect(planStock(f.sheet.rows, f.row, f.idx)).toEqual([]); expect(findStockSheet([book[1]])).toBeNull()
+    const ex = Object.fromEntries(book[1].rows.map((r) => [r[0], r[3] ?? '']))   // contoh di Petunjuk lolos aturan import
+    const r = planStock([f.sheet.rows[0], f.sheet.rows[0].map((h) => ex[h])], 0, f.idx)
+    expect(stockLots(r).map((l) => [l.pn, l.qty, l.uom, l.expiry_date])).toEqual([['MS29513-012', 3, 'Each', '2027-12-31'], ['M83248/1-012', 5, 'Each', '2027-12-31']])
   })
   it('angka, tanggal (seri Excel & teks), kategori dari TYPE, beberapa PN alternate dalam satu sel', () => {
     expect([qtyOf('4'), qtyOf('1,5'), qtyOf('-'), qtyOf('1.000'), qtyOf('abc'), qtyOf('-2')]).toEqual([4, 1.5, 0, 1000, null, null])

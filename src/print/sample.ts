@@ -7,7 +7,6 @@ import { PAGES, printCode, type DocKind } from './pages'
 
 /* Preview Form (Administrasi): setiap form cetak dengan isian contoh atau kosong. Semua nama, nomor, dan harga di sini karangan;
    tidak ada data yang dibaca dari atau ditulis ke database. Tampilannya dari PAGES, sama dengan dokumen sebenarnya. */
-export type FormKey = DocKind | 'ret'
 export type FormFill = 'contoh' | 'kosong'
 
 const NO = '0000/12/26', DATE = '2026-12-01', LATER = '2026-12-31'
@@ -49,28 +48,27 @@ const wipe = (b: { bound: Bound; pages: number }, cells: Record<string, string>)
 const none = (...a: string[]) => Object.fromEntries(a.map((k) => [k, '']))
 const order = { no: '', date: '', ref: '', vendorLines: [], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: '', items: [], commentLines: [], vatRate: 0, signerName: '', signerTitle: '' }
 const quoteEmpty = { ...quote, no: '', date: '', customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', customerName: undefined, cur: '', taxRate: 0, itemNotes: [], items: [], conditions: [] }
-const plEmpty = (ret: boolean): PLPrint => ({ no: '', name: '', jo: '', date: '', wo: '', takeAt: '', returnAt: '', cats: [], items: [], receivedBy: '', onDuty: '', ret })
+const PL_EMPTY: PLPrint = { no: '', name: '', jo: '', date: '', wo: '', takeAt: '', returnAt: '', cats: [], items: [], receivedBy: '', onDuty: '' }
 const TICK = '☐ Yes      ☐ No'
 
-const FORMS: Record<FormKey, { title: string; contoh: () => DocPage[]; kosong: () => DocPage[] }> = {
+const FORMS: Record<DocKind, { title: string; contoh: () => DocPage[]; kosong: () => DocPage[] }> = {
   mt: { title: 'Material Ticket', contoh: () => PAGES.mt(MT), kosong: () => PAGES.mt({ date: '', no: '', requirement: '', jo: '', wo: '', customer: '', description: '', pn: '', sn: '', ecd: '', items: [], requestedBy: '' }) },
   po: { title: 'Purchase Order', contoh: () => PAGES.po(PO), kosong: () => PAGES.po({ ...order, attn: '', internalRef: '', externalRef: '', disc: 0, shipping: 0, bank: 0, misc: 0, docs: [] }) },
   ro: { title: 'Repair Order', contoh: () => PAGES.ro(bindRO(RO)), kosong: () => PAGES.ro(wipe(bindRO({ ...order, discount: 0 }), { ...none('I37', 'I38', 'I39', 'I40', 'I41'), E40: 'Tax PPn' })) },
   rn: { title: 'Receiving Notice', contoh: () => PAGES.rn(bindRN(RN)), kosong: () => PAGES.rn(wipe(bindRN({ no: '', supplier: '', yourRef: '', yourRefDate: '', ourRef: '', date: '', items: [], missing: [], docs: { po: false, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: '' }),
     none('E29', 'F29', 'E30', 'F30', 'O29', 'P29', 'O30', 'P30', 'B23', 'J23'))) },
   pdr: { title: 'Product Discrepancy Report', contoh: () => PAGES.pdr(PDR), kosong: () => PAGES.pdr(NO_PDR) },
-  pl: { title: 'Pick List', contoh: () => PAGES.pl(PL), kosong: () => PAGES.pl(plEmpty(false)) },
-  ret: { title: 'Material Return', contoh: () => PAGES.pl({ ...PL, no: `PL.R.${NO}`, ret: true }), kosong: () => PAGES.pl(plEmpty(true)) },
+  pl: { title: 'Pick List', contoh: () => PAGES.pl(PL), kosong: () => PAGES.pl(PL_EMPTY) },
   do: { title: 'Delivery Order', contoh: () => PAGES.do(bindDO(DO)), kosong: () => PAGES.do(wipe(bindDO({ no: '', toLines: [], yourRef: '', yourRefDate: '', ourRef: '', ourRefDate: '', date: '', shippedBy: '', receivedBy: '', items: [], docs: {} }),
     { F7: ':', F8: ':', F9: ':', F10: ':', ...Object.fromEntries(['D31', 'D32', 'D33', 'D34', 'G31', 'G32', 'G33'].map((k) => [k, TICK])) })) },
   jo: { title: 'Job Order', contoh: () => PAGES.jo(bindJO(JO)), kosong: () => PAGES.jo(bindJO({ no: '', issuedBy: '', ecd: '', customer: '', custRo: '', amend: '', part: '', pn: '', sn: '', qty: '', acReg: '', msn: '', acHours: '', main: '', add: '', date: '' })) },
   rq: { title: 'Repair Quotation', contoh: () => PAGES.rq(bindRQ(RQ)), kosong: () => PAGES.rq(wipe(bindRQ(quoteEmpty), { ...none('I55', 'I56', 'I57'), H56: 'Vat' })) },
   sq: { title: 'Sales Quotation', contoh: () => PAGES.sq(bindSQ(SQ)), kosong: () => PAGES.sq(wipe(bindSQ(quoteEmpty), { ...none('I28', 'I29', 'I30'), H29: 'VAT' })) },
 }
-export const FORM_LIST = (Object.keys(FORMS) as FormKey[]).map((key) => ({ key, title: FORMS[key].title, code: printCode(key === 'ret' ? 'pl' : key) }))
+export const FORM_LIST = (Object.keys(FORMS) as DocKind[]).map((key) => ({ key, title: FORMS[key].title, code: printCode(key) }))
 
 /** Contoh diberi tanda air CONTOH supaya cetakannya tidak dikira dokumen resmi; form kosong bersih. */
-export function sampleDoc(key: FormKey, fill: FormFill): DocBuild {
-  const f = FORMS[key]; const code = printCode(key === 'ret' ? 'pl' : key)
+export function sampleDoc(key: DocKind, fill: FormFill): DocBuild {
+  const f = FORMS[key]; const code = printCode(key)
   return { title: f.title, code, fileName: `${code.split(' ')[0]}_${f.title}_${fill}`.replace(/[^\w.-]+/g, '_'), pages: f[fill](), mark: fill === 'contoh' ? 'CONTOH' : undefined }
 }

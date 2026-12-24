@@ -7,7 +7,7 @@
 import { categoryOf } from '@/lib/masterSheet'
 import { knownUoms, matchUom } from '@/lib/uom'
 import type { MatCategory } from '@/lib/types'
-import type { SheetTable } from '@/lib/xlsx'
+import type { SheetSpec, SheetTable } from '@/lib/xlsx'
 
 export type StockField = 'pn' | 'qty' | 'alt_pn' | 'alt_qty' | 'description' | 'sn' | 'uom' | 'condition' | 'type' | 'expiry' | 'eff' | 'customer' | 'store' | 'rack' | 'batch'
 export const STOCK_COLS: { field: StockField; header: string; aliases: string[]; required?: boolean; help: string }[] = [
@@ -27,6 +27,26 @@ export const STOCK_COLS: { field: StockField; header: string; aliases: string[];
   { field: 'rack', header: 'LOCATION RACK', aliases: ['RACK', 'RAK'], help: 'Rak.' },
   { field: 'batch', header: 'BATCH / LOT', aliases: ['BATCH', 'LOT', 'BATCH NO', 'LOT NO'], help: 'Batch / lot.' },
 ]
+
+/** Judul kolom di template; semuanya dikenali mapStockHeader. */
+const TEMPLATE_HEAD: Partial<Record<StockField, string>> = { qty: 'QTY', alt_qty: 'QTY (ALT PN)' }
+const EXAMPLE: Record<StockField, string> = {
+  pn: 'MS29513-012', qty: '3', alt_pn: 'M83248/1-012', alt_qty: '5', description: 'PACKING, PREFORMED', sn: '', uom: 'Each', condition: 'NEW', type: 'EXP',
+  expiry: '31/12/2027', eff: '', customer: 'AVTEK', store: 'PROPELLER', rack: 'K1.6', batch: '',
+}
+/** Template Excel import stok awal. Contoh hanya di sheet Petunjuk (tersusun ke bawah) supaya tidak pernah ikut terposting sebagai stok. */
+export function stockTemplate(): SheetSpec[] {
+  const head = (c: (typeof STOCK_COLS)[number]) => TEMPLATE_HEAD[c.field] ?? c.header
+  return [
+    { name: 'STOK AWAL', rows: [STOCK_COLS.map(head)], headerRow: 0, freeze: 1, widths: STOCK_COLS.map((c) => (c.field === 'description' ? 36 : c.field === 'pn' || c.field === 'alt_pn' ? 24 : 18)) },
+    { name: 'Petunjuk', rows: [['Import stok awal (Saldo Awal / Stock Opname)'], [], ['Kolom', 'Wajib', 'Keterangan', 'Contoh'],
+      ...STOCK_COLS.map((c) => [head(c), c.required ? 'Ya' : '', c.help, EXAMPLE[c.field]]),
+      [], ['Catatan', '', 'Isi data di sheet STOK AWAL mulai baris 2. Urutan kolom bebas; kolom yang tidak dipakai boleh dikosongkan atau dihapus.'],
+      ['', '', 'Bila QTY (ALT PN) diisi, ALT. PART NUMBER wajib berisi satu PN. QTY boleh 0 bila hanya PN alternate yang ada stoknya.'],
+      ['', '', 'PN yang belum terdaftar di Master Part Number tidak diposting sebelum didaftarkan Engineering / Maintenance Manager.'],
+      ['Daftar UOM', '', knownUoms().join(', ')]], headerRow: 2, titleRow: 0, widths: [22, 9, 90, 24] },
+  ]
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 /** Isian kosong pada rekap: "-", "0", "N/A". */
