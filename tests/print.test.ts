@@ -190,13 +190,14 @@ describe('PDR AT-059R1', () => {
     qs_name: 'Andi', qs_signature: null, qs_at: null, logistic_name: 'Idris', logistic_signature: null, logistic_at: null,
     qa_name: 'QSM', qa_signature: null, qa_date: '2026-11-21', add_name: '', add_signature: null, add_date: null, cancel_reason: '', created_at: '', updated_at: '',
   } as Pdr
-  it('semua blok form tercetak dengan nilai dan label; nomor blok (6)–(27) dan nomor PDR sistem tidak dicetak', () => {
+  it('semua blok form tercetak dengan nilai dan label; No. PDR di atas Jo dan WO; nomor blok (6)–(27) tidak dicetak', () => {
     const h = renderToStaticMarkup(createElement(PDRDoc, { d }))
     for (const s of ['PRODUCT DISCREPANCY REPORT', 'PART REQUISITION NUMBER', 'SUPLIER NAME', 'TOTAL REJECTED', 'AREA', 'DESCRIPTION OF DISCREPANCY', 'RETEST', 'ROUTING TO',
       'LOGISTIC IN CHARGE', 'TEST AND INSPECTION RESULT', 'DISPOSITION', 'CORRECTIVE ACTION', 'QUALITY AND SAFETY', 'STAMP, NAME & SIGNATURE', 'APPROVAL',
       '1001-05A26', 'BRAKE ASSY', '2606672-4', 'BC1047', '0006/01/26/MT/BRK', 'PO.002.01.2026', 'Pin out of limit', 'Engineering', 'Measured 0.52 mm', 'Return to vendor', 'Vendor notified', 'QSM', '21 November 2026'])
       expect(h).toContain(s.replace('&', '&amp;'))
-    expect(h).not.toContain('001/11/26/PDR')
+    const at = ['No. PDR', '001/11/26/PDR', '>Jo<', '1001-05A26', '>WO<', 'WO/IN513'].map((s) => h.indexOf(s))
+    expect(at.every((x, i) => x > (i ? at[i - 1] : 0))).toBe(true)   // Firman, 25 Des
     expect(h).not.toMatch(/\((?:[6-9]|1\d|2[0-7])\)/)   // nomor blok form tidak dicetak (Pak Donny, 22 Des)
     expect((h.match(/√/g) ?? []).length).toBe(2)                     // RTS + Routing To (terisi)
     expect((h.match(/<col /g) ?? []).length).toBe(21)               // grid 21 kolom sesuai tabel Word

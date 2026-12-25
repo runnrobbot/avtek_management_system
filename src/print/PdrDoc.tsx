@@ -46,11 +46,11 @@ export function PDRDoc({ d }: { d: Pdr }) {
             <C span={2} h={65} style={{ textAlign: 'center', verticalAlign: 'middle', padding: 2 }}><img src={logoUrl} alt="AVTEK" style={{ width: 71, height: 'auto' }} /></C>
             <C span={19} style={{ textAlign: 'center', verticalAlign: 'middle', fontSize: 18.7, fontWeight: 700 }}>PRODUCT DISCREPANCY REPORT</C>
           </tr>
-          {([['Jo', d.jo_no, 'Part Name', d.part_name], ['WO', d.wo_no, 'Part Number', d.pn], ['', '', 'Serial Number', d.sn]] as const).map(([a, av, b, bv], i) => {
+          {([['No. PDR', d.no, 'Part Name', d.part_name], ['Jo', d.jo_no, 'Part Number', d.pn], ['WO', d.wo_no, 'Serial Number', d.sn]] as const).map(([a, av, b, bv], i) => {
             const n: CSSProperties = { border: 0, verticalAlign: 'middle' }
             return (
               <tr key={i}>
-                <C span={3} h={22} style={{ ...n, borderLeft: bd }}>{a}</C><C style={n}>{a ? ':' : ''}</C><C span={4} style={{ ...n, fontWeight: 700 }}>{av}</C>
+                <C span={3} h={22} style={{ ...n, borderLeft: bd }}>{a}</C><C style={n}>:</C><C span={4} style={{ ...n, fontWeight: 700 }}>{av}</C>
                 <C span={6} style={n}>{b}</C><C span={2} style={n}>:</C><C span={5} style={{ ...n, fontWeight: 700, borderRight: bd }}>{bv}</C>
               </tr>
             )
