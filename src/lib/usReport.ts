@@ -63,7 +63,8 @@ export function usReportRows(list: UsComponent[], data: UsReportData, ctx: Pick<
 const avg = (rs: UsReportRow[]) => (rs.length ? rs.reduce((n, r) => n + r.pct, 0) / rs.length / 100 : null)
 const sum = (rs: UsReportRow[], f: (r: UsReportRow) => number) => rs.reduce((n, r) => n + f(r), 0)
 const share = (n: number, of: number) => (of ? n / of : null)
-const roText = (k: UsLink) => k.ros.map((r) => `${r.no} (${[r.vendor, r.status].filter(Boolean).join(', ')})`).join('; ')
+const roName = (r: UsLink['ros'][number]) => `${r.no} (${[r.vendor, r.status].filter(Boolean).join(', ')})`
+const roText = (k: UsLink) => k.ros.map(roName).join('; ')
 
 // ---------------------------------------------------------------- Tren per waktu (grafik Excel dan CSV)
 export interface TrendPoint { label: string; end: string; received: number; completed: number; delivered: number; /** rata-rata progress (0-1) semua komponen yang sudah masuk */ progress: number | null }
@@ -177,7 +178,7 @@ function letterhead(s: ReportSheet, title: string, ctx: UsReportContext, col: nu
   return 6
 }
 
-interface Col { h: string; w: number; v: (r: UsReportRow, i: number) => string | number | null | undefined; s?: CellStyle; bar?: boolean; total?: 'sum' | 'avg'; red?: (r: UsReportRow) => boolean; link?: (r: UsReportRow) => { url?: string; loc?: { sheet: ReportSheet; r: number; c: number } } | null }
+interface Col { h: string; w: number; v: (r: UsReportRow, i: number) => string | number | null | undefined; s?: CellStyle; bar?: boolean; total?: 'sum' | 'avg'; red?: (r: UsReportRow) => boolean; /** alamat web yang dibuka saat sel diklik */ link?: (r: UsReportRow) => string | null | undefined }
 interface Group { title: string; cols: Col[] }
 const flat = (g: Group[]) => g.flatMap((x) => x.cols)
 
@@ -192,11 +193,11 @@ function table(s: ReportSheet, r0: number, groups: Group[], rows: UsReportRow[],
   cols.forEach((c, i) => s.set(r0, i, c.h, HEAD_S)); s.heights[r0] = 32
   const a = r0 + 1, z = r0 + rows.length
   rows.forEach((r, ri) => {
-    const linked = cols.filter((c) => c.link).map((c) => String(c.v(r, ri) ?? '').split('\n').length)      // satu baris teks per link
-    s.heights[a + ri] = Math.min(400, Math.max(rowH, ...linked.map((n) => n * 14 + 4)))
+    const lines = cols.filter((c) => c.link).map((c) => Math.ceil(String(c.v(r, ri) ?? '').length / (c.w - 4)))      // nomor dokumen + status bisa lebih dari dua baris
+    s.heights[a + ri] = Math.max(rowH, ...lines.map((n) => n * 14 + 4))
     cols.forEach((c, i) => {
-      const to = c.link?.(r); if (to) s.links.push({ r: a + ri, c: i, ...to })
-      s.set(a + ri, i, c.v(r, ri), { ...BODY, ...c.s, ...(to ? LINK : {}), ...(c.red?.(r) ? { color: RED, bold: true } : {}) })
+      const url = c.link?.(r); if (url) s.links.push({ r: a + ri, c: i, url })
+      s.set(a + ri, i, c.v(r, ri), { ...BODY, ...c.s, ...(url ? LINK : {}), ...(c.red?.(r) ? { color: RED, bold: true } : {}) })
     })
   })
   cols.forEach((c, i) => { if (c.bar) s.bar(a, i, z, i, BAR) })
@@ -217,7 +218,8 @@ const ident = (): Col[] => [
 ]
 const isLate = (r: UsReportRow) => r.schedule === 'late'
 
-function summary(rows: UsReportRow[], ctx: UsReportContext) {
+const CHART_H = 15      // tinggi satu grafik (baris)
+function summary(rows: UsReportRow[], history: UsHistory[], ctx: UsReportContext) {
   const s = new ReportSheet(L('Ringkasan')); s.widths = [32, 13, 13, 16, 13, 13, 13]
   let r = letterhead(s, L('Laporan Progress US Component'), ctx, 1, 6)
   const act = rows.filter((x) => x.active), done = rows.filter((x) => usDone(x.c)), sent = rows.filter((x) => x.c.status === 'Delivered')
@@ -234,6 +236,8 @@ function summary(rows: UsReportRow[], ctx: UsReportContext) {
     s.heights[y] = 18; s.heights[y + 1] = 30
   })
   r += 5
+  const chartAt = r; s.set(r, 0, L('Grafik'), { bold: true, size: 12, color: BRAND }); s.heights[r] = 20
+  r += 1 + 2 * (CHART_H + 1); s.breaks.push(r)      // halaman cetak pertama: angka utama dan grafik; tabel mulai halaman kedua
   const lateHead = L('Lewat target')
   const section = (title: string, note: string, heads: string[], body: (string | number | null)[][], fmts: (CellStyle | undefined)[], total?: (string | number | null)[]) => {
     s.set(r, 0, title, { bold: true, size: 12, color: BRAND }); s.heights[r] = 20; r++
@@ -259,69 +263,47 @@ function summary(rows: UsReportRow[], ctx: UsReportContext) {
       return [stageLabel(st), v.filter((n) => n === 100).length, v.filter((n) => n > 0 && n < 100).length, stageAvg(rows, st), v.filter((n) => n === 0).length,
         sum(act, (y) => Number(y.c.production_stages?.[st]?.plan ?? 0)), sum(act, (y) => Number(y.c.production_stages?.[st]?.actual ?? 0))]
     }), [W, I, I, P, I, N, N])
+  const { weekly, points } = usTrend(rows, history, ctx.today); const [tPeriod, tIn, tDone, tSent, tAvg] = trendHeads(weekly)
+  section(weekly ? L('Tren per minggu') : L('Tren per bulan'), L('Rata-rata progress dihitung dari semua komponen yang sudah masuk, termasuk yang sudah selesai. Periode terakhir dihitung sampai hari laporan.'),
+    [tPeriod, tIn, tDone, tAvg, tSent], points.map((p) => [p.label, p.received, p.completed, p.progress, p.delivered]), [W, I, I, P, I])
   const by = (key: (x: UsReportRow) => string) => {
     const m = new Map<string, UsReportRow[]>(); for (const x of rows) { const k = key(x); const g = m.get(k); if (g) g.push(x); else m.set(k, [x]) }
     return [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([k, x]) => { const y = x.filter((z) => z.active); return [k, x.length, y.length, avg(y), lateN(x), x.filter((z) => usDone(z.c)).length, x.filter((z) => z.c.status === 'Delivered').length] })
   }
   const heads = (k: string) => [k, L('Total'), L('Masih dikerjakan'), avgHead, lateHead, L('Selesai'), L('Dikirim')]; const f = [W, I, I, P, I, I, I]
   const tot = [L('Total'), rows.length, act.length, avg(act), late.length, done.length, sent.length]
-  s.breaks.push(r)      // halaman cetak kedua: rekap per customer, shop, dan umur
+  s.breaks.push(r)      // halaman cetak ketiga: rekap per customer, shop, dan umur
   section(L('Rekap per customer'), L('Rata-rata progress dihitung dari komponen yang masih dikerjakan.'), heads('Customer'), by((x) => x.c.customer_name), f, tot)
   section(L('Rekap per shop'), L('Rata-rata progress dihitung dari komponen yang masih dikerjakan.'), heads('Shop'), by((x) => x.c.shop.trim() || L('Belum diisi')), f, tot)
   const ages: [string, number, number][] = [[L('0-30 hari'), 0, 30], [L('31-60 hari'), 31, 60], [L('61-90 hari'), 61, 90], [L('Lebih dari 90 hari'), 91, Infinity]]
   section(L('Umur komponen yang masih dikerjakan'), L('Dihitung sejak tanggal masuk.'), [L('Umur'), L('Jumlah'), L('Porsi'), avgHead, lateHead],
     ages.map(([k, a, b]) => { const x = act.filter((y) => y.age >= a && y.age <= b); return [k, x.length, share(x.length, act.length), avg(x), lateN(x)] }), [W, I, P, P, I])
-  return { s, statusRow: first[0], stageRow: first[1] }
-}
 
-/** Grafik: tren per waktu (garis) serta posisi per tahap dan status (batang), dengan tabel angka tren di bawahnya. */
-function chartSheet(rows: UsReportRow[], history: UsHistory[], ctx: UsReportContext, sum: ReturnType<typeof summary>) {
-  const s = new ReportSheet(L('Grafik')); s.widths = Array(12).fill(14); s.landscape = true
-  const r = letterhead(s, L('Grafik Progress US Component'), ctx, 2, 11); const { weekly, points } = usTrend(rows, history, ctx.today); const H = 15
-  const t = r + 2 * (H + 1); const heads = trendHeads(weekly)
-  s.set(t, 0, weekly ? L('Tren per minggu') : L('Tren per bulan'), { bold: true, size: 12, color: BRAND }); s.heights[t] = 20
-  s.set(t + 1, 0, L('Rata-rata progress dihitung dari semua komponen yang sudah masuk, termasuk yang sudah selesai. Periode terakhir dihitung sampai hari laporan.'), { size: 9, italic: true, color: MUTED })
-  heads.forEach((h, c) => s.set(t + 2, c, h, HEAD_S)); s.heights[t + 2] = 32; const a = t + 3, z = a + points.length - 1
-  points.forEach((p, i) => [p.label, p.received, p.completed, p.delivered, p.progress].forEach((v, c) => s.set(a + i, c, v, { ...BODY, ...[C, I, I, I, P][c] })))
-  const own = (c: number) => ({ sheet: s, c, r1: a, r2: z }); const from = (r1: number, n: number, c: number) => ({ sheet: sum.s, c, r1, r2: r1 + n - 1 })
-  const place = (row: number, col: number) => ({ r1: r + row * (H + 1), r2: r + row * (H + 1) + H - 1, c1: col * 6, c2: col * 6 + 5 })
+  // Grafik di bawah angka utama, dua kolom dua baris; nilainya merujuk tabel di sheet ini
+  const [status, stage, trend] = first; const from = (r1: number, n: number, c: number) => ({ sheet: s, c, r1, r2: r1 + n - 1 }); const N1 = STATUSES.length, N2 = PROD_STAGES.length, N3 = points.length
+  const place = (row: number, right: boolean) => { const y = chartAt + 1 + row * (CHART_H + 1); return { r1: y, r2: y + CHART_H - 1, c1: right ? 3 : 0, c2: right ? 6 : 2 } }
   s.charts = [
-    { kind: 'line', title: weekly ? L('Tren rata-rata progress per minggu') : L('Tren rata-rata progress per bulan'), at: place(0, 0), cats: own(0), pct: true, series: [{ name: heads[4], values: own(4), color: BRAND, trend: L('Garis tren') }] },
-    { kind: 'line', title: weekly ? L('Komponen masuk, selesai, dan dikirim per minggu') : L('Komponen masuk, selesai, dan dikirim per bulan'), at: place(0, 1), cats: own(0),
-      series: [{ name: heads[1], values: own(1), color: INK, marker: 'square' }, { name: heads[2], values: own(2), color: BRAND }, { name: heads[3], values: own(3), color: BLUE, marker: 'triangle' }] },
-    { kind: 'bar', title: L('Rata-rata progress per tahap (masih dikerjakan)'), at: place(1, 0), cats: from(sum.stageRow, PROD_STAGES.length, 0), pct: true, series: [{ name: heads[4], values: from(sum.stageRow, PROD_STAGES.length, 3), color: BRAND }] },
-    { kind: 'bar', title: L('Jumlah komponen per status'), at: place(1, 1), cats: from(sum.statusRow, STATUSES.length, 0), series: [{ name: L('Jumlah'), values: from(sum.statusRow, STATUSES.length, 1), color: BRAND }] },
+    { kind: 'line', title: weekly ? L('Tren rata-rata progress per minggu') : L('Tren rata-rata progress per bulan'), at: place(0, false), cats: from(trend, N3, 0), pct: true, series: [{ name: tAvg, values: from(trend, N3, 3), color: BRAND, trend: L('Garis tren') }] },
+    { kind: 'line', title: weekly ? L('Komponen masuk, selesai, dan dikirim per minggu') : L('Komponen masuk, selesai, dan dikirim per bulan'), at: place(0, true), cats: from(trend, N3, 0),
+      series: [{ name: tIn, values: from(trend, N3, 1), color: INK, marker: 'square' }, { name: tDone, values: from(trend, N3, 2), color: BRAND }, { name: tSent, values: from(trend, N3, 4), color: BLUE, marker: 'triangle' }] },
+    { kind: 'bar', title: L('Rata-rata progress per tahap (masih dikerjakan)'), at: place(1, false), cats: from(stage, N2, 0), pct: true, series: [{ name: avgHead, values: from(stage, N2, 3), color: BRAND }] },
+    { kind: 'bar', title: L('Jumlah komponen per status'), at: place(1, true), cats: from(status, N1, 0), series: [{ name: L('Jumlah'), values: from(status, N1, 1), color: BRAND }] },
   ]
   return s
 }
 
-/** Semua MT dan RO, satu baris per dokumen dengan link masing-masing; at = baris pertama tiap komponen (dirujuk Register). */
-function linkSheet(rows: UsReportRow[], ctx: UsReportContext) {
-  const s = new ReportSheet(L('Link MT dan RO')); const at = new Map<string, number>()
-  const cols: [string, number, CellStyle?][] = [[L('Dokumen'), 11, C], [L('Nomor'), 22], ['Status', 18, C], ['Link', 78, LINK], ['Job No.', 19], [L('Komponen'), 28, { ...W, bold: true }], ['P/N', 18], ['S/N', 14], ['Customer', 24, W]]
-  const h = letterhead(s, L('Link MT dan RO per US Component'), ctx, 2, cols.length - 1); s.widths = cols.map((c) => c[1]); s.heights[h] = 24; cols.forEach((c, i) => s.set(h, i, c[0], HEAD_S)); let y = h
-  for (const { c, k } of rows) {
-    const docs = [...(k.mts ?? []).map((m, i) => ['MT', m.no, m.status, mtUrls(k, ctx.origin)[i]]), ...k.ros.filter((x) => x.id).map((x, i) => ['RO', x.no, x.status, roUrls(k, ctx.origin)[i]])]
-    for (const d of docs) {
-      y++; if (!at.has(`${c.id}${d[0]}`)) at.set(`${c.id}${d[0]}`, y)
-      s.heights[y] = 20; [...d, k.jo_no ?? '-', c.description, c.pn, c.sn || '-', c.customer_name].forEach((v, i) => s.set(y, i, v, { ...BODY, ...cols[i][2] })); s.links.push({ r: y, c: 3, url: d[3] })
-    }
-  }
-  if (y === h) s.set(h + 1, 0, L('Belum ada MT atau RO pada komponen di laporan ini.'), { italic: true, color: MUTED })
-  s.filter = { r1: h, c1: 0, r2: y, c2: cols.length - 1 }; s.freeze = { row: h + 1, col: 0 }; s.titleRows = [h, h]; s.landscape = true
-  /** Satu dokumen: link langsung. Lebih dari satu: Excel hanya mengizinkan satu link per sel, jadi menuju daftarnya di sheet ini. */
-  const target = (r: UsReportRow, kind: 'MT' | 'RO') => { const u = (kind === 'MT' ? mtUrls : roUrls)(r.k, ctx.origin); return !u.length ? null : u.length === 1 ? { url: u[0] } : { loc: { sheet: s, r: at.get(`${r.c.id}${kind}`)!, c: 3 } } }
-  return { s, target }
+/** Satu kolom per dokumen (Excel hanya mengizinkan satu link per sel); nomor dokumennya sendiri yang dapat diklik. */
+function docCols(rows: UsReportRow[], name: string, w: number, docs: (k: UsLink) => { text: string; url: string | null }[]): Col[] {
+  return Array.from({ length: rows.reduce((n, r) => Math.max(n, docs(r.k).length), 1) }, (_, i): Col => ({ h: i ? `${name} ${i + 1}` : name, w, v: ({ k }) => docs(k)[i]?.text, s: W, link: ({ k }) => docs(k)[i]?.url }))
 }
 
 export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: UsReportContext): ReportSheet[] {
-  const sch = schedules(); const sum = summary(rows, ctx); const sheets = [sum.s, chartSheet(rows, history, ctx, sum)]
+  const sch = schedules(); const sheets = [summary(rows, history, ctx)]
   const add = (name: string, title: string, groups: Group[], data: UsReportRow[], rowH: number, empty = '', pagesWide = 1) => {
     const s = new ReportSheet(name); const r0 = letterhead(s, title, ctx, 2, flat(groups).length - 1); table(s, r0, groups, data, rowH); s.pagesWide = pagesWide
     if (!data.length && empty) s.set(s.freeze!.row, 0, empty, { italic: true, color: MUTED })
     sheets.push(s)
   }
-  const docs = linkSheet(rows, ctx)
   const mhOf = (r: UsReportRow, s: string) => r.c.production_stages?.[s]
 
   add(L('Register Komponen'), L('Register US Component'), [
@@ -329,13 +311,15 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
     { title: 'Progress', cols: [{ h: 'Status', w: 15, v: ({ c }) => c.status, s: C }, { h: 'Progress', w: 13, v: (r) => r.pct / 100, s: P, bar: true, total: 'avg' }, { h: L('Tahap terakhir'), w: 24, v: (r) => r.stage }, { h: 'Remarks PPIC', w: 34, v: ({ c }) => c.stage_note, s: W },
       { h: L('Update progress terakhir'), w: 18, v: (r) => xlDateTime(r.updated), s: { fmt: 'datetime', h: 'center' } }, { h: L('Diperbarui oleh'), w: 18, v: (r) => r.updatedBy, s: W }] },
     { title: L('Jadwal'), cols: [{ h: L('Tanggal masuk'), w: 13, v: ({ c }) => xlDate(c.received_date), s: D }, { h: L('Umur (hari)'), w: 10, v: (r) => r.age, s: I }, { h: 'Target SVC', w: 13, v: ({ c }) => xlDate(c.target_svc), s: D, red: isLate }, { h: L('Sisa hari'), w: 10, v: (r) => r.left, s: { fmt: 'days', h: 'center' } }, { h: L('Jadwal'), w: 20, v: (r) => sch[r.schedule], s: C, red: isLate }] },
-    { title: L('Pekerjaan'), cols: [{ h: 'RN No.', w: 20, v: ({ k }) => k.rn_no }, { h: L('Tgl JO'), w: 13, v: ({ k }) => xlDate(k.jo_date), s: D }, { h: 'ECD JO', w: 13, v: ({ k }) => xlDate(k.jo_ecd), s: D }, { h: L('Status JO'), w: 10, v: ({ k }) => k.jo_status, s: C }, { h: 'Main work', w: 24, v: ({ k }) => k.main_work, s: W },
+    { title: L('Pekerjaan'), cols: [{ h: L('Tgl JO'), w: 13, v: ({ k }) => xlDate(k.jo_date), s: D }, { h: 'ECD JO', w: 13, v: ({ k }) => xlDate(k.jo_ecd), s: D }, { h: L('Status JO'), w: 10, v: ({ k }) => k.jo_status, s: C }, { h: 'Main work', w: 24, v: ({ k }) => k.main_work, s: W },
       { h: 'Capability', w: 12, v: ({ c }) => c.capability, s: C }, { h: 'Manual', w: 24, v: ({ c }) => c.manual_ref, s: W }, { h: 'Scope', w: 18, v: ({ c }) => c.scope, s: W }, { h: 'Shop', w: 14, v: ({ c }) => c.shop, s: C }, { h: L('Jenis komponen'), w: 16, v: (r) => r.cat?.name, s: W }] },
+    { title: L('Dokumen terkait'), cols: [{ h: 'RN No.', w: 24, v: ({ k }) => k.rn_no, s: W, link: ({ c, k }) => (k.rn_no ? `${ctx.origin}/receiving/${c.rn_id}` : null) },
+      ...docCols(rows, 'Material Ticket', 32, (k) => (k.mts ?? []).map((m) => ({ text: `${m.no} (${m.status})`, url: `${ctx.origin}/mt/${m.id}` }))),
+      ...docCols(rows, 'Repair Order', 40, (k) => k.ros.map((x) => ({ text: roName(x), url: x.id ? `${ctx.origin}/purchasing/ro/${x.id}` : null }))),
+      { h: L('Total MT'), w: 10, v: ({ k }) => k.mt_total, s: I }, { h: L('MT terbuka'), w: 10, v: ({ k }) => k.mt_open, s: I }, { h: L('PO terbuka'), w: 10, v: ({ k }) => k.po_open, s: I }, { h: L('PDR terbuka'), w: 10, v: ({ k }) => k.pdr_open, s: I }] },
     { title: 'Man-hours', cols: [{ h: 'Plan', w: 10, v: ({ c }) => Number(c.mh_plan) || 0, s: N, total: 'sum' }, { h: 'Actual', w: 10, v: ({ c }) => Number(c.mh_actual) || 0, s: N, total: 'sum' }] },
-    { title: L('Material dan subkontrak'), cols: [{ h: L('MT terbuka'), w: 10, v: ({ k }) => k.mt_open, s: I }, { h: L('Total MT'), w: 10, v: ({ k }) => k.mt_total, s: I }, { h: 'Material Ticket', w: 32, v: ({ k }) => mtText(k), s: W }, { h: 'Link MT', w: 78, v: ({ k }) => mtUrls(k, ctx.origin).join('\n'), s: W, link: (r) => docs.target(r, 'MT') }, { h: L('PO terbuka'), w: 10, v: ({ k }) => k.po_open, s: I }, { h: 'Repair Order', w: 36, v: ({ k }) => roText(k), s: W }, { h: 'Link RO', w: 86, v: ({ k }) => roUrls(k, ctx.origin).join('\n'), s: W, link: (r) => docs.target(r, 'RO') }, { h: L('PDR terbuka'), w: 10, v: ({ k }) => k.pdr_open, s: I }] },
     { title: L('Penyelesaian'), cols: [{ h: 'SVC', w: 14, v: ({ c }) => c.svc, s: C }, { h: L('Tgl SVC'), w: 13, v: ({ c }) => xlDate(c.svc_date), s: D }, { h: L('Catatan SVC'), w: 24, v: ({ c }) => c.svc_note, s: W }, { h: 'DO No.', w: 20, v: ({ k }) => k.dos.map((d) => d.no).join('; '), s: W }, { h: L('Tgl DO'), w: 13, v: ({ k }) => xlDate(k.dos[k.dos.length - 1]?.date), s: D }] },
   ], rows, 30, '', 4)
-  sheets.push(docs.s)
 
   add(L('Progress per Tahap'), L('Progress per Tahap Produksi'), [
     { title: L('Komponen'), cols: [...ident(), { h: L('Jenis komponen'), w: 16, v: (r) => r.cat?.name ?? '-', s: W }] },
@@ -380,7 +364,7 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
     [L('PO terbuka'), L('PO dari MT milik JO komponen yang belum diterima penuh.')],
     [L('Baris total'), L('Mengikuti baris yang tampil bila tabel difilter di Excel.')],
     [L('Garis tren'), L('Garis lurus putus-putus yang dihitung Excel dari rata-rata progress; menunjukkan arah naik atau turun, bukan perkiraan tanggal selesai.')],
-    ['Link MT / Link RO', L('Satu dokumen: klik langsung membuka halamannya. Lebih dari satu: klik menuju sheet Link MT dan RO, tempat tiap link dapat diklik atau disalin. Perlu login dan hak akses halaman tersebut.')],
+    ['RN No. / Material Ticket / Repair Order', L('Klik nomornya untuk membuka halaman dokumen. Komponen dengan lebih dari satu MT atau RO memakai kolom berikutnya (Material Ticket 2, dan seterusnya). Perlu login dan hak akses halaman tersebut.')],
     ['n/a', L('Tahap tidak berlaku untuk jenis komponen tersebut (bobot 0).')],
   ]
   kt.set(k0, 0, L('Istilah'), { ...HEAD_S, h: 'left' }).set(k0, 1, L('Arti'), { ...HEAD_S, h: 'left' })

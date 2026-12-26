@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ProgressCategory, UsComponent } from '@/lib/types'
 import { readXlsxBook } from '@/lib/xlsx'
-import { usIssues, usReportCsvText, usReportRows, usReportXlsx, usTrend, type UsLink, type UsReportContext, type UsReportData } from '@/lib/usReport'
+import { usIssues, usReportCsvText, usReportRows, usReportSheets, usReportXlsx, usTrend, type UsLink, type UsReportContext, type UsReportData } from '@/lib/usReport'
 
 const BRAKE: ProgressCategory = { id: 'brake', name: 'Brake', sort_no: 1, active: true, updated_at: '', weights: { 'Preliminary Inspection': 5, Disassembly: 10, Cleaning: 10, Inspection: 30, 'NDT Inspection': 0, Repair: 15, Painting: 5, Assembly: 15, Testing: 10 } }
 const comp = (o: Partial<UsComponent>): UsComponent => ({
@@ -49,16 +49,23 @@ describe('laporan progress US Component', () => {
   it('Excel: semua sheet, isi register lengkap, logo tertanam', async () => {
     const file = usReportXlsx(rows, data.history, ctx, logo); if (process.env.OUT_XLSX) writeFileSync(process.env.OUT_XLSX, file)
     const book = await readXlsxBook(file)
-    expect(book.map((s) => s.name)).toEqual(['Ringkasan', 'Grafik', 'Register Komponen', 'Link MT dan RO', 'Progress per Tahap', 'Man-hours per Tahap', 'Perlu Tindak Lanjut', 'Riwayat Progress', 'Keterangan'])
-    const reg = book[2].rows; const head = reg.findIndex((r) => r[0] === 'No.'); const cell = (row: number, h: string) => reg[head + row][reg[head].indexOf(h)]
+    expect(book.map((s) => s.name)).toEqual(['Ringkasan', 'Register Komponen', 'Progress per Tahap', 'Man-hours per Tahap', 'Perlu Tindak Lanjut', 'Riwayat Progress', 'Keterangan'])
+    const reg = book[1].rows; const head = reg.findIndex((r) => r[0] === 'No.'); const cell = (row: number, h: string) => reg[head + row][reg[head].indexOf(h)]
     expect(reg.slice(head + 1, head + 6).map((r) => r[2])).toEqual(list.map((c) => c.description))
     expect(cell(2, 'P/N')).toBe('0123-4'); expect(cell(1, 'Progress')).toBe('0.23'); expect(cell(1, 'Repair Order')).toBe('RO.0007/11/26 (PLATING VENDOR, Issued)'); expect(cell(4, 'DO No.')).toBe('DO.0003/11/26')
-    expect(cell(1, 'Link MT')).toBe('https://avims.test/mt/m1\nhttps://avims.test/mt/m2'); expect(cell(1, 'Link RO')).toBe('https://avims.test/purchasing/ro/r1'); expect(cell(2, 'Link MT') ?? '').toBe('')
-    expect(book[3].rows.filter((r) => /^https/.test(r[3] ?? '')).map((r) => [r[0], r[1], r[3]])).toEqual([['MT', 'MT.0001/10/26/BRK', 'https://avims.test/mt/m1'], ['MT', 'MT.0002/11/26/RO', 'https://avims.test/mt/m2'], ['RO', 'RO.0007/11/26', 'https://avims.test/purchasing/ro/r1']])
+    // satu MT per kolom; nomor RN, MT, dan RO sendiri yang dapat diklik
+    expect([cell(1, 'Material Ticket'), cell(1, 'Material Ticket 2'), cell(2, 'Material Ticket') ?? '']).toEqual(['MT.0001/10/26/BRK (Closed)', 'MT.0002/11/26/RO (Approved)', '']); expect(reg[head]).not.toContain('Repair Order 2')
+    const sheets = usReportSheets(rows, data.history, ctx); const S = sheets[1]; const row1 = S.links.filter((l) => l.r === head + 1).map((l) => [S.cells[l.r][l.c].v, l.url])
+    expect(row1).toEqual([['RN.US.0012/10/26', 'https://avims.test/receiving/r'], ['MT.0001/10/26/BRK (Closed)', 'https://avims.test/mt/m1'], ['MT.0002/11/26/RO (Approved)', 'https://avims.test/mt/m2'], ['RO.0007/11/26 (PLATING VENDOR, Issued)', 'https://avims.test/purchasing/ro/r1']])
+    // keempat grafik ada di Ringkasan dan merujuk tabel yang benar
+    expect(sheets.map((x) => x.charts.length)).toEqual([4, 0, 0, 0, 0, 0, 0]); const val = (c: number, k: 'cats' | number) => { const x = k === 'cats' ? sheets[0].charts[c].cats : sheets[0].charts[c].series[k].values; return Array.from({ length: x.r2 - x.r1 + 1 }, (_, n) => x.sheet.cells[x.r1 + n][x.c].v) }
+    const { points } = usTrend(rows, data.history, ctx.today)
+    expect(val(0, 'cats')).toEqual(points.map((p) => p.label)); expect(val(0, 0)).toEqual(points.map((p) => p.progress ?? '-')); expect([val(1, 0), val(1, 1), val(1, 2)]).toEqual([points.map((p) => p.received), points.map((p) => p.completed), points.map((p) => p.delivered)])
+    expect(val(2, 'cats')[0]).toBe('1. Preliminary Inspection'); expect(val(2, 'cats')).toHaveLength(9); expect(val(3, 'cats')).toEqual(['At Store', 'WIP', 'WAP', 'WPT', 'WSP', 'At Vendor', 'Completed', 'Delivered']); expect(val(3, 0)).toEqual([1, 1, 1, 0, 0, 0, 1, 1])
     expect(Number(cell(6, 'Plan'))).toBe(96)      // baris total
     const sum = Object.fromEntries(book[0].rows.map((r) => [r[0], r])); expect(sum['WAP'].slice(1, 5)).toEqual(['1', '0.2', '0.23', '1']); expect(sum['NAM AIR'].slice(1, 3)).toEqual(['4', '2']); expect(sum['Belum diisi'][1]).toBe('1')
-    expect(book[6].rows.filter((r) => /^\d+$/.test(r[0] ?? '')).map((r) => r[2])).toEqual(['MAIN WHEEL BRAKE ASSY', 'FUEL PUMP', 'NOSE WHEEL'])
-    expect(book[7].rows.filter((r) => r[9]).map((r) => r[9])).toEqual(['Remarks PPIC', 'Tunggu O-ring', 'Disassembly selesai'])
+    expect(book[4].rows.filter((r) => /^\d+$/.test(r[0] ?? '')).map((r) => r[2])).toEqual(['MAIN WHEEL BRAKE ASSY', 'FUEL PUMP', 'NOSE WHEEL'])
+    expect(book[5].rows.filter((r) => r[9]).map((r) => r[9])).toEqual(['Remarks PPIC', 'Tunggu O-ring', 'Disassembly selesai'])
     expect(Buffer.from(file).includes(Buffer.from(logo))).toBe(true)
     for (const n of [1, 2, 3, 4]) expect(Buffer.from(file).includes(`xl/charts/chart${n}.xml`)).toBe(true)
   })

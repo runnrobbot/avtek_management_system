@@ -35,8 +35,8 @@ export interface ReportChart {
 
 export class ReportSheet {
   charts: ReportChart[] = []
-  /** Link pada sel: url = alamat web, loc = sel di workbook ini. */
-  links: { r: number; c: number; url?: string; loc?: { sheet: ReportSheet; r: number; c: number } }[] = []
+  /** Link alamat web pada sel. */
+  links: { r: number; c: number; url: string }[] = []
   name: string; cells: Cell[][] = []; widths: number[] = []; heights: Record<number, number> = {}; merges: Range[] = []; bars: { at: Range; color: string }[] = []
   filter?: Range; freeze?: { row: number; col: number }; titleRows?: [number, number]; landscape = false
   /** Lebar cetak (jumlah halaman); kolom beku diulang di tiap halaman bila lebih dari 1. */ pagesWide = 1; /** baris yang memulai halaman cetak baru */ breaks: number[] = []; logo?: { height: number }
@@ -83,7 +83,7 @@ class Styles {
 const X14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'
 const XM = 'http://schemas.microsoft.com/office/excel/2006/main'
 
-function sheetXml(s: ReportSheet, st: Styles, no: number, footer: string, sheetRef: (s: ReportSheet) => string) {
+function sheetXml(s: ReportSheet, st: Styles, no: number, footer: string) {
   const first = no === 1; const width = Math.max(1, s.widths.length, ...Array.from(s.cells, (r) => r?.length ?? 0))
   const rows = Array.from(s.cells, (row, r) => {
     const h = s.heights[r]; if (!row && !h) return ''
@@ -104,7 +104,7 @@ function sheetXml(s: ReportSheet, st: Styles, no: number, footer: string, sheetR
     + (s.filter ? `<autoFilter ref="${area(s.filter)}"/>` : '')
     + (s.merges.length ? `<mergeCells count="${s.merges.length}">${s.merges.map((m) => `<mergeCell ref="${area(m)}"/>`).join('')}</mergeCells>` : '')
     + s.bars.map((b, i) => `<conditionalFormatting sqref="${area(b.at)}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FF${b.color}"/></dataBar><extLst><ext xmlns:x14="${X14}" uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"><x14:id>${guid(i)}</x14:id></ext></extLst></cfRule></conditionalFormatting>`).join('')
-    + (s.links.length ? `<hyperlinks>${s.links.map((l, i) => `<hyperlink ref="${ref(l.r, l.c)}" ${l.loc ? `location="${xml(`${sheetRef(l.loc.sheet)}!${ref(l.loc.r, l.loc.c)}`)}"` : `r:id="rIdL${i + 1}"`}/>`).join('')}</hyperlinks>` : '')
+    + (s.links.length ? `<hyperlinks>${s.links.map((l, i) => `<hyperlink ref="${ref(l.r, l.c)}" r:id="rIdL${i + 1}"/>`).join('')}</hyperlinks>` : '')
     // kertas A4 tegak (ringkasan/keterangan) atau A3 mendatar (tabel lebar), muat pagesWide halaman ke samping
     + `<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="${s.landscape ? 8 : 9}" orientation="${s.landscape ? 'landscape' : 'portrait'}" fitToWidth="${s.pagesWide}" fitToHeight="0"/>`
     + `<headerFooter><oddFooter>${xml(`&L&8${footer.replace(/&/g, '&&')}&C&8&A&R&8&P / &N`)}</oddFooter></headerFooter>`
@@ -160,7 +160,7 @@ export function writeReport(sheets: ReportSheet[], meta: ReportMeta): Uint8Array
   const dv = new DataView(meta.logo.buffer, meta.logo.byteOffset, meta.logo.byteLength); const px = { w: dv.getUint32(16), h: dv.getUint32(20) }   // header IHDR PNG
   const names = sheets.map((s) => s.name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31)); const q = (i: number) => `'${names[i].replace(/'/g, "''")}'`
   const charts = sheets.flatMap((s) => s.charts); const sheetRef = (s: ReportSheet) => q(sheets.indexOf(s))
-  const body = sheets.map((s, i) => sheetXml(s, st, i + 1, meta.footer, sheetRef))
+  const body = sheets.map((s, i) => sheetXml(s, st, i + 1, meta.footer))
   const defs = sheets.flatMap((s, i) => [
     ...(s.filter ? [`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xml(`${q(i)}!$${colName(s.filter.c1)}$${s.filter.r1 + 1}:$${colName(s.filter.c2)}$${s.filter.r2 + 1}`)}</definedName>`] : []),
     ...(s.titleRows ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(`${s.pagesWide > 1 && s.freeze?.col ? `${q(i)}!$A:$${colName(s.freeze.col - 1)},` : ''}${q(i)}!$${s.titleRows[0] + 1}:$${s.titleRows[1] + 1}`)}</definedName>`] : []),
@@ -178,7 +178,7 @@ export function writeReport(sheets: ReportSheet[], meta: ReportMeta): Uint8Array
     ...sheets.flatMap((s, i) => [
       { name: `xl/worksheets/sheet${i + 1}.xml`, data: body[i] },
       ...(hasDrawing(s) || s.links.length ? [{ name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: rels([...(hasDrawing(s) ? [`<Relationship Id="rId1" Type="${REL}/drawing" Target="../drawings/drawing${i + 1}.xml"/>`] : []),
-        ...s.links.flatMap((l, k) => (l.url ? [`<Relationship Id="rIdL${k + 1}" Type="${REL}/hyperlink" Target="${xml(l.url)}" TargetMode="External"/>`] : []))]) }] : []),
+        ...s.links.map((l, k) => `<Relationship Id="rIdL${k + 1}" Type="${REL}/hyperlink" Target="${xml(l.url)}" TargetMode="External"/>`)]) }] : []),
       ...(hasDrawing(s) ? [
         { name: `xl/drawings/drawing${i + 1}.xml`, data: drawingXml(s, px) },
         { name: `xl/drawings/_rels/drawing${i + 1}.xml.rels`, data: rels([...(s.logo ? [`<Relationship Id="rId1" Type="${REL}/image" Target="../media/logo.png"/>`] : []), ...s.charts.map((c, k) => `<Relationship Id="rId${k + 2}" Type="${REL}/chart" Target="../charts/chart${charts.indexOf(c) + 1}.xml"/>`)]) },
