@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price' | 'qs' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, customer: ALL, vendor: ALL,
@@ -19,6 +19,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'qs' | 'any',
   jo: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
   us: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
   stock: ['store', 'purchasing', 'maintenance_manager'],
+  stock_price: ['purchasing', 'maintenance_manager'],   // tetap, tidak dapat diubah lewat saklar akses halaman (0131)
   po: ['purchasing', 'maintenance_manager'],
   ro: ['purchasing', 'maintenance_manager'],
   rn: ['store', 'quality', 'maintenance_manager'],

@@ -37,6 +37,7 @@ const PickLists = lazy(() => import('@/pages/inventory/PickLists'))
 const Delivery = lazy(() => import('@/pages/inventory/Delivery'))
 const Stock = lazy(() => import('@/pages/inventory/Stock'))
 const Ledger = lazy(() => import('@/pages/inventory/Ledger'))
+const StockPrices = lazy(() => import('@/pages/inventory/StockPrices'))
 const StockOpening = lazy(() => import('@/pages/inventory/StockOpening'))
 const StockAdjustments = lazy(() => import('@/pages/inventory/StockAdjustments'))
 const UsComponents = lazy(() => import('@/pages/us/UsComponents'))
@@ -44,6 +45,7 @@ const JobOrders = lazy(() => import('@/pages/us/JobOrders'))
 const ProductionMonitor = lazy(() => import('@/pages/us/ProductionMonitor'))
 const Audit = lazy(() => import('@/pages/admin/Audit'))
 const Users = lazy(() => import('@/pages/admin/Users'))
+const Reports = lazy(() => import('@/pages/admin/Reports'))
 const Numbering = lazy(() => import('@/pages/admin/Numbering'))
 const ProgressWeights = lazy(() => import('@/pages/admin/ProgressWeights'))
 const FormPreview = lazy(() => import('@/pages/admin/FormPreview'))
@@ -91,6 +93,7 @@ function Gate() {
           <Route path="/purchasing/exim/new" element={g('po', <EximForm />)} />
           <Route path="/purchasing/exim/:id" element={g('po', <EximPreview />)} />
           <Route path="/purchasing/exim/:id/edit" element={g('po', <EximForm key="edit" />)} />
+          <Route path="/purchasing/stock-prices" element={g('stock_price', <StockPrices />)} />
           <Route path="/receiving" element={g('rn', <RnList />)} />
           <Route path="/receiving/new" element={g('rn', <RnForm />)} />
           <Route path="/receiving/:id" element={g('rn', <RnDetail />)} />
@@ -106,6 +109,7 @@ function Gate() {
           <Route path="/production" element={g('jo', <ProductionMonitor />)} />
           <Route path="/pdr/*" element={g('pdr', <PdrPages />)} />
           <Route path="/quality/:reg" element={g('qs', <QualityRegister />)} />
+          <Route path="/reports" element={g('admin', <Reports />)} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/admin/users" element={g('admin', <Users />)} />
           <Route path="/admin/numbering" element={g('admin', <Numbering />)} />

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Ship, Hammer, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Gauge, Files, type LucideIcon,
+  Plane, Ship, Hammer, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Gauge, Files, FileDown, Tags, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 import type { Role } from '@/lib/types'
@@ -26,6 +26,7 @@ export const NAV: NavSection[] = [
     { to: '/purchasing/po', label: 'Purchase Order (AT-069)', icon: ShoppingCart, read: 'po' },
     { to: '/purchasing/ro', label: 'Repair Order (AT-107)', icon: Wrench, read: 'ro' },
     { to: '/purchasing/exim', label: 'Dashboard Exim', icon: Plane, read: 'po' },
+    { to: '/purchasing/stock-prices', label: 'Harga Stok', icon: Tags, read: 'stock_price' },
     { to: '/receiving', label: 'Receiving Notice (AT-008-R2)', icon: PackageCheck, read: 'rn' },
     { to: '/pdr', label: 'PDR (AT-059R1)', icon: FileWarning, read: 'pdr' },
     { to: '/picklists', label: 'Pick List & Return (AT-074)', icon: ClipboardList, read: 'pl' },
@@ -49,6 +50,7 @@ export const NAV: NavSection[] = [
     { to: '/quality/vendor', label: 'Maintenance Function / AVL / ASL', icon: Building2, read: 'qs' },
   ] },
   { title: 'Laporan', items: [
+    { to: '/reports', label: 'Pusat Laporan', icon: FileDown, read: 'admin' },
   ] },
   { title: 'Administrasi', items: [
     { to: '/audit', label: 'Audit Trail', icon: History, read: 'any' },
@@ -68,10 +70,10 @@ const item = (to: string, icon?: LucideIcon): NavItem => {
 }
 const section = (title: string) => NAV.find((s) => s.title === title)!.items
 export const NAV_MM: NavSection[] = [
-  { title: 'Ringkasan', items: section('Ringkasan') },
+  { title: 'Ringkasan', items: [...section('Ringkasan'), ...section('Laporan')] },
   { title: 'Material & Stok', items: [item('/mt'), item('/picklists'), item('/stock'), item('/ledger'), item('/stock/opening'), item('/stock/adjustments')] },
   { title: 'Penerimaan & Pengiriman', items: [item('/receiving'), item('/pdr'), item('/delivery')] },
-  { title: 'Purchasing', items: [item('/purchasing/po'), item('/purchasing/ro'), item('/purchasing/exim', Ship)] },
+  { title: 'Purchasing', items: [item('/purchasing/po'), item('/purchasing/ro'), item('/purchasing/exim', Ship), item('/purchasing/stock-prices')] },
   { title: 'Produksi', items: [item('/jo', Hammer), item('/us'), item('/production')] },
   { title: 'Sales', items: section('Sales') },
   { title: 'Quality System', items: section('Quality System'), closed: true },

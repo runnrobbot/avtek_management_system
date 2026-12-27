@@ -14,11 +14,16 @@ export function toTsv<T>(rows: T[], cols: CsvColumn<T>[]): string {
   return [cols.map((c) => cell(c.header)).join('\t'), ...rows.map((r) => cols.map((c) => cell(c.value(r))).join('\t'))].join('\r\n')
 }
 
-export function downloadExcelCsv(filename: string, text: string) {
+export function excelCsvBytes(text: string): Uint8Array {
   const buf = new Uint8Array(2 + text.length * 2)
   buf[0] = 0xff; buf[1] = 0xfe                                   // BOM UTF-16LE
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); buf[2 + i * 2] = c & 0xff; buf[3 + i * 2] = c >> 8 }
-  const url = URL.createObjectURL(new Blob([buf], { type: 'text/csv;charset=utf-16le' }))
+  return buf
+}
+export const downloadExcelCsv = (filename: string, text: string) => saveFile(filename, excelCsvBytes(text), 'text/csv;charset=utf-16le')
+
+export function saveFile(filename: string, data: Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }))
   const a = document.createElement('a'); a.href = url; a.download = filename
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)

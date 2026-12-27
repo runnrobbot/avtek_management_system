@@ -6,7 +6,7 @@ import { getLang } from '@/i18n/lang'
 import { tr } from '@/i18n/translate'
 import { toTsv, type CsvColumn } from '@/lib/csv'
 import { fmtDate } from '@/lib/format'
-import { usDone, type ProgressCategory, type UsComponent, type UsStatus } from '@/lib/types'
+import { svcLabel, usDone, type ProgressCategory, type UsComponent, type UsStatus } from '@/lib/types'
 import { colName } from '@/lib/xlsx'
 import { PALETTE, ReportSheet, writeReport, xlDate, xlDateTime, type CellStyle } from '@/lib/xlsxReport'
 import { PROD_STAGES, stageLabel, stagePct } from '@/components/ProgressChart'
@@ -138,7 +138,7 @@ export function usReportCsv(rows: UsReportRow[], origin: string): CsvColumn<UsRe
     { header: 'Mhrs plan', value: ({ c }) => c.mh_plan }, { header: 'Mhrs actual', value: ({ c }) => c.mh_actual },
     ...PROD_STAGES.flatMap((s): CsvColumn<UsReportRow>[] => [{ header: `Mhrs plan ${stageLabel(s)}`, value: ({ c }) => c.production_stages?.[s]?.plan }, { header: `Mhrs actual ${stageLabel(s)}`, value: ({ c }) => c.production_stages?.[s]?.actual }]),
     { header: L('MT terbuka'), value: ({ k }) => k.mt_open }, { header: L('Total MT'), value: ({ k }) => k.mt_total }, { header: 'Material Ticket', value: ({ k }) => mtText(k) }, ...linkCols('Link MT', mtUrls), { header: L('PO terbuka'), value: ({ k }) => k.po_open }, { header: 'Repair Order', value: ({ k }) => roText(k) }, ...linkCols('Link RO', roUrls), { header: L('PDR terbuka'), value: ({ k }) => k.pdr_open },
-    { header: 'SVC', value: ({ c }) => c.svc }, { header: L('Tgl SVC'), value: ({ c }) => c.svc_date }, { header: L('Catatan SVC'), value: ({ c }) => c.svc_note },
+    { header: 'SVC', value: ({ c }) => L(svcLabel(c.svc)) }, { header: L('Tgl SVC'), value: ({ c }) => c.svc_date }, { header: L('Catatan SVC'), value: ({ c }) => c.svc_note },
     { header: 'DO No.', value: ({ k }) => k.dos.map((d) => d.no).join('; ') }, { header: L('Tgl DO'), value: ({ k }) => k.dos.map((d) => d.date).join('; ') },
   ]
 }
@@ -318,7 +318,7 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
       ...docCols(rows, 'Repair Order', 40, (k) => k.ros.map((x) => ({ text: roName(x), url: x.id ? `${ctx.origin}/purchasing/ro/${x.id}` : null }))),
       { h: L('Total MT'), w: 10, v: ({ k }) => k.mt_total, s: I }, { h: L('MT terbuka'), w: 10, v: ({ k }) => k.mt_open, s: I }, { h: L('PO terbuka'), w: 10, v: ({ k }) => k.po_open, s: I }, { h: L('PDR terbuka'), w: 10, v: ({ k }) => k.pdr_open, s: I }] },
     { title: 'Man-hours', cols: [{ h: 'Plan', w: 10, v: ({ c }) => Number(c.mh_plan) || 0, s: N, total: 'sum' }, { h: 'Actual', w: 10, v: ({ c }) => Number(c.mh_actual) || 0, s: N, total: 'sum' }] },
-    { title: L('Penyelesaian'), cols: [{ h: 'SVC', w: 14, v: ({ c }) => c.svc, s: C }, { h: L('Tgl SVC'), w: 13, v: ({ c }) => xlDate(c.svc_date), s: D }, { h: L('Catatan SVC'), w: 24, v: ({ c }) => c.svc_note, s: W }, { h: 'DO No.', w: 20, v: ({ k }) => k.dos.map((d) => d.no).join('; '), s: W }, { h: L('Tgl DO'), w: 13, v: ({ k }) => xlDate(k.dos[k.dos.length - 1]?.date), s: D }] },
+    { title: L('Penyelesaian'), cols: [{ h: 'SVC', w: 14, v: ({ c }) => L(svcLabel(c.svc)), s: C }, { h: L('Tgl SVC'), w: 13, v: ({ c }) => xlDate(c.svc_date), s: D }, { h: L('Catatan SVC'), w: 24, v: ({ c }) => c.svc_note, s: W }, { h: 'DO No.', w: 20, v: ({ k }) => k.dos.map((d) => d.no).join('; '), s: W }, { h: L('Tgl DO'), w: 13, v: ({ k }) => xlDate(k.dos[k.dos.length - 1]?.date), s: D }] },
   ], rows, 30, '', 4)
 
   add(L('Progress per Tahap'), L('Progress per Tahap Produksi'), [
@@ -354,7 +354,7 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
   const defs: [string, string][] = [
     ['Progress', L('Jumlah % tiap tahap dikali bobot jenis komponennya. Bila jenis komponen belum dipilih, progress adalah rata-rata 9 tahap.')],
     [L('Tahap terakhir'), L('Tahap paling akhir yang sudah diisi progress-nya. Tahap sebelumnya bisa saja belum 100%.')],
-    [L('Masih dikerjakan'), L('Semua status selain Completed dan Delivered. WPT / WSP setelah Penilaian SVC dihitung selesai.')],
+    [L('Masih dikerjakan'), L('Semua status selain Completed dan Delivered. WPT / WSP setelah SVC dihitung selesai.')],
     ['WIP / WAP / WPT / WSP', 'WIP = Work in Progress, WAP = Waiting Approval, WPT = Waiting Payment, WSP = Waiting Shipment.'],
     [L('Lewat target'), L('Komponen masih dikerjakan dan tanggal Target SVC sudah lewat.')],
     [L('Jatuh tempo dekat'), L(`Target SVC jatuh dalam ${SOON} hari ke depan.`)],

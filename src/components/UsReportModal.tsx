@@ -3,11 +3,13 @@ import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { listAll, rpc } from '@/services/db'
+import { tr } from '@/i18n/translate'
+import { getLang } from '@/i18n/lang'
 import { downloadExcelCsv } from '@/lib/csv'
 import { cx, fmtDateTime, today } from '@/lib/format'
 import { saveXlsx } from '@/lib/xlsx'
 import { allText, periodText, usReportCsvText, usReportRows, usReportXlsx, type UsReportContext, type UsReportData } from '@/lib/usReport'
-import type { UsComponent } from '@/lib/types'
+import { svcLabel, type UsComponent } from '@/lib/types'
 import { Alert, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 import type { useProgressCategories } from '@/components/ProgressChart'
@@ -24,7 +26,7 @@ interface Props { onClose: () => void; search: string; searchCols: string[]; sta
 export function UsReportModal({ onClose, search, searchCols, status, svc, cats }: Props) {
   const { profile } = useAuth(); const toast = useToast(); const act = useAction()
   const [fmt, setFmt] = useState<'xlsx' | 'csv'>('xlsx'); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
-  const filter = [status, svc, search.trim() && `"${search.trim()}"`].filter(Boolean).join(', '); const bad = !!from && !!to && from > to
+  const filter = [status, svc && (getLang() === 'en' ? tr(svcLabel(svc)) : svcLabel(svc)), search.trim() && `"${search.trim()}"`].filter(Boolean).join(', '); const bad = !!from && !!to && from > to
   const run = () => act.run(async () => {
     try {
       const [all, data] = await Promise.all([

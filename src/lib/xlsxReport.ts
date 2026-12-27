@@ -9,7 +9,7 @@ export const PALETTE = { INK: '333333', BAND: 'EDEDED', BRAND: 'E0662F', BAR: 'F
 
 export interface CellStyle {
   bold?: boolean; underline?: boolean; italic?: boolean; size?: number; color?: string; fill?: string; wrap?: boolean; h?: 'left' | 'center' | 'right'; border?: 'all' | 'bottom' | 'total'
-  fmt?: 'date' | 'datetime' | 'pct' | 'int' | 'dec' | 'days'
+  fmt?: 'date' | 'datetime' | 'pct' | 'int' | 'dec' | 'days' | 'money'
 }
 /** v: nilai; f: rumus Excel (v = hasil yang tersimpan, dipakai sampai Excel menghitung ulang). */
 interface Cell { v: string | number | null; s: CellStyle; f?: string }
@@ -17,6 +17,7 @@ interface Range { r1: number; c1: number; r2: number; c2: number }
 
 const FMT: Record<NonNullable<CellStyle['fmt']>, [number, string]> = {
   date: [164, 'dd\\ mmm\\ yyyy'], datetime: [165, 'dd\\ mmm\\ yyyy\\ hh:mm'], pct: [166, '0.0%'], int: [167, '#,##0'], dec: [168, '#,##0.0'], days: [169, '#,##0;[Red]\\-#,##0;0'],
+  money: [170, '#,##0.00##'],
 }
 const ref = (r: number, c: number) => `${colName(c)}${r + 1}`
 const area = (a: Range) => `${ref(a.r1, a.c1)}:${ref(a.r2, a.c2)}`

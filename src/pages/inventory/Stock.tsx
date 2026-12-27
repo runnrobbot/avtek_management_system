@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { MinusCircle, Pencil } from 'lucide-react'
+import { MinusCircle, Tags } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Boxes, Plus } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useAction, useAsync } from '@/hooks/useAsync'
+import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo, canRead } from '@/lib/roles'
-import { cx, fmtDate, fmtDateTime, fmtMoney, fmtQty, today } from '@/lib/format'
+import { cx, fmtDate, fmtDateTime, fmtQty, today } from '@/lib/format'
 import { MAT_CATEGORIES, type LedgerRow, type PartNumber, type StockLot, type StockMtLock, type StockSummary } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
-import { Modal, useToast } from '@/components/ui/overlay'
-import { MoneyInput } from '@/components/ui/MoneyInput'
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { MoveBadge, docLink } from './Ledger'
 
@@ -63,24 +61,18 @@ function Summary() {
   )
 }
 
-/** Harga modal hanya untuk Sales, Purchasing, MM (Store tidak melihat harga). */
-const seesCost = (role: string | null | undefined) => role === 'sales' || role === 'purchasing' || role === 'maintenance_manager'
-
 function Detail({ pnId }: { pnId: string }) {
-  const nav = useNavigate(); const { role } = useAuth(); const toast = useToast(); const act = useAction()
+  const nav = useNavigate(); const { role } = useAuth()
   const { data, error, loading, reload } = useAsync(async () => ({
     pn: await must<PartNumber>(sb().from('part_numbers').select('*').eq('id', pnId).single()),
     lots: await must<StockLot[]>(sb().from('stock_lots').select('*').eq('part_number_id', pnId).order('created_at', { ascending: false })),
     ledger: canRead(role, 'ledger') ? await must<LedgerRow[]>(sb().from('stock_ledger').select('*').eq('part_number_id', pnId).order('id', { ascending: false }).limit(200)) : [],
-    costs: seesCost(role) ? new Map((await rpc<{ lot_id: string; unit_cost: number | null; source: string | null }[]>('stock_lot_costs', { p_pn: pnId })).map((c) => [c.lot_id, c])) : null,
     sum: await must<StockSummary[]>(sb().from('v_stock_summary').select('*').eq('part_number_id', pnId)),
     locks: await rpc<StockMtLock[]>('stock_mt_locks', { p_pn: pnId }),
   }), [pnId, role])
-  const [costLot, setCostLot] = useState<{ lot: StockLot; v: number } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PN tidak ditemukan.')} retry={reload} /></PageBody>
-  const { pn, lots, ledger, costs, sum, locks } = data
-  const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCostLot(null); reload() } catch (e) { toast('error', (e as Error).message) } })
+  const { pn, lots, ledger, sum, locks } = data
   const t = today()
   const isExp = (l: StockLot) => !!l.expiry_date && l.expiry_date < t
   // stok per UOM (tanpa konversi); UOM Master PN didahulukan
@@ -97,11 +89,6 @@ function Detail({ pnId }: { pnId: string }) {
     { key: 'exp', header: 'Expiry', cell: (l) => <span className={cx(isExp(l) && 'font-semibold text-signal-500')}>{fmtDate(l.expiry_date)}</span> },
     { key: 'loc', header: 'Lokasi', cell: (l) => [l.store_location, l.rack].filter(Boolean).join(' / ') || '-' },
     { key: 'own', header: 'Owner', cell: (l) => l.owner },
-    ...(costs ? [{ key: 'cost', header: 'Harga modal (IDR)', align: 'right' as const, cell: (l: StockLot) => {
-      const c = costs.get(l.id)
-      return <span className="inline-flex items-center gap-1">{c?.unit_cost != null ? <span className="tabular">{fmtMoney(Number(c.unit_cost), 'IDR')}<span className="block text-[11px] text-ink-500">{c.source}</span></span> : <span className="text-ink-400">-</span>}
-        {canDo(role, 'po.create') && <Button v="ghost" size="sm" icon={Pencil} aria-label="Ubah harga modal" onClick={() => setCostLot({ lot: l, v: Number(l.unit_cost_idr ?? c?.unit_cost ?? 0) })} />}</span>
-    } }] : []),
     ...(canDo(role, 'so.create') ? [{ key: 'adj', header: '', cell: (l: StockLot) => l.qty > 0 ? <Button v="ghost" size="sm" icon={MinusCircle} onClick={() => nav(`/stock/adjustments?pn=${pnId}&lot=${l.id}`)}>Koreksi</Button> : null }] : []),
   ]
   const ledCols: Column<LedgerRow>[] = [
@@ -126,20 +113,11 @@ function Detail({ pnId }: { pnId: string }) {
               <b className="ml-auto tabular">{fmtQty(l.qty)} {l.uom}</b></li>)}</ul>)}
           {uoms.some((u) => ofUom(u, 'qty_locked_mt') > 0) && <ul className="mt-2 space-y-0.5 text-xs text-ink-500">{uoms.filter((u) => ofUom(u, 'qty_locked_mt') > 0).map((u) => <li key={u}>Available {u} = stok fisik {fmtQty(ofUom(u, 'qty_onhand'))} − dikunci MT {fmtQty(ofUom(u, 'qty_locked_mt'))} = <b>{fmtQty(ofUom(u, 'qty_available'))}</b> {u}</li>)}</ul>}
         </Card>
-        <Card title="Lot stok" pad={false}><DataTable columns={lotCols} rows={lots} empty={<EmptyState title="Belum ada lot untuk PN ini" />} /></Card>
+        <Card title="Lot stok" pad={false} actions={canRead(role, 'stock_price') && <Button v="secondary" size="sm" icon={Tags} onClick={() => nav(`/purchasing/stock-prices?q=${encodeURIComponent(pn.pn)}`)}>Harga stok</Button>}><DataTable columns={lotCols} rows={lots} empty={<EmptyState title="Belum ada lot untuk PN ini" />} /></Card>
         {canRead(role, 'ledger') ? <Card title="Stock Ledger (200 terakhir)" pad={false}><DataTable columns={ledCols} rows={ledger} empty={<EmptyState title="Belum ada pergerakan" />} /></Card>
           : <Alert kind="info">Riwayat Stock Ledger hanya dapat dilihat Store, Purchasing, Engineering, dan Maintenance Manager.</Alert>}
         <p className="text-xs text-ink-500">Lihat juga <Link to="/master/part-numbers" className="text-brand-600 hover:underline">Master Part Number</Link>.</p>
       </PageBody>
-      <Modal open={!!costLot} onClose={() => setCostLot(null)} title="Harga modal lot"
-        footer={<><Button v="secondary" onClick={() => setCostLot(null)}>Batal</Button>
-          {costLot?.lot.unit_cost_idr != null && <Button v="ghost" busy={act.busy} onClick={() => void run(() => rpc('stock_lot_set_cost', { p_lot: costLot.lot.id, p_cost: null }), 'Harga modal kembali mengikuti PO.')}>Ikuti PO</Button>}
-          <Button busy={act.busy} onClick={() => costLot && void run(() => rpc('stock_lot_set_cost', { p_lot: costLot.lot.id, p_cost: costLot.v }), 'Harga modal disimpan.')}>Simpan</Button></>}>
-        {costLot && <div className="space-y-3">
-          <p className="text-[13px] text-ink-500">Lot {costLot.lot.source_doc_no}{costLot.lot.sn ? ` · S/N ${costLot.lot.sn}` : ''}. Lot dari PO otomatis memakai harga PO × kurs termasuk biaya Exim; isi manual untuk saldo awal atau koreksi.</p>
-          <Field label="Harga modal per unit (IDR)">{(id) => <MoneyInput id={id} value={costLot.v} onChange={(v) => setCostLot({ ...costLot, v })} />}</Field>
-        </div>}
-      </Modal>
     </>
   )
 }

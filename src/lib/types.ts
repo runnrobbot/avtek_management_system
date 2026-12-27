@@ -49,15 +49,17 @@ export interface PnRequest {
 }
 
 export type UsStatus = 'At Store' | 'WIP' | 'WAP' | 'WPT' | 'WSP' | 'At Vendor' | 'Completed' | 'Delivered'
-/** Status yang dapat dipilih di Update progress (0126, 0127) sebelum dan sesudah Penilaian SVC; cocok dengan us_update_progress. */
+/** Status yang dapat dipilih di Update progress (0126, 0127) sebelum dan sesudah SVC; cocok dengan us_update_progress. */
 export const US_PROGRESS_STATUSES: UsStatus[] = ['WIP', 'WAP', 'WPT', 'WSP']
 export const US_DONE_STATUSES: UsStatus[] = ['Completed', 'WPT', 'WSP']
-/** Selesai diproses, belum dikirim: Completed, atau WPT / WSP yang sudah dinilai (cermin _us_done di database). */
+/** Selesai diproses, belum dikirim: Completed, atau WPT / WSP yang sudah ada hasil SVC (cermin _us_done di database). */
 export const usDone = (c: { status: string; svc: string }) => c.status === 'Completed' || (['WPT', 'WSP'].includes(c.status) && c.svc !== 'Not Assessed')
 const US_STATUS_NAME: Partial<Record<UsStatus, string>> = { WIP: 'Work in Progress', WAP: 'Waiting Approval', WPT: 'Waiting Payment', WSP: 'Waiting Shipment' }
 /** Singkatan status beserta kepanjangannya, mis. "WAP = Waiting Approval". */
 export const usStatusLabel = (s: UsStatus) => (US_STATUS_NAME[s] ? `${s} = ${US_STATUS_NAME[s]}` : s)
 export type SvcResult = 'Not Assessed' | 'SVC' | 'U/S' | 'RAI'
+/** Teks SVC di layar dan laporan; nilai database 'Not Assessed' (belum ada hasil) ditampilkan sebagai "Belum SVC" (istilah assessment tidak dipakai, Firman 27 Des). */
+export const svcLabel = (v: string) => (v === 'Not Assessed' ? 'Belum SVC' : v)
 /** Product Discrepancy Report · AT-059R1. Nomor blok form pada komentar. */
 export interface Pdr {
   id: string; no: string; pdr_date: string; status: 'Open' | 'Closed' | 'Cancelled'
@@ -222,7 +224,12 @@ export interface StockLot {
   id: string; part_number_id: string; sn: string; batch_lot: string; condition: string; expiry_date: string | null; owner: string; store_location: string; rack: string
   status: LotStatus; qty: number; source_doc_type: string; source_doc_no: string; created_at: string
   /** UOM lot: stok dihitung per PN + UOM tanpa konversi. */ uom: string
-  /** Harga modal manual (IDR/unit); null = dari PO asal. Tidak ditampilkan ke Store. */ unit_cost_idr?: number | null
+}
+/** Harga satu lot (0131): hanya Purchasing dan Maintenance Manager, lewat stock_price_list. */
+export interface StockPrice {
+  id: string; part_number_id: string; pn: string; description: string; uom: string; qty: number; sn: string; batch_lot: string; condition: string; status: LotStatus; expiry_date: string | null
+  store_location: string; rack: string; source_doc_no: string; /** harga dasar IDR / unit */ base_cost: number | null; /** diisi manual (bukan dari PO) */ base_manual: boolean; base_source: string | null
+  /** harga jual / unit */ unit_price: number | null; currency: string; updated_by_name: string | null; updated_at: string | null
 }
 export interface StockSummary {
   /** Satu baris per PN + UOM. */ row_key: string; is_default_uom: boolean

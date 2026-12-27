@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase'
 import { mayRead, must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDate, today } from '@/lib/format'
-import { US_DONE_STATUSES, US_PROGRESS_STATUSES, usDone, usStatusLabel, type DeliveryOrder, type JobOrder, type RepairOrder, type StageMh, type SvcResult, type UsComponent, type UsStatus } from '@/lib/types'
+import { US_DONE_STATUSES, US_PROGRESS_STATUSES, svcLabel, usDone, usStatusLabel, type DeliveryOrder, type JobOrder, type RepairOrder, type StageMh, type SvcResult, type UsComponent, type UsStatus } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -45,7 +45,7 @@ function UsList() {
     { key: 'tgt', header: 'Target SVC', cell: (c) => <span className={late(c) ? 'font-semibold text-signal-500' : ''}>{fmtDate(c.target_svc)}</span> },
     { key: 'st', header: 'Status', sortKey: 'status', cell: (c) => <Badge>{c.status}</Badge> },
     { key: 'prog', header: 'Progress', cell: (c) => <div className="min-w-36 text-[12.5px]"><PctBar pct={stagePct(c.production_stages, cats.weightsOf(c.progress_category_id))} />{c.stage_note && <span className="mt-0.5 block text-ink-500">{c.stage_note}</span>}</div> },
-    { key: 'svc', header: 'SVC', cell: (c) => <Badge>{c.svc}</Badge> },
+    { key: 'svc', header: 'SVC', cell: (c) => <Badge>{svcLabel(c.svc)}</Badge> },
   ]
   return (
     <>
@@ -57,7 +57,7 @@ function UsList() {
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Komponen, PN, SN, customer, WO" />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: usStatusLabel(s) }))} />
-            <FilterSelect label="SVC" value={svc} onChange={setSvc} options={['Not Assessed', 'SVC', 'U/S', 'RAI']} />
+            <FilterSelect label="SVC" value={svc} onChange={setSvc} options={['Not Assessed', 'SVC', 'U/S', 'RAI'].map((s) => ({ value: s, label: svcLabel(s) }))} />
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(c) => nav(`/us/${c.id}`)} empty={<EmptyState icon={Plane} title="Belum ada US Component" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
@@ -88,13 +88,13 @@ function UsDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Komponen tidak ditemukan.')} retry={reload} /></PageBody>
   const { c, jo, ros, dos, rnNo } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
-  const active = c.status !== 'Delivered'; const done = usDone(c)   // selesai: Completed, atau WPT / WSP setelah Penilaian SVC
+  const active = c.status !== 'Delivered'; const done = usDone(c)   // selesai: Completed, atau WPT / WSP setelah SVC
   const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1)
   const steps: Step[] = [
     { label: 'Diterima (RN US)', state: 'done', sub: fmtDate(c.received_date) },
     { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
     { label: 'Pengerjaan', state: done || c.status === 'Delivered' ? 'done' : c.status === 'At Store' ? 'todo' : 'now', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
-    { label: 'Serviceability', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: c.svc !== 'Not Assessed' ? c.svc : undefined },
+    { label: 'SVC', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: ['U/S', 'RAI'].includes(c.svc) ? c.svc : undefined },
     { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo?.no },
   ]
   const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '', target: c.target_svc ?? '' }); setProg(true) }
@@ -115,7 +115,7 @@ function UsDetail() {
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/us')}>Daftar</Button>
           {active && !c.jo_id && canDo(role, 'jo.create') && <Button icon={Wrench} onClick={() => nav(`/jo/new?us=${c.id}`)}>Terbitkan JO</Button>}
           {active && c.jo_id && canDo(role, 'us.progress') && c.status !== 'At Vendor' && <Button v="secondary" icon={Gauge} onClick={openProg}>Update progress</Button>}
-          {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>Penilaian SVC</Button>}
+          {active && c.jo_id && canDo(role, 'us.svc') && !['At Vendor', 'At Store'].includes(c.status) && <Button icon={BadgeCheck} onClick={() => { setSv({ result: 'SVC', note: '', date: today() }); setSvcOpen(true) }}>SVC</Button>}
           {c.svc === 'SVC' && done && c.status !== 'WPT' && canDo(role, 'do.create') && <Button v="success" icon={Truck} onClick={() => nav(`/delivery/new?us=${c.id}`)}>Buat Delivery Order</Button>}
         </>} />
       <PageBody>
@@ -161,7 +161,7 @@ function UsDetail() {
             </div>}
           </div>
           <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
-          {done ? <Alert kind="info">Komponen sudah dinilai: progress dan man-hours terkunci. Yang dapat diubah hanya status, Target SVC, dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
+          {done ? <Alert kind="info">Hasil SVC sudah dicatat: progress dan man-hours terkunci. Yang dapat diubah hanya status, Target SVC, dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
             <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
           <p className="text-xs font-semibold text-ink-700">{`Progress per tahap (0–100%) · total ${stagePct(pg.stages, pgCat?.weights)}%${pgCat ? ` (bobot ${pgCat.name})` : ' (rata-rata)'}`}</p>
@@ -175,13 +175,13 @@ function UsDetail() {
           </>}
         </div>
       </Modal>
-      <Modal open={svcOpen} onClose={() => setSvcOpen(false)} title="Penilaian serviceability"
+      <Modal open={svcOpen} onClose={() => setSvcOpen(false)} title="SVC"
         footer={<><Button v="secondary" onClick={() => setSvcOpen(false)}>Batal</Button><Button busy={act.busy} disabled={sv.result !== 'SVC' && !sv.note.trim()} onClick={() => void run(() => rpc('us_set_svc', { p_id: c.id, p_result: sv.result, p_note: sv.note, p_svc_date: sv.date }), `Hasil ${sv.result} dicatat.`)}>Simpan</Button></>}>
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-2">{(['SVC', 'U/S', 'RAI'] as SvcResult[]).map((r) => <button key={r} onClick={() => setSv({ ...sv, result: r })} className={`min-h-12 rounded-xl border-2 font-display font-bold transition ${sv.result === r ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-600 hover:border-ink-300'}`}>{r}</button>)}</div>
           <Field label="Date (SVC)">{(fid) => <input id={fid} type="date" className="input" value={sv.date} onChange={(e) => setSv({ ...sv, date: e.target.value })} />}</Field>
           <Field label="Catatan" required={sv.result !== 'SVC'}>{(fid) => <textarea id={fid} className="input min-h-20" value={sv.note} onChange={(e) => setSv({ ...sv, note: e.target.value })} />}</Field>
-          <Alert kind="info">Penilaian ulang mereset verifikasi dokumen release dan otorisasi release.</Alert>
+          <Alert kind="info">Mengubah hasil SVC mereset verifikasi dokumen release dan otorisasi release.</Alert>
         </div>
       </Modal>
       <ConfirmDialog open={!!rel} title={rel === 'docs' ? 'Verifikasi dokumen release' : 'Otorisasi release'} tone="success" busy={act.busy} note={{ label: 'Catatan (mis. nomor dokumen release)' }} onClose={() => setRel(null)}

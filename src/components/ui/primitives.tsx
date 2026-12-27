@@ -40,7 +40,7 @@ const STATUS_TONE: Record<string, Tone> = {
   Issued: 'blue', 'Partially Received': 'amber', Received: 'green', 'Pending Inspection': 'amber', Hold: 'gold', Completed: 'green', Recorded: 'blue',
   Pending: 'amber', Accepted: 'green', 'N/A': 'neutral', Available: 'green', Expired: 'red', Open: 'blue', Returned: 'red', Registered: 'green',
   'At Store': 'neutral', WIP: 'brand', WAP: 'amber', WPT: 'amber', WSP: 'amber', 'At Vendor': 'gold', Delivered: 'dark',
-  SVC: 'green', 'U/S': 'red', RAI: 'gold', 'Not Assessed': 'neutral', Verified: 'green', 'Pending Verification': 'amber', Active: 'green', Inactive: 'neutral',
+  SVC: 'green', 'U/S': 'red', RAI: 'gold', 'Belum SVC': 'neutral', Verified: 'green', 'Pending Verification': 'amber', Active: 'green', Inactive: 'neutral',
   Civil: 'blue', Military: 'dark', Urgent: 'amber', AOG: 'red', Normal: 'neutral', Capable: 'green', 'No Cap': 'red', Review: 'amber',
 }
 export function Badge({ children, tone, className }: { children: ReactNode; tone?: Tone; className?: string }) {
