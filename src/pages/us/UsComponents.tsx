@@ -181,7 +181,6 @@ function UsDetail() {
           <div className="grid grid-cols-3 gap-2">{(['SVC', 'U/S', 'RAI'] as SvcResult[]).map((r) => <button key={r} onClick={() => setSv({ ...sv, result: r })} className={`min-h-12 rounded-xl border-2 font-display font-bold transition ${sv.result === r ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-600 hover:border-ink-300'}`}>{r}</button>)}</div>
           <Field label="Date (SVC)">{(fid) => <input id={fid} type="date" className="input" value={sv.date} onChange={(e) => setSv({ ...sv, date: e.target.value })} />}</Field>
           <Field label="Catatan" required={sv.result !== 'SVC'}>{(fid) => <textarea id={fid} className="input min-h-20" value={sv.note} onChange={(e) => setSv({ ...sv, note: e.target.value })} />}</Field>
-          <Alert kind="info">Mengubah hasil SVC mereset verifikasi dokumen release dan otorisasi release.</Alert>
         </div>
       </Modal>
       <ConfirmDialog open={!!rel} title={rel === 'docs' ? 'Verifikasi dokumen release' : 'Otorisasi release'} tone="success" busy={act.busy} note={{ label: 'Catatan (mis. nomor dokumen release)' }} onClose={() => setRel(null)}

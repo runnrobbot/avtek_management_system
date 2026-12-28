@@ -15,6 +15,7 @@ _ref/
 *.pdf
 *.docx
 *.md
+*.mp4
 *.xlsx
 tools/ui-check/out/
 

@@ -145,7 +145,7 @@ export default function EximForm() {
   return (
     <>
       <PageHeader title={title} crumbs={[{ label: 'Inventory' }, { label: 'Dashboard Exim', to: '/purchasing/exim' }, { label: title }]}
-        subtitle="Satu isian untuk item PO/RO yang dipilih (boleh lintas PO/RO). Semua biaya manual dalam IDR dan dibagi ke item sesuai nilai barang. Tidak dicetak."
+        subtitle="Satu isian untuk item PO/RO yang dipilih (boleh lintas PO/RO). Semua biaya manual dalam IDR dan dibagi ke item sesuai nilai barang. Setelah disimpan, datanya dapat disimpan sebagai PDF."
         actions={<div className="flex gap-2">
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav(id ? `/purchasing/exim/${id}` : '/purchasing/exim')}>Kembali</Button>
           {id && canEdit && <Button v="danger" icon={Trash2} onClick={() => setAskDel(true)}>Hapus</Button>}
