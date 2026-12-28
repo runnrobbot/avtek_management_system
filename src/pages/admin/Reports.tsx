@@ -5,8 +5,9 @@ import { useAction } from '@/hooks/useAsync'
 import { listAll, rpc } from '@/services/db'
 import { saveFile } from '@/lib/csv'
 import { cx, fmtDateTime, today } from '@/lib/format'
-import { DIVISIONS, loadReport, reportFile, REPORTS, type FetchTable, type Report, type ReportFormat, type ReportResult, type Row } from '@/lib/reports'
-import type { StockPrice } from '@/lib/types'
+import { CYCLE, DIVISIONS, hasRef, loadReport, refFilter, reportFile, reportPage, REPORTS, type FetchTable, type Report, type ReportFormat, type ReportResult, type Row } from '@/lib/reports'
+import { canRead, ROLE_LABEL, ROLES } from '@/lib/roles'
+import type { Role, StockPrice } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Button, Card, Field } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
@@ -46,25 +47,36 @@ const Check = ({ checked, some, onChange, label }: { checked: boolean; some?: bo
 
 export default function Reports() {
   const { profile } = useAuth(); const toast = useToast(); const act = useAction()
-  const [ch, setCh] = useState(stored); const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [openCols, setOpenCols] = useState(''); const [step, setStep] = useState('')
+  const [ch, setCh] = useState(stored); const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [ref, setRef] = useState(''); const [openCols, setOpenCols] = useState(''); const [step, setStep] = useState('')
   const ranges = useMemo(presets, []); const bad = !!from && !!to && from > to
   const save = (p: Partial<Choice>) => setCh((x) => { const v = { ...x, ...p }; try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* penyimpanan browser penuh / dimatikan: pilihan tetap berlaku di halaman ini */ } return v })
-  const isOn = (r: Report) => !ch.off.includes(r.key); const picked = REPORTS.filter(isOn)
+  const q = ref.trim(); const isOn = (r: Report) => !ch.off.includes(r.key); const ticked = REPORTS.filter(isOn)
+  /** Yang diunduh: laporan yang dicentang; bila mencari satu nomor, hanya laporan yang memuat referensi itu. */
+  const picked = q ? ticked.filter(hasRef) : ticked; const all = ticked.length === REPORTS.length && !q
   const toggle = (rs: Report[], on: boolean) => { const keys = rs.map((r) => r.key); save({ off: on ? ch.off.filter((k) => !keys.includes(k)) : [...new Set([...ch.off, ...keys])] }) }
+  const only = (f: (r: Report) => boolean) => save({ off: REPORTS.filter((r) => !f(r)).map((r) => r.key) })
+  /** Centang laporan dari halaman yang dapat dibuka role tersebut (mengikuti Pengguna & Role). */
+  const pickRole = (role: Role) => act.run(async () => {
+    try {
+      const m = await rpc<{ role: Role; page: string; enabled: boolean }[]>('role_access_matrix', {}); const pages = Object.fromEntries(m.filter((x) => x.role === role).map((x) => [x.page, x.enabled]))
+      only((r) => canRead(role, reportPage(r), pages))
+    } catch (e) { toast('error', (e as Error).message) }
+  })
   const colsOf = (r: Report) => r.cols.filter((c) => !ch.hidden[r.key]?.includes(c.k))
   const toggleCol = (r: Report, k: string) => { const h = ch.hidden[r.key] ?? []; const v = h.includes(k) ? h.filter((x) => x !== k) : [...h, k]; if (v.length < r.cols.length) save({ hidden: { ...ch.hidden, [r.key]: v } }) }
 
-  const run = (full: boolean) => act.run(async () => {
-    const list = full ? REPORTS : picked; const period = full ? { from: '', to: '' } : { from, to }
+  const run = () => act.run(async () => {
+    const list = picked; const period = { from, to }
     try {
       const res = await fetch(logoUrl); if (!res.ok) throw new Error('Logo laporan gagal dimuat. Periksa koneksi lalu coba lagi.')
-      const get = fetcher(); const out: ReportResult[] = []
+      const get = fetcher(); const out: ReportResult[] = []; const match = q ? refFilter(q, await get('quotations', 'id')) : null
       for (const [i, r] of list.entries()) {
         setStep(`Mengambil data ${i + 1} dari ${list.length}`)
-        try { out.push({ report: r, cols: full ? r.cols : colsOf(r), rows: await loadReport(r, period, get) }) } catch (e) { throw new Error(`Laporan ${r.title} gagal diambil: ${(e as Error).message}`) }
+        try { const rows = await loadReport(r, period, get); out.push({ report: r, cols: colsOf(r), rows: match ? rows.filter((x) => match(r, x)) : rows }) } catch (e) { throw new Error(`Laporan ${r.title} gagal diambil: ${(e as Error).message}`) }
       }
+      if (q && !out.some((x) => x.rows.length)) throw new Error(`Tidak ada dokumen dengan referensi ${q} pada laporan dan periode yang dipilih.`)
       setStep('Menyusun file'); await new Promise((ok) => setTimeout(ok))
-      const f = reportFile(out, ch.format, { period, now: fmtDateTime(new Date().toISOString()), by: profile?.full_name || '-', logo: new Uint8Array(await res.arrayBuffer()) }, today())
+      const f = reportFile(out, ch.format, { period, now: fmtDateTime(new Date().toISOString()), by: profile?.full_name || '-', logo: new Uint8Array(await res.arrayBuffer()), origin: window.location.origin, ref: q || undefined }, today())
       saveFile(f.name, f.data, f.type); toast('success', `${list.length} laporan diunduh (${out.reduce((a, x) => a + x.rows.length, 0)} baris).`)
     } catch (e) { toast('error', (e as Error).message) } finally { setStep('') }
   })
@@ -72,10 +84,10 @@ export default function Reports() {
   return (
     <>
       <PageHeader title="Pusat Laporan" crumbs={[{ label: 'Laporan' }, { label: 'Pusat Laporan' }]} subtitle="Unduh rekap semua halaman dan semua divisi. Halaman ini hanya untuk Maintenance Manager."
-        actions={<Button icon={Download} busy={act.busy} onClick={() => void run(true)}>Unduh semua laporan</Button>} />
+        actions={<Button icon={Download} busy={act.busy} disabled={!picked.length || bad} onClick={() => void run()}>{all ? 'Unduh semua laporan' : 'Unduh laporan terpilih'}</Button>} />
       <PageBody>
-        <Alert kind="info">“Unduh semua laporan” mengambil seluruh laporan, semua kolom, dan semua tanggal dalam format yang dipilih. Untuk laporan custom, atur periode, laporan, dan kolom di bawah, lalu tekan “Unduh laporan terpilih”.</Alert>
-        <Card title="Format dan periode" actions={<Button v="ghost" size="sm" icon={RotateCcw} onClick={() => { save(DEFAULT); setFrom(''); setTo('') }}>Atur ulang</Button>}>
+        <Alert kind="info">Hanya laporan yang dicentang yang diunduh, sesuai periode, kolom, dan format yang dipilih. Pilihan diingat di browser ini; tekan “Atur ulang” untuk kembali ke semua laporan.</Alert>
+        <Card title="Format dan periode" actions={<Button v="ghost" size="sm" icon={RotateCcw} onClick={() => { save(DEFAULT); setFrom(''); setTo(''); setRef('') }}>Atur ulang</Button>}>
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Format laporan">{FORMATS.map((f) => (
               <button key={f.key} type="button" role="radio" aria-checked={ch.format === f.key} onClick={() => save({ format: f.key })} className={cx('flex items-start gap-3 rounded-xl border p-3 text-left transition', ch.format === f.key ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-ink-200 hover:border-ink-300')}>
@@ -88,7 +100,17 @@ export default function Reports() {
               <Field label="Sampai tanggal">{(id) => <input id={id} type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
             </div>
             {bad && <Alert kind="error">Tanggal awal melewati tanggal akhir.</Alert>}
+            <Field label="Nomor RQ / SQ / WO customer / JO" hint="Opsional. Isi untuk mengunduh dokumen satu pekerjaan saja; sebagian nomor boleh. Hanya laporan yang memuat JO dan WO, serta RQ dan SQ, yang ikut diunduh." className="lg:max-w-xl">{(id) => <input id={id} className="input font-mono" maxLength={200} value={ref} onChange={(e) => setRef(e.target.value)} />}</Field>
             <p className="text-[12.5px] text-ink-500">Periode memakai tanggal dokumen. Laporan bertanda “Posisi saat ini” (stok, harga, master data) tidak disaring periode.</p>
+          </div>
+        </Card>
+        <Card title="Pilih laporan" subtitle="Pilihan cepat mengganti centang di bawah; setelah itu centang per divisi atau per laporan tetap dapat diubah.">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" v="secondary" onClick={() => only(() => true)}>Semua laporan</Button>
+            <Button size="sm" v="secondary" onClick={() => only((r) => CYCLE.includes(r.key))}>Siklus pekerjaan</Button>
+            <select className="input w-auto min-w-52" aria-label="Pilih menurut role" value="" disabled={act.busy} onChange={(e) => { if (e.target.value) void pickRole(e.target.value as Role) }}>
+              <option value="">Menurut role…</option>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+            </select>
           </div>
         </Card>
         <div className="grid items-start gap-4 lg:grid-cols-2">{DIVISIONS.map((d) => {
@@ -110,8 +132,8 @@ export default function Reports() {
         })}</div>
         <div className="sticky bottom-16 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 bg-white p-3 shadow-lg lg:bottom-3">
           <span className="text-[13px] text-ink-600" aria-live="polite">{step || `${picked.length} dari ${REPORTS.length} laporan dipilih`}</span>
-          <button type="button" className="text-[12.5px] text-brand-600 hover:underline" onClick={() => toggle(REPORTS, picked.length < REPORTS.length)}>{picked.length < REPORTS.length ? 'Pilih semua' : 'Kosongkan pilihan'}</button>
-          <Button className="ml-auto" icon={Download} busy={act.busy} disabled={!picked.length || bad} onClick={() => void run(false)}>Unduh laporan terpilih</Button>
+          <button type="button" className="text-[12.5px] text-brand-600 hover:underline" onClick={() => toggle(REPORTS, ticked.length < REPORTS.length)}>{ticked.length < REPORTS.length ? 'Pilih semua' : 'Kosongkan pilihan'}</button>
+          <Button className="ml-auto" icon={Download} busy={act.busy} disabled={!picked.length || bad} onClick={() => void run()}>{all ? 'Unduh semua laporan' : 'Unduh laporan terpilih'}</Button>
         </div>
       </PageBody>
     </>

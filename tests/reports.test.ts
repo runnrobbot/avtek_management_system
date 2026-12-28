@@ -32,7 +32,7 @@ describe('Pusat Laporan: definisi cocok dengan database', () => {
       const type = (k: string) => { const p = k.split('.'); const own = p.length === 1 || !tables.has(p[0]); return schema.get(tables.get(own ? '' : p[0])!)?.get(own ? p[0] : p[1]) }
       if (r.table.startsWith('rpc:')) continue
       if (!type(r.order ?? 'id')) wrong.push(`${r.key}: urutan`)
-      for (const x of r.joins ?? []) if (!type(x.on) || !schema.get(x.table)?.has('id')) wrong.push(`${r.key}: join ${x.as}`)
+      for (const x of r.joins ?? []) if (!type(x.on) || !schema.get(x.table)?.has(x.by ?? 'id')) wrong.push(`${r.key}: join ${x.as}`)
       for (const k of [...r.sort, ...(r.status ? [r.status] : []), ...(r.date ? [r.date.k] : []), ...Object.keys(r.eq ?? {})]) if (!type(k)) wrong.push(`${r.key}: ${k}`)
       if (r.date && type(r.date.k) !== (r.date.ts ? 'timestamp with time zone' : 'date')) wrong.push(`${r.key}: periode ${r.date.k}`)
       for (const c of r.cols) {
@@ -71,8 +71,8 @@ describe('Pusat Laporan: file', () => {
     const [rq, sq, po] = await load(['rq', 'sq', 'po'])
     expect(rq.rows.map((r) => r.pn)).toEqual(['A']); expect(sq.rows.map((r) => r.pn)).toEqual(['B']); expect(po.rows.map((r) => r.line_no)).toEqual([1, 2]); expect(statusText(po)).toBe('Issued 2')
     expect((await load(['rq'], { from: '2026-12-06', to: '' }))[0].rows).toEqual([])
-    const book = await readXlsxBook(reportXlsx([rq, sq, po], ctx)); expect(book.map((s) => s.name)).toEqual(['Ringkasan', 'RQ', 'SQ', 'Purchase Order'])
-    const text = JSON.stringify(book[1].rows); expect(text).toContain('NAM AIR'); expect(text).toContain('"21"')
+    const book = await readXlsxBook(reportXlsx([rq, sq, po], ctx)); expect(book.map((s) => s.name)).toEqual(['Ringkasan', 'Purchase Order', 'RQ', 'SQ'])
+    const text = JSON.stringify(book[2].rows); expect(text).toContain('NAM AIR'); expect(text).toContain('"21"')
     expect(JSON.stringify(book[0].rows)).toContain('Purchase Order (AT-069)')
   })
   it('format per divisi dan CSV dibungkus ZIP; satu laporan CSV langsung satu file', async () => {

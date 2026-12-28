@@ -3363,7 +3363,6 @@
 "Unit price (harga jual)": "Unit price (selling price)",
 "Uraian": "Description",
 "Belum SVC": "SVC pending",
-"“Unduh semua laporan” mengambil seluruh laporan, semua kolom, dan semua tanggal dalam format yang dipilih. Untuk laporan custom, atur periode, laporan, dan kolom di bawah, lalu tekan “Unduh laporan terpilih”.": "“Download all reports” takes every report, all columns, and all dates in the chosen format. For a custom report, set the period, reports, and columns below, then press “Download selected reports”.",
 "{0} dari {1} laporan dipilih": "{0} of {1} reports selected",
 "{0} laporan diunduh ({1} baris).": "{0} reports downloaded ({1} rows).",
 "3 bulan terakhir": "Last 3 months",
@@ -3372,5 +3371,19 @@
 "Belum ada seri MT": "No MT series yet",
 "Seri MT": "MT series",
 "Seri MT {0} ditambahkan.": "MT series {0} added.",
-"Seri SUP tidak dipakai lagi. Pilih Jenis MT Support saat membuat MT (nomor MT.SUP.…).": "The SUP series is no longer used. Choose MT type Support when creating an MT (number MT.SUP.…)."
+"Seri SUP tidak dipakai lagi. Pilih Jenis MT Support saat membuat MT (nomor MT.SUP.…).": "The SUP series is no longer used. Choose MT type Support when creating an MT (number MT.SUP.…).",
+"(4) Your Ref — RQ / SQ / WO customer": "(4) Your Ref — RQ / SQ / customer WO",
+"Customer WO (RQ / SQ / WO)": "Customer WO (RQ / SQ / WO)",
+"Hanya laporan yang dicentang yang diunduh, sesuai periode, kolom, dan format yang dipilih. Pilihan diingat di browser ini; tekan “Atur ulang” untuk kembali ke semua laporan.": "Only ticked reports are downloaded, using the chosen period, columns, and format. Your choices are remembered in this browser; press “Reset” to go back to all reports.",
+"Menurut role…": "By role…",
+"Nomor RQ / SQ / WO customer / JO": "RQ / SQ / customer WO / JO number",
+"Opsional. Isi untuk mengunduh dokumen satu pekerjaan saja; sebagian nomor boleh. Hanya laporan yang memuat JO dan WO, serta RQ dan SQ, yang ikut diunduh.": "Optional. Fill in to download the documents of one job only; part of a number is fine. Only reports with JO and WO, plus RQ and SQ, are included.",
+"Pilih laporan": "Choose reports",
+"Pilih menurut role": "Choose by role",
+"Pilihan cepat mengganti centang di bawah; setelah itu centang per divisi atau per laporan tetap dapat diubah.": "Quick choices replace the ticks below; you can still change ticks per division or per report afterwards.",
+"Referensi RQ / SQ / WO customer belum diisi. RN tetap dapat disimpan, tetapi WO pada JO dan laporan akan kosong sampai diisi lewat Koreksi RN.": "The RQ / SQ / customer WO reference is empty. The RN can still be saved, but the WO on the JO and in reports stays empty until it is filled in through RN Correction.",
+"Semua laporan": "All reports",
+"Siklus pekerjaan": "Job cycle",
+"Terbaca otomatis di JO, MT, Pick List, PO, RO, DO, dan laporan.": "Carried over automatically to the JO, MT, Pick List, PO, RO, DO, and reports.",
+"Tidak ada dokumen dengan referensi {0} pada laporan dan periode yang dipilih.": "No documents with reference {0} in the selected reports and period."
 }
