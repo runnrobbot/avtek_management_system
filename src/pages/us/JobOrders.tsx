@@ -190,7 +190,7 @@ function JoForm() {
     if (!ex.shop_name.trim()) return setErr('Isian tambahan: Shop wajib diisi.')
     const acv = withNill(ac)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
+      const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
       const extra = Object.fromEntries(Object.entries({ msn: acv.msn, ac_hours: acv.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
       if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
@@ -226,19 +226,19 @@ function JoForm() {
             <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
             {isHangar && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
             {pickCustomer
-              ? <Field label="3. Customer" required hint="JO Internal tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} onChange={setCust} />}</Field>
+              ? <Field label="3. Customer" required hint="JO Internal tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
               : <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>}
             <Field label="Part / pesawat" className="sm:col-span-2">{(id) => <input id={id} className="input" value={part.part_description} disabled={!!compFree} onChange={(e) => setPart({ ...part, part_description: e.target.value })} placeholder="mis. Brake Assy / CN-235" />}</Field>
             <Field label="P/N">{(id) => <input id={id} className="input font-mono" value={part.pn} disabled={!!compFree} onChange={(e) => setPart({ ...part, pn: e.target.value })} />}</Field>
             <Field label="4. S/N / Reg.">{(id) => <input id={id} className="input font-mono" value={part.sn} disabled={!!compFree} onChange={(e) => setPart({ ...part, sn: e.target.value })} />}</Field>
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder="1 EA" />}</Field>
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
-            <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NIL" />}</Field>
+            <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NILL" />}</Field>
             <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi NILL.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
             <Field label="A/C Hours" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
-            <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NIL" />}</Field>
+            <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NILL" />}</Field>
           </div>
         </Card>
         <Card title="Isian tambahan" subtitle="Shop wajib diisi, isian lainnya opsional. Tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO.">
@@ -281,8 +281,8 @@ function JoDetail() {
         <Card title="AT-009">
           <KVGrid>
             <KV k="1. JO No." v={j.jo_no} mono /><KV k="Jenis JO" v={joTypeLabel(j.jo_type)} /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
-            <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={j.amendment} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
-            <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={j.additional_work} /><KV k="Date" v={fmtDate(j.jo_date)} />
+            <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={orNill(j.amendment)} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
+            <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={orNill(j.additional_work)} /><KV k="Date" v={fmtDate(j.jo_date)} />
             <KV k="Jalur" v={j.shop} />{j.wo && <KV k="W.O (data lama)" v={j.wo} />}{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
             <KV k="RN" v={rn ? (canRead(role, 'rn') ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link> : <span className="font-mono">{rn.no}</span>) : '-'} />
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}

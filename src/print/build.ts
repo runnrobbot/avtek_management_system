@@ -51,7 +51,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'jo': {
       const j = await one<JobOrder>('job_orders', id)
       const issuedBy = await personName(j.created_by)
-      const b = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: j.amendment, part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, acReg: orNill(j.ac_reg), msn: orNill(j.msn), acHours: orNill(j.ac_hours), main: j.main_work, add: j.additional_work, date: j.jo_date })
+      const b = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: orNill(j.amendment), part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, acReg: orNill(j.ac_reg), msn: orNill(j.msn), acHours: orNill(j.ac_hours), main: j.main_work, add: orNill(j.additional_work), date: j.jo_date })
       return { title: `Job Order ${j.jo_no}`, code: printCode('jo'), fileName: file('AT-009', j.jo_no), pages: PAGES.jo(b) }
     }
     case 'po': {
