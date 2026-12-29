@@ -19,3 +19,5 @@ export const fmtPrice = (n: number, cur = 'IDR') => `${cur} ${Number(n || 0).toL
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 export const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
+/** Isian 10–12 form JO (A/C Reg, MSN, A/C Hrs): kosong → NILL. */
+export const orNill = (v: string | null | undefined) => v?.trim() || 'NILL'

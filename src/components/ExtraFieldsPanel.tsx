@@ -15,6 +15,7 @@ export interface ExtraField {
   /** combo = pilih dari options atau ketik bebas */
   type?: 'text' | 'date' | 'number' | 'money' | 'textarea' | 'select' | 'combo'
   options?: string[]
+  required?: boolean
 }
 export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.', fields, values, canEdit, save, onSaved, currency = 'IDR' }: {
   title?: string; subtitle?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string
@@ -27,6 +28,8 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsiona
   const [v, setV] = useState<Record<string, string>>(init)
   const submit = () => act.run(async () => {
     setErr(null)
+    const kosong = fields.find((f) => f.required && !v[f.key].trim())
+    if (kosong) return setErr(`${kosong.label} wajib diisi.`)
     try { const c = save(v); await rpc(c.fn, c.args); toast('success', 'Isian tambahan disimpan.'); setOpen(false); onSaved() } catch (e) { setErr((e as Error).message) }
   })
   const show = (f: ExtraField) => {
@@ -57,7 +60,7 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsiona
       <Modal open={open} onClose={() => setOpen(false)} title={title} size="lg"
         footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button busy={act.busy} onClick={() => void submit()}>Simpan</Button></>}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map((f) => <Field key={f.key} label={f.label} hint={f.hint} className={f.wide || f.type === 'textarea' ? 'sm:col-span-2' : undefined}>{(id) => input(f, id)}</Field>)}
+          {fields.map((f) => <Field key={f.key} label={f.label} required={f.required} hint={f.hint} className={f.wide || f.type === 'textarea' ? 'sm:col-span-2' : undefined}>{(id) => input(f, id)}</Field>)}
           {err && <div className="sm:col-span-2"><Alert kind="error">{err}</Alert></div>}
         </div>
       </Modal>
