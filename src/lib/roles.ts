@@ -22,7 +22,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price'
   stock_price: ['purchasing', 'maintenance_manager'],   // tetap, tidak dapat diubah lewat saklar akses halaman (0131)
   po: ['purchasing', 'maintenance_manager'],
   ro: ['purchasing', 'maintenance_manager'],
-  rn: ['store', 'quality', 'maintenance_manager'],
+  rn: ['store', 'ppic_workshop', 'quality', 'maintenance_manager'],   // PPIC Workshop: lihat saja (0136)
   pdr: ['store', 'quality', 'maintenance_manager'],
   pl: ['store', 'production', 'maintenance_manager'],
   do: ['store', 'maintenance_manager'],
@@ -79,9 +79,11 @@ export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pag
 /** Maintenance Manager berakses penuh (admin): semua aksi diizinkan, sama dengan _require() di database. */
 export const canDo = (role: Role | null | undefined, a: Action) => !!role && (role === 'maintenance_manager' || (ACT[a] as Role[]).includes(role))
 
-/** Pembuat MT: divisi yang halaman MT-nya aktif di User & Roles (MM selalu), kecuali Engineering — sama dengan mt_create. */
+/** PPIC Workshop hanya melihat MT, termasuk MT yang dulu diterbitkannya (0136). */
+export const mtViewOnly = (role: Role | null | undefined) => role === 'ppic_workshop'
+/** Pembuat MT: divisi yang halaman MT-nya aktif di User & Roles (MM selalu), kecuali Engineering dan PPIC Workshop — sama dengan database. */
 export const canCreateMt = (role: Role | null | undefined, pages?: PageAccess) =>
-  !!role && (role === 'maintenance_manager' || (role !== 'engineering' && canRead(role, 'mt', pages)))
+  !!role && (role === 'maintenance_manager' || (role !== 'engineering' && !mtViewOnly(role) && canRead(role, 'mt', pages)))
 /** Sumber permintaan MT (PPIC Hangar / PPIC Workshop tidak dipakai lagi); semua pembuat MT dapat memilih semuanya. */
 export const MT_SOURCES: MtSource[] = ['PRODUCTION', 'FLOATING', 'SQ', 'RQ']
 /** Jenis MT per sumber: Production → Repair/Support/RO · Store → Support · Project SQ → Sales · Project RQ → Inspection. */

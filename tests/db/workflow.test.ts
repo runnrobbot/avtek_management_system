@@ -224,34 +224,34 @@ describe('US Component â†’ JO', () => {
 })
 
 describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
-  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N); menu RN hanya untuk PPIC Workshop (0136)', async () => {
     for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
       const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
       expect(h.customer_id).toBe(id.cust)
       expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
-      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(r === 'ppic_workshop')
     }
   })
 })
 
 describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
-  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N); menu RN hanya untuk PPIC Workshop (0136)', async () => {
     for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
       const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
       expect(h.customer_id).toBe(id.cust)
       expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
-      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(r === 'ppic_workshop')
     }
   })
 })
 
 describe('JO dari RN: PPIC membaca RN untuk isi otomatis', () => {
-  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N), menu RN tetap tertutup', async () => {
+  it('PPIC Workshop & Hangar membaca header dan item RN US (customer, PN, S/N); menu RN hanya untuk PPIC Workshop (0136)', async () => {
     for (const r of ['ppic_workshop', 'ppic_hangar'] as const) {
       const h = await t.one<{ customer_id: string }>(u[r], 'select customer_id from public.receiving_notices where id = $1', [id.rnUs])
       expect(h.customer_id).toBe(id.cust)
       expect((await t.as(u[r], 'select pn, sn from public.rn_items where rn_id = $1', [id.rnUs])).length).toBeGreaterThan(0)
-      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(false)
+      expect((await t.rpc<Record<string, boolean>>(u[r], 'my_access', [])).rn).toBe(r === 'ppic_workshop')
     }
   })
 })

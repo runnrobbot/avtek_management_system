@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui/primitives'
 import { StatusPage } from '@/components/ui/StatusPage'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { AppShell, PageBody } from '@/components/layout/AppShell'
-import { canRead, ROLE_LABEL, type READ } from '@/lib/roles'
+import { canCreateMt, canDo, canRead, ROLE_LABEL, type READ } from '@/lib/roles'
 import { AppLoader, ConfigMissing, LoginScreen, PendingActivation } from '@/pages/auth/AuthScreens'
 
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
@@ -54,18 +54,18 @@ const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
 
 /** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
-function Guard({ read, children }: { read: keyof typeof READ; children: ReactNode }) {
+function Guard({ read, allow = true, children }: { read: keyof typeof READ; allow?: boolean; children: ReactNode }) {
   const { role, pages } = useAuth()
-  if (canRead(role, read, pages)) return <>{children}</>
+  if (allow && canRead(role, read, pages)) return <>{children}</>
   return <PageBody><StatusPage code={403}>{`Role ${role ? ROLE_LABEL[role] : '-'} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.`}</StatusPage></PageBody>
 }
 
 function Gate() {
-  const { ready, session, role } = useAuth(); const { pathname } = useLocation()
+  const { ready, session, role, pages } = useAuth(); const { pathname } = useLocation()
   if (!ready) return <AppLoader label="Checking session…" />
   if (!session) return <LoginScreen />
   if (!role) return <PendingActivation />
-  const g = (read: keyof typeof READ, el: ReactNode) => <Guard read={read}>{el}</Guard>
+  const g = (read: keyof typeof READ, el: ReactNode, allow = true) => <Guard read={read} allow={allow}>{el}</Guard>
   return (
     <AppShell>
       {/* error tak terduga di satu halaman → 500 di area konten; menu tetap bisa dipakai, pindah halaman me-reset */}
@@ -82,7 +82,7 @@ function Gate() {
           <Route path="/sales/q/:id/edit" element={g('quotation', <QuotationForm />)} />
           <Route path="/sales/pn-requests" element={g('part_number', <PnRequests />)} />
           <Route path="/mt" element={g('mt', <MtList />)} />
-          <Route path="/mt/new" element={g('mt', <MtForm />)} />
+          <Route path="/mt/new" element={g('mt', <MtForm />, canCreateMt(role, pages))} />
           <Route path="/mt/:id" element={g('mt', <MtDetail />)} />
           <Route path="/purchasing/po" element={g('po', <PoList />)} />
           <Route path="/purchasing/po/new" element={g('po', <PoForm />)} />
@@ -95,7 +95,7 @@ function Gate() {
           <Route path="/purchasing/exim/:id/edit" element={g('po', <EximForm key="edit" />)} />
           <Route path="/purchasing/stock-prices" element={g('stock_price', <StockPrices />)} />
           <Route path="/receiving" element={g('rn', <RnList />)} />
-          <Route path="/receiving/new" element={g('rn', <RnForm />)} />
+          <Route path="/receiving/new" element={g('rn', <RnForm />, canDo(role, 'rn.create'))} />
           <Route path="/receiving/:id" element={g('rn', <RnDetail />)} />
           <Route path="/picklists/*" element={g('pl', <PickLists />)} />
           <Route path="/delivery/*" element={g('do', <Delivery />)} />

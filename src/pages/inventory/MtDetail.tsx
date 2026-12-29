@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { mayRead, must, NO_ACCESS, rpc } from '@/services/db'
-import { canCreateMt, canDo, canRead } from '@/lib/roles'
+import { canCreateMt, canDo, canRead, mtViewOnly } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import { mtBalance, mtEndsAtPo, mtItemState, purchaseNeed } from '@/lib/rules'
 import { MT_REQUIREMENTS, mtRequirementText, type JobOrder, type MaterialTicket, type MtItem, type PartNumber, type PickList } from '@/lib/types'
@@ -81,7 +81,7 @@ export default function MtDetail() {
   const hasPo = pos.some((p) => p.purchase_orders?.status !== 'Cancelled')
   const me = session?.user.id
   const isMM = canDo(role, 'mt.approve')
-  const isRequester = me === m.requested_by
+  const isRequester = me === m.requested_by && !mtViewOnly(role)
   const live = m.stage === 'Submitted' || m.stage === 'Pending Approval' || m.stage === 'Approved'
   // MT terkunci untuk pengajuan edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
   // batal: pemohon atau MM, selama belum ada Pick List dan belum ada PO / RO aktif (0108); sesudah itu pakai Tutup MT
@@ -91,7 +91,7 @@ export default function MtDetail() {
   const canUnapprove = isMM && m.stage === 'Approved' && unused
   const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && isRequester
   const canOpen = isMM && live && !m.edit_open && !!m.edit_requested_at && !hasPo
-  const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me))
+  const canEdit = live && (isMM || (!!m.edit_open && m.edit_for === me && !mtViewOnly(role)))
   const isRo = m.mt_kind === 'RO'
   // Store (floating stock) + Support: selesai di PO; Pick List hanya tampil bila sudah pernah terbit (0118)
   const atPo = mtEndsAtPo(m); const usesPl = !atPo || pls.length > 0
