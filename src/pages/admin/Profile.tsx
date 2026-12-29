@@ -9,11 +9,21 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Button, Card, Field, KV, KVGrid } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/overlay'
 import { SignaturePad } from '@/components/ui/SignaturePad'
+import { SignatureUpload } from '@/components/SignatureUpload'
 
 export default function Profile() {
   const { profile, role, refreshProfile } = useAuth(); const toast = useToast(); const act = useAction()
   const [name, setName] = useState(profile?.full_name ?? ''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
-  const [sig, setSig] = useState<string | null>(profile?.signature ?? null)
+  const [sig, setSig] = useState<string | null>(profile?.signature ?? null); const [padKey, setPadKey] = useState(0)
+  const saveSig = async (v: string | null) => {
+    try { await rpc('profile_set_signature', { p_signature: v }); await refreshProfile(); toast('success', v ? 'Tanda tangan disimpan.' : 'Tanda tangan dihapus.'); return true }
+    catch (e) { toast('error', (e as Error).message); return false }
+  }
+  const confirmPhoto = async (png: string) => {
+    let ok = false; await act.run(async () => { ok = await saveSig(png) })
+    if (ok) { setSig(png); setPadKey((k) => k + 1) }   // tampilkan hasil tersimpan, bukan papan gores
+    return ok
+  }
   return (
     <>
       <PageHeader title="Profil saya" crumbs={[{ label: 'Profil' }]} />
@@ -25,8 +35,9 @@ export default function Profile() {
             <div className="mt-3 flex justify-end"><Button icon={Save} busy={act.busy} onClick={() => void act.run(async () => { try { await rpc('profile_update_me', { p_full_name: name }); await refreshProfile(); toast('success', 'Nama diperbarui.') } catch (e) { toast('error', (e as Error).message) } })}>Simpan</Button></div>
           </Card>
           <Card title="Tanda tangan digital" subtitle="Dicetak otomatis pada dokumen yang Anda tandatangani, mis. Received by pada Receiving Notice.">
-            <SignaturePad value={sig} onChange={setSig} />
-            <div className="mt-3 flex justify-end"><Button icon={PenLine} busy={act.busy} onClick={() => void act.run(async () => { try { await rpc('profile_set_signature', { p_signature: sig }); await refreshProfile(); toast('success', sig ? 'Tanda tangan disimpan.' : 'Tanda tangan dihapus.') } catch (e) { toast('error', (e as Error).message) } })}>Simpan tanda tangan</Button></div>
+            <SignaturePad key={padKey} value={sig} onChange={setSig} />
+            <div className="mt-3 border-t border-ink-100 pt-3"><SignatureUpload name={name} busy={act.busy} onConfirm={confirmPhoto} /></div>
+            <div className="mt-3 flex justify-end"><Button icon={PenLine} busy={act.busy} onClick={() => void act.run(async () => { await saveSig(sig) })}>Simpan tanda tangan</Button></div>
           </Card>
           <Card title="Ganti password">
             <div className="space-y-3">
