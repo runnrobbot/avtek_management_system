@@ -166,13 +166,13 @@ export default function RnDetail() {
         </div>}
       </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}
-        footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
+        footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={r.source !== 'US' && ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
         {ins && <div className="space-y-3">
           <Alert kind={ins.d === 'Accepted' ? 'success' : ins.d === 'Hold' ? 'warn' : 'error'}>{(r.source === 'US' ? DECISION_INFO_US : DECISION_INFO)[ins.d]}</Alert>
           {ins.d !== 'Rejected' && <div className="grid grid-cols-2 gap-3">
             <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
             <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}
-          <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+          {r.source !== 'US' && <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>}
         </div>}
       </Modal>
     </>
