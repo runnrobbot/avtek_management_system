@@ -14,7 +14,7 @@ import { AsyncCombobox, type Option } from './ui/Combobox'
 import { Modal, useToast } from './ui/overlay'
 import { PendingFiles } from './FilePreview'
 
-export function AttachmentsPanel({ docType, docId, canUpload }: { docType: DocType; docId: string; canUpload: boolean }) {
+export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { docType: DocType; docId: string; canUpload: boolean; onUploaded?: () => void }) {
   const { session } = useAuth()
   const toast = useToast()
   const { data, error, loading, reload } = useAsync(() => listAttachments(docType, docId), [docType, docId])
@@ -29,7 +29,7 @@ export function AttachmentsPanel({ docType, docId, canUpload }: { docType: DocTy
     try {
       for (const f of pending) { await uploadAttachment(docType, docId, f, session.user.id); n++ }
       toast('success', `${n} lampiran diunggah.`); setPending([])
-    } catch (e) { toast('error', (e as Error).message); setPending((x) => x.slice(n)) } finally { setBusy(false); reload() }
+    } catch (e) { toast('error', (e as Error).message); setPending((x) => x.slice(n)) } finally { setBusy(false); reload(); onUploaded?.() }
   }
   const open = async (path: string) => { try { window.open(await attachmentUrl(path), '_blank', 'noopener') } catch (e) { toast('error', (e as Error).message) } }
   return (

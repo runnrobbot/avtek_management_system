@@ -100,16 +100,32 @@ export function uuid(): string {
   const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
+/** Alasan file tidak dapat diunggah; kosong bila boleh. */
+export const attachmentError = (file: File): string =>
+  file.size <= 0 ? 'File kosong.' : file.size > MAX ? `${file.name} melebihi batas 10 MB.`
+    : !ALLOWED.test(file.type) ? `Tipe file ${file.name} tidak diizinkan (PDF, gambar, Excel, Word, CSV).` : ''
 export async function uploadAttachment(docType: DocType, docId: string, file: File, userId: string): Promise<void> {
-  if (file.size <= 0) throw new DbError('File kosong.')
-  if (file.size > MAX) throw new DbError(`${file.name} melebihi batas 10 MB.`)
-  if (!ALLOWED.test(file.type)) throw new DbError(`Tipe file ${file.name} tidak diizinkan (PDF, gambar, Excel, Word, CSV).`)
+  const bad = attachmentError(file); if (bad) throw new DbError(bad)
   const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-120)
   const path = `${docType}/${docId}/${uuid()}-${safe}`
   const up = await sb().storage.from(STORAGE_BUCKET).upload(path, file, { contentType: file.type, upsert: false })
   if (up.error) throw new DbError(/row-level|security|Unauthorized|403/i.test(up.error.message) ? 'Anda tidak berwenang mengunggah lampiran untuk dokumen ini.' : up.error.message)
   const { error } = await sb().from('attachments').insert({ doc_type: docType, doc_id: docId, storage_path: path, file_name: file.name, mime_type: file.type, size_bytes: file.size, uploaded_by: userId })
   if (error) throw toDbError(error)
+}
+/** Dokumen pendukung PN baru → pengajuan PN yang terbentuk saat dokumen (MT/RN/RQ/SQ) disimpan. Mengembalikan pesan gagal (kosong = berhasil). */
+export async function uploadPnDocs(items: { pn: string; files?: File[] }[], userId: string): Promise<string> {
+  const errs: string[] = []; const key = (s: string) => s.trim().toUpperCase()
+  for (const { pn, files } of items) {
+    if (!files?.length) continue
+    try {
+      const rows = await must<{ id: string; pn: string; status: string }[]>(sb().from('pn_requests').select('id, pn, status').ilike('pn', key(pn).replace(/[%_*\\]/g, '_')).order('requested_at', { ascending: false }).limit(50))
+      const same = rows.filter((r) => key(r.pn) === key(pn)); const req = same.find((r) => r.status === 'Open') ?? same.find((r) => r.status === 'Registered')
+      if (!req) throw new DbError('pengajuan PN tidak ditemukan.')
+      for (const f of files) await uploadAttachment('pn_request', req.id, f, userId)
+    } catch (e) { errs.push(`${key(pn)}: ${(e as Error).message}`) }
+  }
+  return errs.length ? `Dokumen pendukung PN belum terunggah (${errs.join(' ')}). Unggah ulang di halaman Pengajuan PN.` : ''
 }
 export const listAttachments = (docType: DocType, docId: string) =>
   must<Attachment[]>(sb().from('attachments').select('*').eq('doc_type', docType).eq('doc_id', docId).order('uploaded_at', { ascending: false }))

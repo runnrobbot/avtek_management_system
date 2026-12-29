@@ -5,7 +5,7 @@ import { ArrowLeft, FilePlus2, Keyboard, ListChecks, Plus, Send, Trash2 } from '
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { must, rpc, uploadPnDocs } from '@/services/db'
 import { MT_KINDS_BY_SOURCE, MT_SOURCES, canCreateMt } from '@/lib/roles'
 import { fmtQty } from '@/lib/format'
 import { MAT_CATEGORIES, MT_KINDS, MT_REQUIREMENTS, type MtKind, type JobOrder, type MatCategory, type MtRequirement, type MtSource, type PartNumber } from '@/lib/types'
@@ -17,10 +17,11 @@ import { MT_SOURCE_LABEL } from './MtList'
 import { UomInput } from '@/components/Uom'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { PnDocsPicker } from '@/components/PnDocs'
 
 interface NewPn { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }
 /** newPn terisi = PN belum ada di Master; diketik pemohon, baris MT berstatus PENDING sampai Engineering mendaftarkannya. */
-interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; remarks: string; avail?: number; /** UOM baris (otomatis dari PN, dapat diganti). */ uom: string }
+interface Line { pn: PartNumber | null; newPn: NewPn | null; qty: number; sn: string; remarks: string; avail?: number; /** UOM baris (otomatis dari PN, dapat diganti). */ uom: string; /** dokumen pendukung PN baru (0135) */ docs?: File[] }
 const blankPn = (): NewPn => ({ pn: '', description: '', uom: 'Each', category: '', manufacturer: '', note: '' })
 const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', remarks: '', uom: '' })
 // Seri pada nomor MT (paling akhir): MT.0001/MM/YY/<SERI>, mis. BRK, PRP. MT pendukung (tools, test bench, dll.) ditandai lewat Jenis MT Support (MT.SUP.…), bukan seri SUP. Daftar seri diatur Maintenance Manager di menu Penomoran Dokumen;
@@ -28,7 +29,7 @@ const blank = (): Line => ({ pn: null, newPn: null, qty: 1, sn: '', remarks: '',
 const UNIT_DEFAULT: Record<MtSource, string> = { FLOATING: '', PPIC_HANGAR: 'HGR', PPIC_WORKSHOP: '', PRODUCTION: '', SQ: '', RQ: '' }
 
 export default function MtForm() {
-  const { role } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
+  const { role, session } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const act = useAction()
   const { pages } = useAuth()
   const sources = canCreateMt(role, pages) ? MT_SOURCES : []
   const [source, setSource] = useState<MtSource | ''>(() => { const s = sp.get('source') as MtSource | null; return s && sources.includes(s) ? s : sources[0] ?? '' })
@@ -46,10 +47,11 @@ export default function MtForm() {
   const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).neq('code', 'SUP').order('code')).catch(() => []), [])
   const hasSeries = (series.data?.length ?? 0) > 0
   const [pnReq, setPnReq] = useState<null | { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }>(null)
-  const [pnErr, setPnErr] = useState<string | null>(null)
+  const [pnErr, setPnErr] = useState<string | null>(null); const [pnDocs, setPnDocs] = useState<File[]>([])
   const submitPn = () => pnReq && act.run(async () => {
     setPnErr(null)
-    try { await rpc('pn_request_create', { p: pnReq }); toast('success', `PN ${pnReq.pn} diajukan ke Engineering. Setelah didaftarkan, PN dapat dipilih dari Master.`); setPnReq(null) }
+    try { await rpc('pn_request_create', { p: pnReq }); toast('success', `PN ${pnReq.pn} diajukan ke Engineering. Setelah didaftarkan, PN dapat dipilih dari Master.`); setPnReq(null)
+      const up = await uploadPnDocs([{ pn: pnReq.pn, files: pnDocs }], session!.user.id); if (up) toast('warning', up) }
     catch (e) { setPnErr((e as Error).message) }
   })
   useEffect(() => { if (source && !hasSeries) setUnit(UNIT_DEFAULT[source]) }, [source, hasSeries])
@@ -84,7 +86,9 @@ export default function MtForm() {
     try {
       const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, requirement_other: requirement === 'Others' ? reqOther.trim() : '', ...hd, unit_code: lock ?? unit, jo_id: jo?.id ?? null, ecd: ecd || null },
         p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id, uom: l.uom || l.pn!.uom }), qty: l.qty, sn: l.sn.trim(), remarks: l.remarks })) })
-      toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.'); nav(`/mt/${id}`)
+      toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.')
+      const up = await uploadPnDocs(lines.flatMap((l) => (l.newPn ? [{ pn: l.newPn.pn, files: l.docs }] : [])), session!.user.id); if (up) toast('warning', up)
+      nav(`/mt/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
   return (
@@ -117,7 +121,7 @@ export default function MtForm() {
           </div>
         </Card>
         <Card title="Item material" subtitle="Pilih PN dari Master Part Number. Bila PN belum terdaftar, klik «PN baru» lalu ketik PN-nya; baris tersebut PENDING sampai diverifikasi Engineering. Ketersediaan stok hanya informasi; pemeriksaan resmi oleh Store."
-          actions={<><Button size="sm" v="ghost" icon={FilePlus2} onClick={() => { setPnErr(null); setPnReq({ pn: '', description: '', uom: 'Each', category: '', manufacturer: '', note: '' }) }}>Ajukan PN baru</Button>
+          actions={<><Button size="sm" v="ghost" icon={FilePlus2} onClick={() => { setPnErr(null); setPnDocs([]); setPnReq({ pn: '', description: '', uom: 'Each', category: '', manufacturer: '', note: '' }) }}>Ajukan PN baru</Button>
             <ItemImportButton title="Material Ticket" fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks', 'category', 'manufacturer']} rule="new" onAdd={addImported} />
             <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
@@ -136,11 +140,12 @@ export default function MtForm() {
                     </>}
                     <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                     <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-2">
-                      {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null })}>Pilih dari Master</Button>
+                      {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null, docs: [] })}>Pilih dari Master</Button>
                         : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}
                       {lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
                     <Field label="13. S/N" hint="Opsional" className="sm:col-span-2 lg:col-span-3">{(id) => <input id={id} className="input font-mono" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                     <Field label="17. Remarks" className="sm:col-span-4 lg:col-span-9">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
+                    {l.newPn && <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>}
                     {l.newPn && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 sm:col-span-6 lg:col-span-12">PENDING: PN ini diajukan otomatis ke Engineering. Stock check Store baru bisa dilakukan setelah Engineering mendaftarkan PN ke Master.</p>}
                   </div>
                 </motion.div>
@@ -161,6 +166,7 @@ export default function MtForm() {
           <Field label="Kategori (usulan)">{(id) => <select id={id} className="input" value={pnReq.category} onChange={(e) => setPnReq({ ...pnReq, category: e.target.value as MatCategory })}><option value="">— ditentukan Engineering —</option>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
           <Field label="Manufacturer">{(id) => <input id={id} className="input" value={pnReq.manufacturer} onChange={(e) => setPnReq({ ...pnReq, manufacturer: e.target.value })} />}</Field>
           <Field label="Catatan untuk Engineering" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={pnReq.note} onChange={(e) => setPnReq({ ...pnReq, note: e.target.value })} />}</Field>
+          <div className="sm:col-span-2"><PnDocsPicker files={pnDocs} onChange={setPnDocs} /></div>
           {pnErr && <div className="sm:col-span-2"><Alert kind="error">{pnErr}</Alert></div>}
         </div>}
       </Modal>

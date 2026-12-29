@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { FilePlus2 } from 'lucide-react'
+import { FilePlus2, Paperclip } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useAction } from '@/hooks/useAsync'
+import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { rpc, toDbError } from '@/services/db'
+import { must, rpc, toDbError } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtDateTime } from '@/lib/format'
 import { MAT_CATEGORIES, type MatCategory, type PartNumber, type PnRequest } from '@/lib/types'
@@ -12,13 +12,13 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, Field, Tabs } from '@/components/ui/primitives'
 import { DataTable, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
-import { DocNo, PnPicker } from '@/components/shared'
+import { AttachmentsPanel, DocNo, PnPicker } from '@/components/shared'
 import { UomSelect } from '@/components/Uom'
 import { knownUoms, matchUom } from '@/lib/uom'
 
-type Row = PnRequest & { quotations: { no: string; type: string } | null; rn_id?: string | null; receiving_notices?: { no: string } | null }
+type Row = PnRequest & { requested_by?: string; quotations: { no: string; type: string } | null; rn_id?: string | null; receiving_notices?: { no: string } | null }
 
-function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
+function Resolve({ r, onClose, onDone, onDocs }: { r: Row; onClose: () => void; onDone: () => void; onDocs: () => void }) {
   const toast = useToast(); const act = useAction()
   const [mode, setMode] = useState<'new' | 'existing' | 'reject'>('new')
   const [f, setF] = useState({ pn: r.pn, description: r.description, uom: matchUom(knownUoms(), r.uom) ?? r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '' })
@@ -54,6 +54,8 @@ function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: 
         </div>}
         {mode === 'existing' && <Field label="PN di Master">{(id) => <PnPicker id={id} value={pick?.id ?? null} label={pick?.pn} onChange={setPick} />}</Field>}
         <Field label={mode === 'reject' ? 'Alasan penolakan' : 'Catatan'} required={mode === 'reject'}>{(id) => <textarea id={id} className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <div className="space-y-2"><AttachmentsPanel docType="pn_request" docId={r.id} canUpload onUploaded={onDocs} />
+          {mode !== 'reject' && <p className="text-xs text-ink-500">Dokumen ini ikut tersimpan di Dokumen pendukung Master Part Number setelah pengajuan disimpan.</p>}</div>
         {err && <Alert kind="error">{err}</Alert>}
       </div>
     </Modal>
@@ -61,15 +63,20 @@ function Resolve({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: 
 }
 
 export default function PnRequests() {
-  const { role } = useAuth()
-  const [status, setStatus] = useState<'Open' | 'Registered' | 'Rejected'>('Open'); const [sel, setSel] = useState<Row | null>(null)
+  const { role, session } = useAuth()
+  const [status, setStatus] = useState<'Open' | 'Registered' | 'Rejected'>('Open'); const [sel, setSel] = useState<Row | null>(null); const [docs, setDocs] = useState<Row | null>(null)
   const t = useServerTable<Row>({ table: 'pn_requests', select: '*, quotations(no, type), receiving_notices(no)', searchCols: ['pn', 'description'], eq: { status }, defaultSort: { col: 'requested_at', asc: false } })
   const can = canDo(role, 'pn.request.resolve')
+  // jumlah dokumen pendukung per pengajuan yang tampil (0135)
+  const ids = (t.rows ?? []).map((r) => r.id).join(',')
+  const att = useAsync(async () => (ids ? must<{ doc_id: string }[]>(sb().from('attachments').select('doc_id').eq('doc_type', 'pn_request').in('doc_id', ids.split(','))) : []), [ids])
+  const nDocs = (id: string) => att.data?.filter((a) => a.doc_id === id).length ?? 0
   const cols: Column<Row>[] = [
     { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
     { key: 'q', header: 'Sumber', cell: (r) => r.source === 'rn' ? <span><Badge tone="gold">RN</Badge> {r.receiving_notices ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${r.rn_id}`} onClick={(e) => e.stopPropagation()}>{r.receiving_notices.no}</Link> : <span className="text-xs text-ink-500">{r.requested_by_name}</span>}</span> : r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
     { key: 'note', header: 'Catatan pemohon', cell: (r) => <span className="text-xs">{[r.category && `Usulan: ${r.category}`, r.manufacturer, r.request_note].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'docs', header: 'Dokumen pendukung', cell: (r) => <Button size="sm" v="ghost" icon={Paperclip} onClick={(e) => { e.stopPropagation(); setDocs(r) }}>{nDocs(r.id) ? `Lihat (${nDocs(r.id)})` : 'Belum ada'}</Button> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
     { key: 'resp', header: 'Respon', cell: (r) => r.response_note || '-' },
@@ -85,7 +92,10 @@ export default function PnRequests() {
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
       </PageBody>
-      {sel && <Resolve r={sel} onClose={() => setSel(null)} onDone={() => { setSel(null); t.reload() }} />}
+      {sel && <Resolve r={sel} onClose={() => setSel(null)} onDone={() => { setSel(null); t.reload() }} onDocs={att.reload} />}
+      <Modal open={!!docs} onClose={() => setDocs(null)} title={docs ? `Dokumen pendukung PN ${docs.pn}` : ''} footer={<Button v="secondary" onClick={() => setDocs(null)}>Tutup</Button>}>
+        {docs && <AttachmentsPanel docType="pn_request" docId={docs.id} canUpload={docs.status === 'Open' && (can || docs.requested_by === session?.user.id)} onUploaded={att.reload} />}
+      </Modal>
     </>
   )
 }

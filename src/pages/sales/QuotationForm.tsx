@@ -5,7 +5,7 @@ import { ArrowLeft, Calculator, Keyboard, ListChecks, ListPlus, Plus, Save, Tras
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { must, rpc, uploadPnDocs } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
@@ -24,15 +24,16 @@ import { ItemNotesField, QUOTE_NOTES_HINT } from '@/components/ItemNotesField'
 import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { PnDocsPicker } from '@/components/PnDocs'
 
 /** pn_status/eng_note: status pengajuan PN baru ke Engineering (dari baris tersimpan); hilang bila PN diketik ulang. */
-interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string; isNew: boolean; category: MatCategory | ''; manufacturer: string; pn_note: string }
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; pn_status?: 'OK' | 'Pending' | 'Rejected'; eng_note?: string; isNew: boolean; category: MatCategory | ''; manufacturer: string; pn_note: string; /** dokumen pendukung PN baru (0135) */ docs?: File[] }
 const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'Each', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0, isNew: false, category: '', manufacturer: '', pn_note: '' })
 /** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
 export default function QuotationForm() {
-  const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, profile } = useAuth(); const act = useAction()
+  const { type: t0, id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, profile, session } = useAuth(); const act = useAction()
   const existing = useAsync(async () => {
     if (!id) return null
     const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -121,7 +122,9 @@ export default function QuotationForm() {
       if (cp.print_currency || cp.fx_rate || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
       if (notes.some((x) => x.trim()) || existing.data?.q.item_notes?.length) await rpc('quotation_set_item_notes', { p_id: qid, p_notes: notes })
       const nNew = lines.filter((l) => !l.part_number_id).length
-      toast('success', nNew ? `Draft disimpan. ${nNew} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.` : id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.'); nav(`/sales/q/${qid}`)
+      toast('success', nNew ? `Draft disimpan. ${nNew} PN baru diajukan ke Engineering; quotation dapat dikirim ke customer setelah PN didaftarkan.` : id ? 'Draft quotation diperbarui.' : 'Quotation dibuat sebagai Draft.')
+      const up = await uploadPnDocs(lines.flatMap((l) => (l.isNew ? [{ pn: l.pn, files: l.docs }] : [])), session!.user.id); if (up) toast('warning', up)
+      nav(`/sales/q/${qid}`)
     } catch (e) { setErr((e as Error).message) }
   })
   return (
@@ -183,10 +186,11 @@ export default function QuotationForm() {
                       <Field label="PN baru" required hint="Belum ada di Master; diajukan ke Engineering" className="sm:col-span-3 lg:col-span-3">{(fid) => <input id={fid} className="input font-mono" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value, pn_status: undefined })} />}</Field>
                       <Field label="Description" required className="sm:col-span-3 lg:col-span-5">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
                       <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
-                      <div className="flex items-end sm:col-span-4 lg:col-span-2"><Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { isNew: false, part_number_id: null, pn: '', description: '', uom: 'Each', pn_status: undefined })}>Pilih dari Master</Button></div>
+                      <div className="flex items-end sm:col-span-4 lg:col-span-2"><Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { isNew: false, part_number_id: null, pn: '', description: '', uom: 'Each', pn_status: undefined, docs: [] })}>Pilih dari Master</Button></div>
                       <Field label="Usulan kategori" hint="Opsional; ditetapkan Engineering." className="sm:col-span-2 lg:col-span-3">{(fid) => <select id={fid} className="input" value={l.category} onChange={(e) => setL(i, { category: e.target.value as MatCategory | '' })}><option value="">—</option>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
                       <Field label="Manufacturer" hint="Opsional" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.manufacturer} onChange={(e) => setL(i, { manufacturer: e.target.value })} />}</Field>
                       <Field label="Catatan untuk Engineering" hint="Opsional, mis. referensi IPC / effectivity." className="sm:col-span-2 lg:col-span-6">{(fid) => <input id={fid} className="input" value={l.pn_note} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
+                      <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>
                     </> : <>
                       <Field label="Part Number" required hint="Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering»." className="sm:col-span-6 lg:col-span-5">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn}
                         onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '' })}

@@ -4,7 +4,7 @@ import { ArrowLeft, Copy, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc, uploadAttachment } from '@/services/db'
+import { must, rpc, uploadAttachment, uploadPnDocs } from '@/services/db'
 import { PendingFiles } from '@/components/FilePreview'
 import { fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
@@ -16,13 +16,14 @@ import { useToast } from '@/components/ui/overlay'
 import { CustomerPicker, PnPicker } from '@/components/shared'
 import { UomInput } from '@/components/Uom'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { PnDocsPicker } from '@/components/PnDocs'
 
 type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
 /** isNew: PN belum ada di Master — diajukan ke Engineering saat RN disimpan (0096). */
-interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string }
-type Missing = MissingItem & { isNew?: boolean }
+interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; /** dokumen pendukung PN baru (0135) */ docs?: File[] }
+type Missing = MissingItem & { isNew?: boolean; docs?: File[] }
 const NEW_PN_HINT = 'PN belum ada di Master: diajukan ke Engineering (menu Pengajuan PN) saat RN disimpan, lalu tertaut otomatis setelah didaftarkan.'
 const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
 
@@ -119,6 +120,8 @@ export default function RnForm() {
       if (others.trim()) await rpc('rn_set_extra', { p_id: id, p: { others_note: others.trim() } }).catch((e: Error) => { upErr += ` Others: ${e.message}` })
       if (extra.length) await rpc('rn_items_set_extra', { p_rn_id: id, p_lines: extra }).catch((e: Error) => { upErr += ` Isian tambahan: ${e.message}` })
       for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
+      const upPn = await uploadPnDocs([...used.filter((l) => l.isNew).map((l) => ({ pn: l.pn, files: l.docs })), ...missing.filter((m) => m.isNew).map((m) => ({ pn: m.pn, files: m.docs }))], session!.user.id)
+      if (upPn) toast('warning', upPn)
       const hold = used.some((l) => l.decision === 'Hold')
       toast(upErr || (hold && src !== 'US') ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}`
         : hold ? (src === 'US' ? 'RN tersimpan. Item Hold menunggu customer melengkapi kekurangannya.' : 'RN tersimpan. Item Hold wajib dibuatkan PDR (tombol Buat PDR di halaman RN).')
@@ -152,7 +155,7 @@ export default function RnForm() {
               {src === 'US' ? <>
                 <Field label={l.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} required className="sm:col-span-3 lg:col-span-3">{(id) => l.isNew
                   ? <div className="flex gap-1"><input id={id} className="input font-mono uppercase" value={l.pn} onChange={(e) => setL(i, { pn: e.target.value.toUpperCase() })} />
-                    <Button v="ghost" size="sm" onClick={() => setL(i, { isNew: false, pn: '', description: '', uom: undefined })}>Batal</Button></div>
+                    <Button v="ghost" size="sm" onClick={() => setL(i, { isNew: false, pn: '', description: '', uom: undefined, docs: [] })}>Batal</Button></div>
                   : <PnPicker id={id} value={l.part_number_id} label={l.pn || undefined} invalid={!!err && !l.part_number_id} onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom, manufacturer: p.manufacturer || l.manufacturer } : { part_number_id: null, pn: '', description: '', uom: undefined })}
                     onRequestNew={(q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: '', uom: 'Each' })} />}</Field>
                 <Field label="Description" required={l.isNew} className="sm:col-span-3 lg:col-span-2">{(id) => <input id={id} className="input" value={l.description} disabled={!l.isNew} readOnly={!l.isNew} onChange={(e) => setL(i, { description: e.target.value })} placeholder={l.isNew ? 'Wajib untuk PN baru' : 'Otomatis dari Master PN'} />}</Field>
@@ -164,6 +167,7 @@ export default function RnForm() {
                 {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                   <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
                   <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT} {src === 'US' && 'Job Order belum dapat diterbitkan sampai PN terdaftar.'}</p>
+                  <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>
                 </div>}
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
                 <Field label="Location" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input" value={l.location} onChange={(e) => setL(i, { location: e.target.value })} placeholder="mis. Gudang A" />}</Field>
@@ -204,11 +208,12 @@ export default function RnForm() {
                 <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-xl border border-ink-200 p-2">
                   <Field label={m.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} className="col-span-12 sm:col-span-5">{(id) => m.isNew
                     ? <div className="flex gap-1"><input id={id} className="input font-mono uppercase" value={m.pn} onChange={(e) => setM(i, { pn: e.target.value.toUpperCase() })} />
-                      <Button v="ghost" size="sm" onClick={() => setM(i, { isNew: false, pn: '', desc: '' })}>Batal</Button></div>
+                      <Button v="ghost" size="sm" onClick={() => setM(i, { isNew: false, pn: '', desc: '', docs: [] })}>Batal</Button></div>
                     : <PnPicker id={id} value={m.part_number_id ?? null} label={m.pn || undefined} onChange={(p) => setM(i, p ? { part_number_id: p.id, pn: p.pn, desc: p.description } : { part_number_id: null, pn: '', desc: '' })}
                       onRequestNew={(q) => setM(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), desc: '' })} />}</Field>
                   <Field label="Description" required={m.isNew} className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled={!m.isNew} readOnly={!m.isNew} onChange={(e) => setM(i, { desc: e.target.value })} placeholder={m.isNew ? 'Wajib untuk PN baru' : undefined} />}</Field>
                   {m.isNew && <p className="col-span-12 text-[12px] text-amber-800">{NEW_PN_HINT}</p>}
+                  {m.isNew && <div className="col-span-12"><PnDocsPicker files={m.docs ?? []} onChange={(docs) => setM(i, { docs })} /></div>}
                   <Field label="Qty" className="col-span-9 sm:col-span-2">{(id) => <input id={id} className="input" inputMode="decimal" value={m.qty} onChange={(e) => setM(i, { qty: e.target.value })} />}</Field>
                   <div className="col-span-3 flex justify-end sm:col-span-1"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setMissing(missing.filter((_, k) => k !== i))} aria-label={`Hapus missing item ${i + 1}`} title="Hapus" /></div>
                 </div>))}

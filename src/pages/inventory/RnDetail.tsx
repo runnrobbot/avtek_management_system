@@ -4,7 +4,8 @@ import { ArrowLeft, ClipboardList, FileWarning } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { must, rpc, uploadPnDocs } from '@/services/db'
+import { PnDocsPicker } from '@/components/PnDocs'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
 import type { InspectionStatus, PickList, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
@@ -34,7 +35,7 @@ const DECISION_INFO: Record<'Accepted' | 'Hold' | 'Rejected', string> = {
 interface TempRow { rn_item_id: string; line_no: number; part_number_id: string; pn: string; description: string; sn: string; uom: string; qty_in_stock: number }
 
 export default function RnDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, pages } = useAuth(); const act = useAction()
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role, pages, session } = useAuth(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
     const r = await must<ReceivingNotice>(sb().from('receiving_notices').select('*').eq('id', id).single())
     const items = await must<RnItem[]>(sb().from('rn_items').select('*').eq('rn_id', id).order('line_no'))
@@ -49,7 +50,7 @@ export default function RnDetail() {
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
   // PN ditolak Engineering: Store mengganti PN item (0121)
-  const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean } | null>(null)
+  const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean; docs?: File[] } | null>(null)
   const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; qty: Record<string, number> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
@@ -71,7 +72,9 @@ export default function RnDetail() {
   const replacePn = () => rep && act.run(async () => {
     try {
       await rpc('rn_item_replace_pn', { p_item_id: rep.item.id, p: rep.isNew ? { pn: rep.pn.trim(), description: rep.description.trim(), uom: rep.item.uom } : { part_number_id: rep.pnId } })
-      toast('success', rep.isNew ? 'PN diajukan ke Engineering; komponen ditahan sampai PN terdaftar.' : 'PN item diganti.'); setRep(null); reload()
+      toast('success', rep.isNew ? 'PN diajukan ke Engineering; komponen ditahan sampai PN terdaftar.' : 'PN item diganti.')
+      const up = rep.isNew ? await uploadPnDocs([{ pn: rep.pn, files: rep.docs }], session!.user.id) : ''; if (up) toast('warning', up)
+      setRep(null); reload()
     } catch (e) { toast('error', (e as Error).message) }
   })
   const heldPn = items.filter((i) => i.pn_status === 'Pending' || i.pn_status === 'Rejected')
@@ -160,9 +163,10 @@ export default function RnDetail() {
         footer={<><Button v="secondary" onClick={() => setRep(null)}>Batal</Button><Button busy={act.busy} disabled={!rep || (rep.isNew ? !rep.pn.trim() || !rep.description.trim() : !rep.pnId)} onClick={() => void replacePn()}>Simpan PN</Button></>}>
         {rep && <div className="space-y-3">
           <Field label={rep.isNew ? 'Part Number (PN baru)' : 'Part Number (Master PN)'} required>{(fid) => rep.isNew
-            ? <div className="flex gap-1"><input id={fid} className="input font-mono uppercase" value={rep.pn} onChange={(e) => setRep({ ...rep, pn: e.target.value.toUpperCase() })} /><Button v="ghost" size="sm" onClick={() => setRep({ ...rep, isNew: false, pn: '', description: '' })}>Batal</Button></div>
+            ? <div className="flex gap-1"><input id={fid} className="input font-mono uppercase" value={rep.pn} onChange={(e) => setRep({ ...rep, pn: e.target.value.toUpperCase() })} /><Button v="ghost" size="sm" onClick={() => setRep({ ...rep, isNew: false, pn: '', description: '', docs: [] })}>Batal</Button></div>
             : <PnPicker id={fid} value={rep.pnId} label={rep.pn || undefined} onChange={(p) => setRep({ ...rep, pnId: p?.id ?? null, pn: p?.pn ?? '', description: p?.description ?? '' })} onRequestNew={(q) => setRep({ ...rep, isNew: true, pnId: null, pn: q.trim().toUpperCase(), description: rep.item.description })} />}</Field>
           <Field label="Description" required={rep.isNew}>{(fid) => <input id={fid} className="input" value={rep.description} disabled={!rep.isNew} onChange={(e) => setRep({ ...rep, description: e.target.value })} />}</Field>
+          {rep.isNew && <PnDocsPicker files={rep.docs ?? []} onChange={(docs) => setRep({ ...rep, docs })} />}
         </div>}
       </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}

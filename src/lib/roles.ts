@@ -13,7 +13,7 @@ const ALL = ROLES
 export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price' | 'qs' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
-  part_number: ALL, customer: ALL, vendor: ALL,
+  part_number: ALL, pn_request: ALL, customer: ALL, vendor: ALL,
   quotation: ['sales', 'maintenance_manager'],
   mt: ['store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'maintenance_manager'],
   jo: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
