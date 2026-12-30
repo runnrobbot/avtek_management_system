@@ -38,7 +38,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readRo: boolea
   return { m, items, jo, pls, pos, ros }
 }
 
-interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; sn: string; remarks: string; locked: boolean; min: number }
+interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; /** S/N lama; tidak diisi lagi di form, dikosongkan bila PN diganti. */ sn: string; remarks: string; locked: boolean; min: number }
 interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; header_wo: string; ecd: string }; items: EditItem[] }
 
 export default function MtDetail() {
@@ -262,16 +262,15 @@ export default function MtDetail() {
             <div key={x.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <Field label={`${k + 1}. Part Number`} className="sm:col-span-6 lg:col-span-5">{(fid) => x.locked
                 ? <input id={fid} className="input font-mono" value={x.pn} disabled readOnly title="Sudah dikeluarkan / dipesan" />
-                : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '', uom: pn?.uom ?? '' })} />}</Field>
+                : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '', uom: pn?.uom ?? '', sn: '' })} />}</Field>
               <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
               <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setEi(x.key, { qty: n })} />}</Field>
-              <Field label="13. S/N" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input font-mono" value={x.sn} onChange={(e) => setEi(x.key, { sn: e.target.value })} />}</Field>
-              <div className="flex justify-end sm:col-span-2 lg:col-span-2">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
+              <div className="flex justify-end sm:col-span-2 lg:col-span-4">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
               <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
           <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
-            <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'sn', 'remarks']} rule="required"
-              onAdd={(its: ImportedItem[]) => setEd((e) => e && { ...e, items: mergeImported(e.items, (x) => !x.id && !x.part_number_id, its.map(({ row: r, pn: p }, k) => ({ key: `i${Date.now()}-${k}`, part_number_id: p!.id, pn: p!.pn, uom: r.uom || p!.uom, qty: r.qty, sn: r.sn, remarks: r.remarks, locked: false, min: 0 }))) })} /></div>
+            <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'remarks']} rule="required"
+              onAdd={(its: ImportedItem[]) => setEd((e) => e && { ...e, items: mergeImported(e.items, (x) => !x.id && !x.part_number_id, its.map(({ row: r, pn: p }, k) => ({ key: `i${Date.now()}-${k}`, part_number_id: p!.id, pn: p!.pn, uom: r.uom || p!.uom, qty: r.qty, sn: '', remarks: r.remarks, locked: false, min: 0 }))) })} /></div>
         </div>}
       </Modal>
       <ConfirmDialog open={unapp} title="Batalkan approval MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setUnapp(false)} onConfirm={(note) => void run(() => rpc('mt_unapprove', { p_id: m.id, p_note: note }), 'Approval dibatalkan; MT kembali menunggu approval.')}>
