@@ -211,7 +211,7 @@ export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded' | 'Closed'; received_by_name: string; created_at: string
-  received_by_signature?: string | null; others_note?: string; /** No. RQ / SQ, wajib pada RN US; tidak dicetak (0137). */ quote_ref?: string; received_by?: string
+  received_by_signature?: string | null; others_note?: string; /** RN US = No. RQ, RN PO = No. SQ; wajib pada keduanya, tidak dicetak (0137, 0142). */ quote_ref?: string; received_by?: string
   /** Waktu Koreksi terakhir (0086); hanya informasi, tidak dicetak (kode form RN tetap "AT-008-R2 (Dec 16,2026)"). */ corrected_at?: string | null
 }
 /** Pengajuan revisi RN (0137): berlaku setelah disetujui Maintenance Manager. */

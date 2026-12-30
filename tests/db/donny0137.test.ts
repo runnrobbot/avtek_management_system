@@ -27,9 +27,9 @@ describe('0137: Type PN, foto PN, No. RQ / SQ, revisi RN', () => {
     await expect(t.as(u.engineering, q, [id.pn, 'rn/x/foto.jpg'])).rejects.toThrow(/part_numbers_photo_check/)
   })
 
-  it('RN US wajib No. RQ / SQ', async () => {
+  it('RN US wajib No. RQ', async () => {
     const item = [{ part_number_id: id.pn, sn: 'S-1', qty: 1, decision: 'Accepted' }]
-    await expect(t.rpc(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust, quote_ref: ' ' }, item])).rejects.toThrow(/No. RQ \/ SQ wajib/)
+    await expect(t.rpc(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust, quote_ref: ' ' }, item])).rejects.toThrow(/No. RQ wajib/)
     id.rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'US', customer_id: id.cust, quote_ref: 'RQ.0001', your_ref: 'WO-1' }, item])
     id.item = (await one<{ id: string }>('select id from public.rn_items where rn_id = $1', [id.rn])).id
     id.comp = (await one<{ id: string }>('select id from public.us_components where rn_id = $1', [id.rn])).id
@@ -47,7 +47,7 @@ describe('0137: Type PN, foto PN, No. RQ / SQ, revisi RN', () => {
     await expect(t.rpc(u.store2, 'rn_revision_request', [id.rn, p(), 'x'])).rejects.toThrow(/pembuat RN/)
     await expect(t.rpc(u.ppic_workshop, 'rn_revision_request', [id.rn, p(), 'x'])).rejects.toThrow(/tidak berwenang/)
     await expect(t.rpc(u.store, 'rn_revision_request', [id.rn, { items: [{ id: id.item, qty: 5 }] }, 'x'])).rejects.toThrow(/tidak dapat dikoreksi/)
-    await expect(t.rpc(u.store, 'rn_revision_request', [id.rn, { header: { quote_ref: '' } }, 'x'])).rejects.toThrow(/No. RQ \/ SQ wajib/)
+    await expect(t.rpc(u.store, 'rn_revision_request', [id.rn, { header: { quote_ref: '' } }, 'x'])).rejects.toThrow(/No. RQ wajib/)
     await expect(t.rpc(u.store, 'rn_revision_request', [id.rn, p(), ' '])).rejects.toThrow(/Alasan/)
     id.rev = await t.rpc<string>(u.store, 'rn_revision_request', [id.rn, p(), 'Salah S/N'])
     expect(await state()).toEqual(before)

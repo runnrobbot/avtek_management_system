@@ -1239,13 +1239,13 @@ describe('Delivery Order mengurangi stok', () => {
       where o.status in ('Issued', 'Partially Received') and i.qty - i.qty_received >= 2 and not exists (select 1 from public.rn_items r where r.po_item_id = i.id and r.inspection_status in ('Pending', 'Hold'))
       order by o.no, i.line_no limit 1`)   // sisa ≥ 2: satu untuk RN Hold, satu untuk percobaan gagal (urutan pasti)
     expect(po).toBeTruthy()
-    await fails(t.rpc(u.production, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted' }]]), /tidak berwenang/)
-    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold', location_rack: 'Q-1' }]])   // 0140: tanpa catatan inspeksi
+    await fails(t.rpc(u.production, 'rn_create_inspected', [{ source: 'PO', quote_ref: 'SQ-1', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted' }]]), /tidak berwenang/)
+    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', quote_ref: 'SQ-1', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold', location_rack: 'Q-1' }]])   // 0140: tanpa catatan inspeksi
     expect(await t.one(u.store, 'select status from public.receiving_notices where id = $1', [rn])).toEqual({ status: 'Hold' })
     expect(await t.one(u.store, `select l.status::text, l.rack from public.stock_lots l join public.rn_items i on i.id = l.rn_item_id where i.rn_id = $1`, [rn])).toEqual({ status: 'Hold', rack: 'Q-1' })
     // gagal di tengah (Accepted untuk barang kedaluwarsa) = RN tidak tersimpan sama sekali
     const before = (await t.one<{ n: number }>(u.store, 'select count(*)::int n from public.receiving_notices')).n
-    await fails(t.rpc(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted', expiry_date: '2000-01-01' }]]), /kedaluwarsa/)
+    await fails(t.rpc(u.store, 'rn_create_inspected', [{ source: 'PO', quote_ref: 'SQ-1', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted', expiry_date: '2000-01-01' }]]), /kedaluwarsa/)
     expect((await t.one<{ n: number }>(u.store, 'select count(*)::int n from public.receiving_notices')).n).toBe(before)
   })
   it('komponen customer kembali dari vendor tetapi Rejected: kembali WIP; dikirim ulang dengan RO yang sama: At Vendor', async () => {
@@ -1366,7 +1366,7 @@ describe('Pak Donny lanjutan: biaya IDR, harga modal, koreksi stok, koreksi doku
   }
   const receive = async (po: string) => {
     const pi = await t.one<{ id: string; qty: string }>(u.store, 'select id, qty::text from public.po_items where po_id = $1', [po])
-    return t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po }, [{ po_item_id: pi.id, qty: Number(pi.qty), decision: 'Accepted', sn: '' }]])
+    return t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', quote_ref: 'SQ-1', po_id: po }, [{ po_item_id: pi.id, qty: Number(pi.qty), decision: 'Accepted', sn: '' }]])
   }
   const avail = async () => Number(await t.rpc(u.store, 'stock_available', [id['RES-1']]))
 

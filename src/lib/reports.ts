@@ -43,6 +43,8 @@ const REF = (jo: string[], wo: string[] = [], joText: string[] = []): RCol[] => 
   to(c('JO No.', 'ref_jo', 'text', 22, (r) => first(r, ...jo.map((a) => a + '.jo_no'), ...joText)), 'jo', ...jo.map((a) => a + '.id')),
   c('Customer WO (RQ / SQ / WO)', 'ref_wo', 'text', 24, (r) => first(r, ...jo.flatMap((a) => [a + '.cust_ro', a + '.wo']), ...wo)),
 ]
+/** No. RQ yang dicatat Store pada RN US Component (0142); alamat = join receiving_notices. */
+const rqNo = (rn: string) => c('No. RQ', 'ref_rq', 'text', 20, (r) => at(r, rn + '.quote_ref'))
 const amount = (h = 'Total Price') => c(h, 'amount', 'money', 18, (r) => Math.round(n(r.qty) * n(r.unit_price) * 100) / 100)
 const yes = (v: unknown) => (v ? L('Ya') : L('Tidak'))
 const L = (s: string) => (getLang() === 'en' ? tr(s) : s)
@@ -89,7 +91,7 @@ export const REPORTS: Report[] = [
       j('u', 'us_components', 'id', 'rn_item_id'), j('uo', 'job_orders', 'u.jo_id'), j('pi', 'po_items', 'po_item_id'), j('pm', 'material_tickets', 'pi.mt_id'), j('po', 'job_orders', 'pm.jo_id'),
       j('ro', 'job_orders', 'r.jo_id'), j('ri', 'ro_items', 'ro_item_id'), j('rm', 'material_tickets', 'ri.mt_id'), j('rj', 'job_orders', 'rm.jo_id')],
     date: { k: 'h.rn_date' }, status: 'inspection_status', sort: ['h.rn_date', 'h.no', 'line_no'], id: 'h.id',
-    cols: [to(c('RN No.', 'h.no', 'text', 24), 'rn', 'h.id'), c('Line', 'line_no', 'num', 7), c('Tanggal', 'h.rn_date', 'date'), ...RN_REF, c('Sumber', 'h.source', 'text', 9),
+    cols: [to(c('RN No.', 'h.no', 'text', 24), 'rn', 'h.id'), c('Line', 'line_no', 'num', 7), c('Tanggal', 'h.rn_date', 'date'), ...RN_REF, c('No. RQ', 'ref_rq', 'text', 20, (r) => (at(r, 'h.source') === 'US' ? at(r, 'h.quote_ref') : '')), c('No. SQ', 'ref_sq', 'text', 20, (r) => (at(r, 'h.source') === 'PO' ? at(r, 'h.quote_ref') : '')), c('Sumber', 'h.source', 'text', 9),
       { ...c('PO / RO', 'doc', 'text', 22, (r) => at(r, 'p.no') ?? at(r, 'r.no')), l: (r) => (at(r, 'p.id') ? ['po', at(r, 'p.id')] : ['ro', at(r, 'r.id')]) }, c('Supplier / Customer', 'h.supplier', 'text', 28), c('Status', 'h.status', 'text', 18), ...PN, c('S/N', 'sn'), ...QTY,
       c('Kondisi', 'condition', 'text', 11), c('Batch / Lot', 'batch_lot'), c('Expiry', 'expiry_date', 'date'), c('Inspeksi', 'inspection_status', 'text', 12), c('Catatan inspeksi', 'inspection_note', 'text', 26), c('Lokasi', 'location', 'text', 14), c('Rak', 'location_rack', 'text', 12), c('Your ref', 'h.your_ref'), c('Diterima oleh', 'h.received_by_name')] },
   { key: 'pdr', div: 'Store', title: 'Product Discrepancy Report (AT-059R1)', sheet: 'PDR', table: 'pdrs', joins: [j('r', 'receiving_notices', 'rn_id'), j('o', 'job_orders', 'jo_id'), j('u', 'us_components', 'us_component_id'), j('uo', 'job_orders', 'u.jo_id'), j('i', 'rn_items', 'rn_item_id'), j('pi', 'po_items', 'i.po_item_id'), j('m', 'material_tickets', 'pi.mt_id'), j('mo', 'job_orders', 'm.jo_id'),
@@ -116,15 +118,15 @@ export const REPORTS: Report[] = [
     cols: [to(c('MT No.', 'h.no', 'text', 24), 'mt', 'h.id'), c('Tanggal', 'h.mt_date', 'date'), ...REF(['o'], ['h.header_wo']), c('Jenis MT', 'h.mt_kind', 'text', 11), c('Status', 'h.stage', 'text', 17), c('Customer', 'h.header_customer', 'text', 26), c('Prioritas', 'h.priority', 'text', 12), c('ECD', 'h.ecd', 'date'), c('Line', 'line_no', 'num', 7), ...PN, c('Alt PN', 'alt_pn', 'text', 20), c('UOM', 'uom', 'text', 9),
       c('Qty diminta', 'qty_request', 'num'), c('Qty tersedia', 'qty_available', 'num'), c('Qty dikeluarkan', 'qty_issued', 'num'), c('Qty dikembalikan', 'qty_returned', 'num', 13), c('Qty dipesan', 'qty_ordered', 'num'), c('Qty diterima', 'qty_received', 'num'), c('Pemohon', 'h.requested_by_name'), c('Disetujui oleh', 'h.approved_by_name'), c('Remarks', 'remarks', 'text', 24)] },
   { key: 'jo', div: 'PPIC', title: 'Job Order (AT-009)', sheet: 'Job Order', table: 'job_orders', joins: [j('r', 'receiving_notices', 'rn_id')], date: { k: 'jo_date' }, status: 'status', sort: ['jo_date', 'jo_no'], id: 'id',
-    cols: [to(c('JO No.', 'jo_no', 'text', 22), 'jo', 'id'), c('Tanggal', 'jo_date', 'date'), { ...REF([])[1], f: (r) => first(r, 'cust_ro', 'wo') }, c('ECD', 'ecd', 'date'), c('Status', 'status', 'text', 10), c('Customer', 'customer_name', 'text', 28), to(c('RN No.', 'r.no', 'text', 24), 'rn', 'r.id'), c('Description', 'part_description', 'text', 30), c('Part Number', 'pn', 'text', 22), c('S/N', 'sn'), c('Qty', 'qty_text', 'text', 9), c('Main work', 'main_work', 'text', 26), c('Additional work', 'additional_work', 'text', 26),
+    cols: [to(c('JO No.', 'jo_no', 'text', 22), 'jo', 'id'), c('Tanggal', 'jo_date', 'date'), { ...REF([])[1], f: (r) => first(r, 'cust_ro', 'wo') }, rqNo('r'), c('ECD', 'ecd', 'date'), c('Status', 'status', 'text', 10), c('Customer', 'customer_name', 'text', 28), to(c('RN No.', 'r.no', 'text', 24), 'rn', 'r.id'), c('Description', 'part_description', 'text', 30), c('Part Number', 'pn', 'text', 22), c('S/N', 'sn'), c('Qty', 'qty_text', 'text', 9), c('Main work', 'main_work', 'text', 26), c('Additional work', 'additional_work', 'text', 26),
       c('Civil / Military', 'civ_mil', 'text', 11), c('Shop', 'shop', 'text', 12), c('A/C Reg', 'ac_reg', 'text', 12), c('MSN', 'msn', 'text', 12), c('Capability', 'capability', 'text', 14), c('Manual', 'manual_ref', 'text', 24), c('Mhrs plan', 'mh_plan', 'num'), c('Mhrs actual', 'mh_actual', 'num')] },
   { key: 'us', div: 'PPIC', title: 'US Component Monitoring', sheet: 'US Component', table: 'us_components', joins: [j('r', 'receiving_notices', 'rn_id'), j('o', 'job_orders', 'jo_id'), j('g', 'progress_categories', 'progress_category_id')], date: { k: 'received_date' }, status: 'status', sort: ['received_date', 'pn'], id: 'id',
-    cols: [to(c('RN No.', 'r.no', 'text', 24), 'rn', 'r.id'), c('Tanggal masuk', 'received_date', 'date'), ...REF(['o'], ['customer_wo']), c('Customer', 'customer_name', 'text', 28), to(PN[0], 'us', 'id'), PN[1], c('S/N', 'sn'), c('Manufacturer', 'manufacturer'), c('Shop', 'shop', 'text', 13), c('Capability', 'capability', 'text', 12), c('Status', 'status', 'text', 26, (r) => usStatusLabel(r.status as UsStatus)),
+    cols: [to(c('RN No.', 'r.no', 'text', 24), 'rn', 'r.id'), c('Tanggal masuk', 'received_date', 'date'), ...REF(['o'], ['customer_wo']), rqNo('r'), c('Customer', 'customer_name', 'text', 28), to(PN[0], 'us', 'id'), PN[1], c('S/N', 'sn'), c('Manufacturer', 'manufacturer'), c('Shop', 'shop', 'text', 13), c('Capability', 'capability', 'text', 12), c('Status', 'status', 'text', 26, (r) => usStatusLabel(r.status as UsStatus)),
       c('Progress', 'progress', 'pct', 11, (r) => stagePct(r.production_stages as never, at(r, 'g.weights') as never) / 100), c('Jenis komponen', 'g.name', 'text', 16), ...PROD_STAGES.map((s) => c(`${stageLabel(s)} %`, 'stage_' + s, 'pct', 13, (r) => n((r.production_stages as Record<string, { pct?: number }> | null)?.[s]?.pct) / 100)),
       c('Mhrs plan', 'mh_plan', 'num'), c('Mhrs actual', 'mh_actual', 'num'), c('Target SVC', 'target_svc', 'date'), c('SVC', 'svc', 'text', 12, (r) => svcLabel(String(r.svc))), c('Tgl SVC', 'svc_date', 'date'), c('Catatan SVC', 'svc_note', 'text', 24), c('Remarks PPIC', 'stage_note', 'text', 34)] },
 
-  { key: 'production', div: 'Production', title: 'Monitoring Produksi', sheet: 'Monitoring Produksi', table: 'v_production_progress', joins: [j('u', 'us_components', 'id'), j('o', 'job_orders', 'u.jo_id')], status: 'status', sort: ['target_svc', 'job_no'],
-    cols: [...REF(['o'], ['u.customer_wo'], ['job_no']), c('Customer', 'customer', 'text', 28), to(PN[0], 'us', 'u.id'), PN[1], c('S/N', 'sn'), c('Shop', 'shop', 'text', 13), c('Status', 'status', 'text', 16), c('Jenis komponen', 'category_name', 'text', 16), c('Progress', 'pct', 'pct', 11, (r) => n(r.pct) / 100), c('Target SVC', 'target_svc', 'date'), c('Remarks PPIC', 'stage_note', 'text', 34), c('Diperbarui', 'updated_at', 'ts')] },
+  { key: 'production', div: 'Production', title: 'Monitoring Produksi', sheet: 'Monitoring Produksi', table: 'v_production_progress', joins: [j('u', 'us_components', 'id'), j('o', 'job_orders', 'u.jo_id'), j('r', 'receiving_notices', 'u.rn_id')], status: 'status', sort: ['target_svc', 'job_no'],
+    cols: [...REF(['o'], ['u.customer_wo'], ['job_no']), rqNo('r'), c('Customer', 'customer', 'text', 28), to(PN[0], 'us', 'u.id'), PN[1], c('S/N', 'sn'), c('Shop', 'shop', 'text', 13), c('Status', 'status', 'text', 16), c('Jenis komponen', 'category_name', 'text', 16), c('Progress', 'pct', 'pct', 11, (r) => n(r.pct) / 100), c('Target SVC', 'target_svc', 'date'), c('Remarks PPIC', 'stage_note', 'text', 34), c('Diperbarui', 'updated_at', 'ts')] },
 
   { key: 'pn_request', div: 'Engineering', title: 'Pengajuan PN Baru', sheet: 'Pengajuan PN', table: 'pn_requests', date: { k: 'requested_at', ts: true }, status: 'status', sort: ['requested_at'],
     cols: [c('Diajukan', 'requested_at', 'ts'), c('Diajukan oleh', 'requested_by_name'), c('Sumber', 'source', 'text', 11), ...PN, c('UOM', 'uom', 'text', 9), c('Kategori', 'category', 'text', 15), c('Manufacturer', 'manufacturer'), c('Status', 'status', 'text', 12), c('Catatan', 'request_note', 'text', 28), c('Tanggapan', 'response_note', 'text', 28), c('Diputuskan', 'resolved_at', 'ts')] },
@@ -167,14 +169,17 @@ export const hasRef = (r: Report) => isQuote(r) || r.cols.some((x) => x.k === 'r
 const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
 /**
  * Penyaring baris menurut nomor RQ / SQ / WO customer / JO (sebagian nomor boleh).
- * RQ dan SQ tidak tertaut ke dokumen lain; nomor RQ / SQ dicari pada teks referensi, ditambah No. WO customer yang dicatat Sales pada RQ / SQ tersebut.
+ * RQ dan SQ tidak tertaut ke dokumen lain; nomor RQ / SQ dicari pada teks referensi, ditambah No. WO customer yang dicatat Sales pada RQ / SQ tersebut,
+ * serta No. RQ / No. SQ yang dicatat Store pada RN: RQ → JO dari RN itu beserta dokumennya, SQ → PO dari RN itu.
  */
-export function refFilter(query: string, quotations: Row[]): (rep: Report, r: Row) => boolean {
+export function refFilter(query: string, quotations: Row[], rns: Row[] = [], jos: Row[] = []): (rep: Report, r: Row) => boolean {
   const q = low(query); const wos = new Set(quotations.filter((x) => low(x.no).includes(q)).map((x) => low(x.customer_approval_ref)).filter(Boolean))
+  const hit = rns.filter((x) => low(x.quote_ref).includes(q)); const ids = new Set(hit.map((x) => x.id)); const pos = new Set(hit.map((x) => x.po_id).filter(Boolean))
+  const own = new Set(jos.filter((x) => x.rn_id && ids.has(x.rn_id)).map((x) => low(x.jo_no)))
   return (rep, r) => {
     if (isQuote(rep)) return [at(r, 'h.no'), at(r, 'h.customer_approval_ref')].some((v) => low(v).includes(q))
-    const [jo, wo] = ['ref_jo', 'ref_wo'].map((k) => low(rep.cols.find((x) => x.k === k)?.f?.(r)))
-    return jo.includes(q) || (rep.key === 'jo' && low(r.jo_no).includes(q)) || wo.includes(q) || wos.has(wo)
+    const [jo, wo, rq, sq] = ['ref_jo', 'ref_wo', 'ref_rq', 'ref_sq'].map((k) => low(rep.cols.find((x) => x.k === k)?.f?.(r)))
+    return jo.includes(q) || (rep.key === 'jo' && low(r.jo_no).includes(q)) || wo.includes(q) || wos.has(wo) || rq.includes(q) || sq.includes(q) || own.has(jo) || (rep.key === 'po' && pos.has(at(r, 'h.id')))
   }
 }
 

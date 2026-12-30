@@ -11,7 +11,7 @@ import { Modal, useToast } from './ui/overlay'
 
 /** Nama isian RN pada daftar perubahan revisi (kunci = kolom yang dapat direvisi). */
 const LABEL: Record<string, string> = {
-  supplier: '(3) Supplier / Cust', quote_ref: 'No. RQ / SQ', your_ref: '(4) Your Ref', your_ref_date: '(5) Date (Your Ref)', our_ref: '(6) Our Ref', our_ref_date: 'Our Ref date',
+  supplier: '(3) Supplier / Cust', your_ref: '(4) Your Ref', your_ref_date: '(5) Date (Your Ref)', our_ref: '(6) Our Ref', our_ref_date: 'Our Ref date',
   missing_items: '(9) Missing Item', docs_received: '(10) Document Received', nonconformity: '(11) Non-Conformity', suggestion: '(12) Suggestion', others_note: 'Others — catatan',
   description: 'Description', sn: 'S/N', conform: 'Conform', batch_lot: 'Batch/Lot', condition: 'Kondisi', shelf_life: 'Shelf life', expiry_date: 'Expiry', location: 'Location', location_rack: 'Location Rack',
 }
@@ -25,10 +25,11 @@ export function revisionText(field: string, v: unknown): string {
 }
 
 /** Revisi RN (0137): pengajuan Store dengan isi sebelum dan sesudah; Maintenance Manager menyetujui atau menolak. */
-export function RnRevisions({ rows, onChanged }: { rows: RnRevision[]; onChanged: () => void }) {
+export function RnRevisions({ rows, source, onChanged }: { rows: RnRevision[]; source: string; onChanged: () => void }) {
   const { role, session } = useAuth(); const toast = useToast(); const act = useAction()
   const [dec, setDec] = useState<{ r: RnRevision; d: 'Approved' | 'Rejected' } | null>(null); const [note, setNote] = useState('')
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDec(null); onChanged() } catch (e) { toast('error', (e as Error).message) } })
+  const label = (k: string): string | undefined => (k === 'quote_ref' ? (source === 'US' ? 'No. RQ' : 'No. SQ') : LABEL[k])
   if (!rows.length) return null
   const mm = canDo(role, 'mt.approve')
   return (
@@ -45,7 +46,7 @@ export function RnRevisions({ rows, onChanged }: { rows: RnRevision[]; onChanged
           <p className="text-[13px]"><span className="text-ink-500">Alasan:</span> {r.reason}</p>
           <ul className="space-y-1 text-[13px]">{r.changes.map((c, k) => (
             <li key={k} className="grid gap-x-3 rounded-lg bg-ink-50 px-3 py-1.5 sm:grid-cols-[minmax(0,220px)_1fr]">
-              <span className="text-ink-600">{c.item && <span className="font-mono text-[12px]">{c.item} · </span>}{LABEL[c.field] ?? c.field}</span>
+              <span className="text-ink-600">{c.item && <span className="font-mono text-[12px]">{c.item} · </span>}{label(c.field) ?? c.field}</span>
               <span className="min-w-0 break-words"><span className="text-ink-500 line-through">{revisionText(c.field, c.from)}</span> → <b>{revisionText(c.field, c.to)}</b></span></li>))}</ul>
           {r.decided_by_name && <p className="text-xs text-ink-500">{r.decided_by_name} · {fmtDateTime(r.decided_at)}{r.decision_note && ` · ${r.decision_note}`}</p>}
         </li>))}</ul>

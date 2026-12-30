@@ -69,7 +69,7 @@ export default function Reports() {
     const list = picked; const period = { from, to }
     try {
       const res = await fetch(logoUrl); if (!res.ok) throw new Error('Logo laporan gagal dimuat. Periksa koneksi lalu coba lagi.')
-      const get = fetcher(); const out: ReportResult[] = []; const match = q ? refFilter(q, await get('quotations', 'id')) : null
+      const get = fetcher(); const out: ReportResult[] = []; const match = q ? refFilter(q, ...(await Promise.all([get('quotations', 'id'), get('receiving_notices', 'id'), get('job_orders', 'id')]))) : null
       for (const [i, r] of list.entries()) {
         setStep(`Mengambil data ${i + 1} dari ${list.length}`)
         try { const rows = await loadReport(r, period, get); out.push({ report: r, cols: colsOf(r), rows: match ? rows.filter((x) => match(r, x)) : rows }) } catch (e) { throw new Error(`Laporan ${r.title} gagal diambil: ${(e as Error).message}`) }

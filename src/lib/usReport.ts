@@ -12,7 +12,7 @@ import { PALETTE, ReportSheet, writeReport, xlDate, xlDateTime, type CellStyle }
 import { PROD_STAGES, stageLabel, stagePct } from '@/components/ProgressChart'
 
 export interface UsLink {
-  id: string; rn_no: string | null; jo_no: string | null; jo_date: string | null; jo_ecd: string | null; jo_status: string | null; main_work: string | null
+  id: string; rn_no: string | null; /** No. RQ pada RN US; kosong sebelum migration 0142 */ rq_no?: string | null; jo_no: string | null; jo_date: string | null; jo_ecd: string | null; jo_status: string | null; main_work: string | null
   mt_total: number; mt_open: number; po_open: number; pdr_open: number; /** kosong sebelum migration 0116 */ mts?: { id: string; no: string; status: string }[]; ros: { id?: string; no: string; vendor: string; status: string }[]; dos: { no: string; date: string }[]
 }
 export interface UsHistory { id: string; at: string; by: string; from: string | null; to: string | null; progress: number | null; mh_actual: number | null; note: string }
@@ -126,7 +126,7 @@ export function usReportCsv(rows: UsReportRow[], origin: string): CsvColumn<UsRe
   const linkCols = (name: string, urls: (k: UsLink, origin: string) => string[]) => Array.from({ length: rows.reduce((n, r) => Math.max(n, urls(r.k, origin).length), 1) }, (_, i): CsvColumn<UsReportRow> =>
     ({ header: i ? `${name} ${i + 1}` : name, value: ({ k }) => { const u = urls(k, origin)[i]; return u ? `=HYPERLINK("${u}")` : '' } }))
   return [
-    { header: L('Tanggal masuk'), value: ({ c }) => c.received_date }, { header: L('Umur (hari)'), value: (r) => r.age }, { header: 'RN No.', value: ({ k }) => k.rn_no },
+    { header: L('Tanggal masuk'), value: ({ c }) => c.received_date }, { header: L('Umur (hari)'), value: (r) => r.age }, { header: 'RN No.', value: ({ k }) => k.rn_no }, { header: 'No. RQ', value: ({ k }) => k.rq_no },
     { header: 'Customer', value: ({ c }) => c.customer_name }, { header: 'Civil / Military', value: ({ c }) => c.civ_mil }, { header: 'Customer WO', value: ({ c }) => c.customer_wo },
     { header: L('Komponen'), value: ({ c }) => c.description }, { header: 'P/N', value: ({ c }) => c.pn }, { header: 'S/N', value: ({ c }) => c.sn }, { header: 'Manufacturer', value: ({ c }) => c.manufacturer }, { header: L('Alasan customer'), value: ({ c }) => c.reason },
     { header: 'Job No.', value: ({ k }) => k.jo_no }, { header: L('Tgl JO'), value: ({ k }) => k.jo_date }, { header: 'ECD JO', value: ({ k }) => k.jo_ecd }, { header: L('Status JO'), value: ({ k }) => k.jo_status },
@@ -313,7 +313,7 @@ export function usReportSheets(rows: UsReportRow[], history: UsHistory[], ctx: U
     { title: L('Jadwal'), cols: [{ h: L('Tanggal masuk'), w: 13, v: ({ c }) => xlDate(c.received_date), s: D }, { h: L('Umur (hari)'), w: 10, v: (r) => r.age, s: I }, { h: 'Target SVC', w: 13, v: ({ c }) => xlDate(c.target_svc), s: D, red: isLate }, { h: L('Sisa hari'), w: 10, v: (r) => r.left, s: { fmt: 'days', h: 'center' } }, { h: L('Jadwal'), w: 20, v: (r) => sch[r.schedule], s: C, red: isLate }] },
     { title: L('Pekerjaan'), cols: [{ h: L('Tgl JO'), w: 13, v: ({ k }) => xlDate(k.jo_date), s: D }, { h: 'ECD JO', w: 13, v: ({ k }) => xlDate(k.jo_ecd), s: D }, { h: L('Status JO'), w: 10, v: ({ k }) => k.jo_status, s: C }, { h: 'Main work', w: 24, v: ({ k }) => k.main_work, s: W },
       { h: 'Capability', w: 12, v: ({ c }) => c.capability, s: C }, { h: 'Manual', w: 24, v: ({ c }) => c.manual_ref, s: W }, { h: 'Scope', w: 18, v: ({ c }) => c.scope, s: W }, { h: 'Shop', w: 14, v: ({ c }) => c.shop, s: C }, { h: L('Jenis komponen'), w: 16, v: (r) => r.cat?.name, s: W }] },
-    { title: L('Dokumen terkait'), cols: [{ h: 'RN No.', w: 24, v: ({ k }) => k.rn_no, s: W, link: ({ c, k }) => (k.rn_no ? `${ctx.origin}/receiving/${c.rn_id}` : null) },
+    { title: L('Dokumen terkait'), cols: [{ h: 'RN No.', w: 24, v: ({ k }) => k.rn_no, s: W, link: ({ c, k }) => (k.rn_no ? `${ctx.origin}/receiving/${c.rn_id}` : null) }, { h: 'No. RQ', w: 18, v: ({ k }) => k.rq_no ?? '', s: W },
       ...docCols(rows, 'Material Ticket', 32, (k) => (k.mts ?? []).map((m) => ({ text: `${m.no} (${m.status})`, url: `${ctx.origin}/mt/${m.id}` }))),
       ...docCols(rows, 'Repair Order', 40, (k) => k.ros.map((x) => ({ text: roName(x), url: x.id ? `${ctx.origin}/purchasing/ro/${x.id}` : null }))),
       { h: L('Total MT'), w: 10, v: ({ k }) => k.mt_total, s: I }, { h: L('MT terbuka'), w: 10, v: ({ k }) => k.mt_open, s: I }, { h: L('PO terbuka'), w: 10, v: ({ k }) => k.po_open, s: I }, { h: L('PDR terbuka'), w: 10, v: ({ k }) => k.pdr_open, s: I }] },
