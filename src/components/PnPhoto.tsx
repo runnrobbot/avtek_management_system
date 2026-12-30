@@ -21,7 +21,7 @@ async function sign(paths: string[]): Promise<void> {
 }
 
 /** Alamat foto per path; kosong sampai siap. Foto gagal dimuat tidak mengganggu halaman. */
-function useSigned(paths: string[]): Record<string, string> {
+export function useSignedUrls(paths: string[]): Record<string, string> {
   const key = [...new Set(paths.filter(Boolean))].sort().join('|')
   const [map, setMap] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -44,12 +44,12 @@ export function usePnPhotos(ids: string[]): (id: string) => string | undefined {
       .then((r) => { if (live) setPaths(Object.fromEntries(r.map((x) => [x.id, x.photo_path]))) }, () => {})
     return () => { live = false }
   }, [key])
-  const map = useSigned(Object.values(paths))
+  const map = useSignedUrls(Object.values(paths))
   return (id) => map[paths[id]]
 }
 /** Foto untuk daftar yang barisnya sudah membawa photo_path (Master PN). */
 export function usePnPhotoPaths(paths: (string | undefined)[]): (path?: string) => string | undefined {
-  const map = useSigned(paths.map((p) => p ?? '')); return (path) => (path ? map[path] : undefined)
+  const map = useSignedUrls(paths.map((p) => p ?? '')); return (path) => (path ? map[path] : undefined)
 }
 
 function Pic({ url, alt, className, icon }: { url?: string; alt: string; className: string; icon: number }) {

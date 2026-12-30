@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc, uploadAttachment, uploadPnDocs } from '@/services/db'
-import { PendingFiles } from '@/components/FilePreview'
+import { AttachmentColumns } from '@/components/Attachments'
 import { fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
 import type { Customer, MissingItem, PurchaseOrder, RepairOrder, RoItem, ShopLine } from '@/lib/types'
@@ -235,9 +235,8 @@ export default function RnForm() {
             <Field label="(12) Suggestion">{(id) => <textarea id={id} className="input min-h-20" value={h.suggestion} onChange={(e) => setH({ ...h, suggestion: e.target.value })} />}</Field>
           </div>
         </Card>
-        <Card title="Dokumen pendukung" subtitle="Diunggah setelah RN tersimpan (PDF, gambar, Excel, atau Word, maks. 10 MB).">
-          <input type="file" multiple className="input" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => { const add = Array.from(e.target.files ?? []); e.target.value = ''; setFiles((x) => [...x, ...add]) }} />
-          {files.length > 0 && <div className="mt-2"><PendingFiles files={files} maxBytes={10 * 1024 * 1024} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} /></div>}
+        <Card title="Dokumen pendukung" subtitle="Diunggah setelah RN tersimpan.">
+          <AttachmentColumns files={files} onChange={setFiles} />
         </Card>
         {lines.length > 0 && <Card title="Hasil inspeksi per item" subtitle={src === 'US' ? 'Wajib dipilih untuk setiap item di (8).' : 'Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.'}>
           <div className="space-y-3">{lines.map((l, i) => (

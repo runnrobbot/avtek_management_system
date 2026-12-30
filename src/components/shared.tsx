@@ -1,28 +1,26 @@
 import { useCallback, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { ExternalLink, FileUp, History, Paperclip } from 'lucide-react'
+import { FileUp, History } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { attachmentUrl, listAttachments, must, rpc, uploadAttachment } from '@/services/db'
-import { bytes, fmtDateTime } from '@/lib/format'
+import { fmtDateTime } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/roles'
 import { searchTerm } from '@/lib/rules'
 import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Vendor } from '@/lib/types'
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Skeleton } from './ui/primitives'
+import { Alert, Badge, Button, Card, ErrorState, Field, Skeleton } from './ui/primitives'
 import { AsyncCombobox, type Option } from './ui/Combobox'
 import { Modal, useToast } from './ui/overlay'
-import { PendingFiles } from './FilePreview'
+import { AttachmentColumns } from './Attachments'
 
 export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { docType: DocType; docId: string; canUpload: boolean; onUploaded?: () => void }) {
   const { session } = useAuth()
   const toast = useToast()
   const { data, error, loading, reload } = useAsync(() => listAttachments(docType, docId), [docType, docId])
-  const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   // file terpilih ditahan dulu: dapat di-preview / dikeluarkan, lalu diunggah dengan tombol "Unggah"
   const [pending, setPending] = useState<File[]>([])
-  const pick = (files: FileList | null) => { if (files?.length) setPending((x) => [...x, ...Array.from(files)]); if (input.current) input.current.value = '' }
   const upload = async () => {
     if (!pending.length || !session) return
     setBusy(true); let n = 0
@@ -33,25 +31,12 @@ export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { do
   }
   const open = async (path: string) => { try { window.open(await attachmentUrl(path), '_blank', 'noopener') } catch (e) { toast('error', (e as Error).message) } }
   return (
-    <Card title="Dokumen pendukung" subtitle="Hanya dapat dibuka pengguna yang berwenang. Maks. 10 MB per file." pad={false}
-      actions={canUpload && <><input ref={input} type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv" onChange={(e) => pick(e.target.files)} />
-        <Button size="sm" v="secondary" icon={FileUp} disabled={busy} onClick={() => input.current?.click()}>Pilih file</Button></>}>
-      {pending.length > 0 && <div className="space-y-2 border-b border-ink-100 p-4">
-        <p className="text-[12px] font-semibold text-ink-600">{`${pending.length} file siap diunggah — periksa dengan Preview sebelum mengunggah.`}</p>
-        <PendingFiles files={pending} maxBytes={10 * 1024 * 1024} onRemove={(i) => setPending((x) => x.filter((_, k) => k !== i))} />
-        <div className="flex justify-end gap-2"><Button size="sm" v="secondary" disabled={busy} onClick={() => setPending([])}>Batal</Button><Button size="sm" icon={FileUp} busy={busy} onClick={() => void upload()}>{`Unggah ${pending.length} file`}</Button></div>
+    <Card title="Dokumen pendukung" subtitle="Hanya dapat dibuka pengguna yang berwenang.">
+      {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : <AttachmentColumns files={pending} onChange={setPending} saved={data ?? []} canPick={canUpload} disabled={busy} onOpen={(p) => void open(p)} />}
+      {pending.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <p className="mr-auto text-[12px] font-semibold text-ink-600">{`${pending.length} lampiran siap diunggah — periksa dengan Preview sebelum mengunggah.`}</p>
+        <Button size="sm" v="secondary" disabled={busy} onClick={() => setPending([])}>Batal</Button><Button size="sm" icon={FileUp} busy={busy} onClick={() => void upload()}>{`Unggah ${pending.length} lampiran`}</Button>
       </div>}
-      {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : !data?.length ? (pending.length ? null : <EmptyState icon={Paperclip} title="Belum ada lampiran" />) : (
-        <ul className="divide-y divide-ink-100">
-          {data.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
-              <Paperclip size={15} className="shrink-0 text-ink-400" />
-              <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium">{a.file_name}</p><p className="text-[11px] text-ink-500">{bytes(a.size_bytes)} · {fmtDateTime(a.uploaded_at)}</p></div>
-              <Button size="sm" v="ghost" icon={ExternalLink} onClick={() => void open(a.storage_path)}>Buka</Button>
-            </li>
-          ))}
-        </ul>
-      )}
     </Card>
   )
 }
