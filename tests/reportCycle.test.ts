@@ -19,7 +19,7 @@ describe('Pusat Laporan: satu siklus pekerjaan', () => {
     const [unit, seal] = [await pn('UNIT-1'), await pn('SEAL-1')]
     const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
     const one = async <T extends object>(sql: string, a: unknown[]) => (await t.sql<T>(sql, a))[0]
-    const rnUs = (ref: string, sn: string) => t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', customer_id: cust, your_ref: ref }, [{ part_number_id: unit, sn, qty: 1, decision: 'Accepted' }]])
+    const rnUs = (ref: string, sn: string) => t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', quote_ref: 'RQ-1', customer_id: cust, your_ref: ref }, [{ part_number_id: unit, sn, qty: 1, decision: 'Accepted' }]])
     const comp = async (rn: string) => (await one<{ id: string }>('select id from public.us_components where rn_id = $1', [rn])).id
     id.rnUs = await rnUs(WO, 'S-1'); await rnUs('WO-LAIN', 'S-2'); id.us = await comp(id.rnUs)
     id.jo = await t.rpc<string>(ppic, 'jo_create', [{ jo_type: 'CS', shop: 'Workshop', main_work: 'Repair', us_component_id: id.us, rn_id: id.rnUs }])

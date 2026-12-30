@@ -13,6 +13,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, KV, KVGrid, Spinner, Tabs } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { MoveBadge, docLink } from './Ledger'
+import { PnPhoto, PnThumb, usePnPhotos } from '@/components/PnPhoto'
 
 /** Indikator stok: merah = habis, kuning = di bawah / sama dengan stok minimum (diisi Engineering / MM di Master PN). */
 function StockLevel({ r }: { r: StockSummary }) {
@@ -26,9 +27,9 @@ function Summary() {
   const [f, setF] = useState<'all' | 'available' | 'hold' | 'expired' | 'low' | 'out'>((sp.get('f') as 'hold') ?? 'available'); const [cat, setCat] = useState('')
   const gt = f === 'available' ? 'qty_onhand' : f === 'hold' ? 'qty_hold' : f === 'expired' ? 'qty_expired' : null
   const t = useServerTable<StockSummary & { id: string }>({ table: 'v_stock_summary', select: '*, id:row_key', searchCols: ['pn', 'description', 'alt_pn'], eq: { category: cat, stock_level: f === 'low' ? 'LOW' : f === 'out' ? 'OUT' : '' }, defaultSort: { col: 'pn', asc: true }, gt: gt ? { [gt]: 0 } : undefined })
-  const rows = t.rows
+  const rows = t.rows; const photoOf = usePnPhotos((rows ?? []).map((r) => r.part_number_id))
   const cols: Column<StockSummary & { id: string }>[] = [
-    { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (r) => <span className="font-mono font-medium">{r.pn}</span> },
+    { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (r) => <span className="flex items-center gap-3"><PnThumb url={photoOf(r.part_number_id)} pn={r.pn} /><span className="font-mono font-medium">{r.pn}</span></span> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
     // stok per PN + UOM: satu baris per UOM (UOM Master PN selalu tampil; UOM lain muncul bila ada lot)
     { key: 'uom', header: 'UOM', sortKey: 'uom', cell: (r) => <span>{r.uom}{!r.is_default_uom && <span className="block text-[11px] text-ink-500">UOM lain</span>}</span> },
@@ -104,7 +105,7 @@ function Detail({ pnId }: { pnId: string }) {
       <PageHeader title={<span className="font-mono">{pn.pn}</span>} crumbs={[{ label: 'Inventory' }, { label: 'Stock', to: '/stock' }, { label: pn.pn }]} subtitle={pn.description}
         actions={<button onClick={() => nav('/stock')} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[13px] text-ink-600 hover:bg-ink-100"><ArrowLeft size={16} />Daftar stok</button>} />
       <PageBody>
-        <Card><KVGrid><KV k="Available per UOM" v={<span className="flex flex-wrap gap-x-4 font-display text-xl font-bold text-emerald-700">{uoms.map((u) => <span key={u}>{fmtQty(ofUom(u, 'qty_available'))} {u}</span>)}</span>} /><KV k="Stok fisik" v={uoms.map((u) => `${fmtQty(ofUom(u, 'qty_onhand'))} ${u}`).join(' · ')} /><KV k="UOM Master" v={pn.uom} /><KV k="Category / Type" v={`${pn.category} / ${pn.type_code ?? 'Belum ditetapkan'}`} /><KV k="Alt PN" v={pn.alt_pn} mono /><KV k="Manufacturer" v={pn.manufacturer} /><KV k="Effectivity" v={pn.effectivity} /></KVGrid></Card>
+        <Card><div className="flex flex-wrap items-start gap-5"><PnPhoto path={pn.photo_path} pn={pn.pn} /><div className="min-w-0 flex-1 basis-64"><KVGrid><KV k="Available per UOM" v={<span className="flex flex-wrap gap-x-4 font-display text-xl font-bold text-emerald-700">{uoms.map((u) => <span key={u}>{fmtQty(ofUom(u, 'qty_available'))} {u}</span>)}</span>} /><KV k="Stok fisik" v={uoms.map((u) => `${fmtQty(ofUom(u, 'qty_onhand'))} ${u}`).join(' · ')} /><KV k="UOM Master" v={pn.uom} /><KV k="Category / Type" v={`${pn.category} / ${pn.type_code ?? 'Belum ditetapkan'}`} /><KV k="Alt PN" v={pn.alt_pn} mono /><KV k="Manufacturer" v={pn.manufacturer} /><KV k="Effectivity" v={pn.effectivity} /></KVGrid></div></div></Card>
         <Card title="Stok dikunci MT" subtitle="Qty dikunci sejak stock check Store dan hanya dapat dikeluarkan untuk MT tersebut. Kunci lepas otomatis saat material dikeluarkan atau MT ditolak, dibatalkan, atau ditutup.">
           {locks.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada stok yang dikunci MT.</p> : (
             <ul className="divide-y divide-ink-100 text-[13px]">{locks.map((l) => <li key={l.mt_id + l.uom} className="flex flex-wrap items-center gap-3 py-2">

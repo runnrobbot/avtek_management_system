@@ -32,10 +32,10 @@ it('0136: PPIC Workshop melihat RN dan MT tanpa dapat mengubahnya', async () => 
 
   // RN: terbaca, tidak dapat dibuat / diubah
   const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
-  const rn = await t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', customer_id: cust }, [{ part_number_id: pn, sn: 'S1', qty: 1, decision: 'Accepted' }]])
+  const rn = await t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', quote_ref: 'RQ-1', customer_id: cust }, [{ part_number_id: pn, sn: 'S1', qty: 1, decision: 'Accepted' }]])
   expect((await t.as(ws, 'select id from public.receiving_notices where id = $1', [rn])).length).toBe(1)
   await expect(t.rpc(ws, 'rn_create', [{ source: 'US' }, []])).rejects.toThrow(/tidak berwenang/)
-  await expect(t.rpc(ws, 'doc_correct', ['rn', rn, { header: { your_ref: 'Z' } }, 'x'])).rejects.toThrow(/pembuat dokumen/)
+  await expect(t.rpc(ws, 'doc_correct', ['rn', rn, { header: { your_ref: 'Z' } }, 'x'])).rejects.toThrow(/disetujui Maintenance Manager/)
 
   // tidak ada fungsi PPIC Workshop lain (JO, progress US) yang ikut mengubah MT dan terhalang penjaga ini
   const fn = await t.sql<{ proname: string }>(`select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* 'update public\\.material_tickets' and prosrc ~ '_require\\([^)]*ppic_workshop'`)

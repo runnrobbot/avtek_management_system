@@ -21,7 +21,7 @@ type Row = PnRequest & { requested_by?: string; quotations: { no: string; type: 
 function Resolve({ r, onClose, onDone, onDocs }: { r: Row; onClose: () => void; onDone: () => void; onDocs: () => void }) {
   const toast = useToast(); const act = useAction()
   const [mode, setMode] = useState<'new' | 'existing' | 'reject'>('new')
-  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: matchUom(knownUoms(), r.uom) ?? r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '' })
+  const [f, setF] = useState({ pn: r.pn, description: r.description, uom: matchUom(knownUoms(), r.uom) ?? r.uom, category: (r.category ?? 'CONSUMABLE') as MatCategory, manufacturer: r.manufacturer ?? '', remarks: r.request_note ?? '' })
   const [pick, setPick] = useState<PartNumber | null>(null); const [note, setNote] = useState(''); const [err, setErr] = useState<string | null>(null)
   const go = () => act.run(async () => {
     setErr(null)
@@ -45,11 +45,13 @@ function Resolve({ r, onClose, onDone, onDocs }: { r: Row; onClose: () => void; 
     <Modal open onClose={onClose} title={`Tindak lanjut PN ${r.pn}`} footer={<><Button v="secondary" onClick={onClose}>Batal</Button><Button v={mode === 'reject' ? 'danger' : 'primary'} busy={act.busy} onClick={() => void go()}>{mode === 'reject' ? 'Tolak' : 'Simpan'}</Button></>}>
       <div className="space-y-4">
         <Tabs value={mode} onChange={setMode} tabs={[{ value: 'new', label: 'Daftarkan PN baru' }, { value: 'existing', label: 'PN yang sudah ada' }, { value: 'reject', label: 'Tolak' }]} />
+        {r.request_note && <Alert kind="info" title={`Remarks dari ${r.requested_by_name || 'pemohon'}`}><span className="whitespace-pre-line">{r.request_note}</span></Alert>}
         {mode === 'new' && <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => setF({ ...f, pn: e.target.value })} />}</Field>
           <Field label="UOM" required>{(id) => <UomSelect id={id} value={f.uom} onChange={(v) => setF({ ...f, uom: v })} />}</Field>
           <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>
           <Field label="Material Category" required>{(id) => <select id={id} className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as MatCategory })}>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+          <Field label="Remarks" hint="Terisi dari catatan pemohon; tersimpan di Remarks Master Part Number dan dapat diubah." className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-16" value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} />}</Field>
           <p className="self-end text-xs text-ink-500">Atribut lain dapat dilengkapi di Master Part Number.</p>
         </div>}
         {mode === 'existing' && <Field label="PN di Master">{(id) => <PnPicker id={id} value={pick?.id ?? null} label={pick?.pn} onChange={setPick} />}</Field>}
@@ -75,7 +77,8 @@ export default function PnRequests() {
     { key: 'pn', header: 'PN diajukan', mobile: 'title', cell: (r) => <DocNo>{r.pn}</DocNo> },
     { key: 'desc', header: 'Description', cell: (r) => r.description },
     { key: 'q', header: 'Sumber', cell: (r) => r.source === 'rn' ? <span><Badge tone="gold">RN</Badge> {r.receiving_notices ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${r.rn_id}`} onClick={(e) => e.stopPropagation()}>{r.receiving_notices.no}</Link> : <span className="text-xs text-ink-500">{r.requested_by_name}</span>}</span> : r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
-    { key: 'note', header: 'Catatan pemohon', cell: (r) => <span className="text-xs">{[r.category && `Usulan: ${r.category}`, r.manufacturer, r.request_note].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'prop', header: 'Usulan', cell: (r) => <span className="text-xs">{[r.category, r.manufacturer].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'note', header: 'Remarks', cell: (r) => <span className="whitespace-pre-line text-[13px]">{r.request_note || '-'}</span> },
     { key: 'docs', header: 'Dokumen pendukung', cell: (r) => <Button size="sm" v="ghost" icon={Paperclip} onClick={(e) => { e.stopPropagation(); setDocs(r) }}>{nDocs(r.id) ? `Lihat (${nDocs(r.id)})` : 'Belum ada'}</Button> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },

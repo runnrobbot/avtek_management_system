@@ -41,8 +41,8 @@ export const capOf = (v: string): boolean | null => {
   if (!s || /^(n|no|tidak|0|false|salah|-|✗|✘|☐)$/i.test(s)) return false
   return null
 }
-/** Material Category dari nama lengkap atau kode TYPE rekap Store (EXP, ROT, CON, TOOLS). null = tidak dikenal. */
-const CAT_CODE: Record<string, MatCategory> = { EXP: 'EXPENDABLE', ROT: 'ROTABLE', CON: 'CONSUMABLE', TOOL: 'TOOLS', TOOLS: 'TOOLS', CHEM: 'CHEMICAL' }
+/** Material Category dari nama lengkap atau kode TYPE rekap Store (EXP, ROT, CON, TOOLS, RAW, CHEM). null = tidak dikenal. */
+const CAT_CODE: Record<string, MatCategory> = { EXP: 'EXPENDABLE', ROT: 'ROTABLE', CON: 'CONSUMABLE', TOOL: 'TOOLS', TOOLS: 'TOOLS', CHEM: 'CHEMICAL', RAW: 'RAW MATERIAL' }
 export const categoryOf = (v: string): MatCategory | null => {
   const s = v.trim().toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
   return MAT_CATEGORIES.includes(s as MatCategory) ? (s as MatCategory) : CAT_CODE[s] ?? null
@@ -60,8 +60,8 @@ export const PN_SPEC: MasterSpec = {
     { field: 'description', header: 'DESCRIPTION', required: true, width: 36, help: 'Nama / deskripsi part.', value: f('description') },
     { field: 'pn', header: 'PART NUMBER', required: true, aliases: ['pn'], width: 22, help: 'Kode PN. Unik; PN yang sama dianggap data yang sudah terdaftar.', value: f('pn') },
     { field: 'alt_pn', header: 'ALT. PART NUMBER', aliases: ['alt_pn'], width: 20, help: 'Part number alternatif (opsional).', value: f('alt_pn') },
-    { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${MAT_CATEGORIES.join(', ')}; kode TYPE EXP / ROT / CON / TOOLS juga diterima.`, value: f('category') },
-    { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (EXP/ROT/CON/TOOLS); tidak perlu diisi.', value: f('type_code') },
+    { field: 'category', header: 'MATERIAL CATEGORY', required: true, aliases: ['category', 'kategori'], width: 20, help: `Salah satu: ${MAT_CATEGORIES.join(', ')}; kode TYPE EXP / ROT / CON / TOOLS / RAW / CHEM juga diterima.`, value: f('category') },
+    { field: 'type_code', header: 'TYPE', readonly: true, width: 8, help: 'Diturunkan otomatis dari Material Category (EXP/ROT/CON/TOOLS/RAW/CHEM); tidak perlu diisi.', value: f('type_code') },
     { field: 'uom', header: 'UOM', aliases: ['unit', 'satuan'], width: 8, help: `Salah satu daftar UOM: ${UOM_DEFAULTS.join(', ')} (atau UOM tambahan dari Maintenance Manager); singkatan EA, LTR, GAL, KG, FT, M juga diterima. Kosong = Each (data baru) atau tidak diubah (perbarui).`, value: f('uom') },
     { field: 'manufacturer', header: 'MANUFACTURE', aliases: ['manufacturer'], width: 20, help: OPTIONAL, value: f('manufacturer') },
     { field: 'effectivity', header: 'EFFECTIVITY', width: 18, help: OPTIONAL, value: f('effectivity') },

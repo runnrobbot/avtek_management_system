@@ -6,6 +6,8 @@ export type ShopLine = 'Workshop' | 'Hangar'
 export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'EXPENDABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
 /** Urutan pilihan Material Category (form, filter, import Master PN). */
 export const MAT_CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'EXPENDABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
+/** Type otomatis per kategori; cermin trigger _pn_type_code (0137). */
+export const MAT_TYPE: Record<MatCategory, string> = { ROTABLE: 'ROT', CONSUMABLE: 'CON', EXPENDABLE: 'EXP', 'RAW MATERIAL': 'RAW', CHEMICAL: 'CHEM', TOOLS: 'TOOLS' }
 export type DocType = 'part_number' | 'pn_request' | 'customer' | 'vendor' | 'quotation' | 'mt' | 'po' | 'ro' | 'rn' | 'pl' | 'do' | 'jo' | 'us' | 'so' | 'pdr'
 
 export interface Profile { id: string; email: string; full_name: string; title: string; role: Role | null; active: boolean; created_at: string; signature?: string | null }
@@ -15,6 +17,7 @@ export interface PartNumber {
   effectivity: string; specification: string; remarks: string; active: boolean; created_at: string; updated_at: string
   /** Capability list: komponen dapat dikerjakan untuk customer sipil / militer. */ cap_civil: boolean; cap_military: boolean
   /** Stok minimum (Engineering / MM): indikator kuning di Inventory Stock. */ min_stock: number
+  /** Foto PN di bucket documents (0137); kosong = belum ada. */ photo_path?: string
 }
 export interface Customer { id: string; code: string; name: string; category: CivMil | null; address: string; contact: string; country: string; city: string; province: string; phone: string; email: string; active: boolean; created_at: string }
 
@@ -207,8 +210,13 @@ export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded' | 'Closed'; received_by_name: string; created_at: string
-  received_by_signature?: string | null; others_note?: string; received_by?: string
+  received_by_signature?: string | null; others_note?: string; /** No. RQ / SQ, wajib pada RN US; tidak dicetak (0137). */ quote_ref?: string; received_by?: string
   /** Waktu Koreksi terakhir (0086); hanya informasi, tidak dicetak (kode form RN tetap "AT-008-R2 (Dec 16,2026)"). */ corrected_at?: string | null
+}
+/** Pengajuan revisi RN (0137): berlaku setelah disetujui Maintenance Manager. */
+export interface RnRevision {
+  id: string; rn_id: string; changes: { field: string; from: unknown; to: unknown; item?: string }[]; reason: string; status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
+  requested_by: string; requested_by_name: string; requested_at: string; decided_by_name: string; decided_at: string | null; decision_note: string
 }
 export interface RnItem {
   id: string; rn_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; sn: string; qty: number; uom: string; conform: boolean

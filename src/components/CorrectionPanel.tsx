@@ -47,9 +47,10 @@ function RowsInput({ id, f, rows, set }: { id: string; f: CorrField; rows: Row[]
 }
 
 /** Koreksi dokumen dengan alasan (Pak Donny, item 9): hanya pembuat dokumen (MM sebagai administrator). Qty & stok tidak dikoreksi di sini. */
-export function CorrectionButton({ doc, id, ownerId, title, fields, values, itemFields = [], items = [], onSaved, note }: {
+export function CorrectionButton({ doc, id, ownerId, title, fields, values, itemFields = [], items = [], onSaved, note, revision = false }: {
   doc: 'ro' | 'rn' | 'do' | 'pl' | 'jo'; id: string; ownerId: string | null | undefined; title: string
   fields: CorrField[]; values: Vals; itemFields?: CorrField[]; items?: CorrItem[]; onSaved: () => void; note?: string
+  /** RN (0137): isi diajukan sebagai revisi dan berlaku setelah disetujui Maintenance Manager. */ revision?: boolean
 }) {
   const { profile, role } = useAuth(); const toast = useToast(); const act = useAction()
   const [open, setOpen] = useState(false); const [err, setErr] = useState<string | null>(null)
@@ -62,7 +63,7 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
   }
   const save = () => act.run(async () => {
     setErr(null)
-    if (!reason.trim()) return setErr('Alasan koreksi wajib diisi.')
+    if (!reason.trim()) return setErr(revision ? 'Alasan revisi wajib diisi.' : 'Alasan koreksi wajib diisi.')
     const miss = fields.find((f) => f.required && !String(h[f.key] ?? '').trim())
     if (miss) return setErr(`${miss.label} wajib diisi.`)
     const header: Vals = {}
@@ -74,8 +75,9 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
     }).filter(Boolean)
     if (!Object.keys(header).length && !itemRows.length) return setErr('Belum ada isian yang diubah.')
     try {
-      await rpc('doc_correct', { p_doc: doc, p_id: id, p: { header, items: itemRows }, p_reason: reason.trim() })
-      toast('success', 'Koreksi disimpan dan tercatat di audit trail.'); setOpen(false); onSaved()
+      if (revision) await rpc('rn_revision_request', { p_id: id, p: { header, items: itemRows }, p_reason: reason.trim() })
+      else await rpc('doc_correct', { p_doc: doc, p_id: id, p: { header, items: itemRows }, p_reason: reason.trim() })
+      toast('success', revision ? 'Revisi diajukan dan menunggu persetujuan Maintenance Manager.' : 'Koreksi disimpan dan tercatat di audit trail.'); setOpen(false); onSaved()
     } catch (e) { setErr((e as Error).message) }
   })
   const input = (f: CorrField, v: unknown, set: (x: unknown) => void) => (fid: string) =>
@@ -88,9 +90,9 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
       : <input id={fid} type={f.type === 'date' ? 'date' : 'text'} className="input" value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
   return (
     <>
-      <Button v="ghost" icon={FilePen} onClick={start}>Koreksi</Button>
-      <Modal open={open} onClose={() => setOpen(false)} size="lg" title={`Koreksi ${title}`}
-        footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button busy={act.busy} disabled={!reason.trim()} onClick={() => void save()}>Simpan koreksi</Button></>}>
+      <Button v="ghost" icon={FilePen} onClick={start}>{revision ? 'Ajukan revisi' : 'Koreksi'}</Button>
+      <Modal open={open} onClose={() => setOpen(false)} size="lg" title={revision ? `Ajukan revisi ${title}` : `Koreksi ${title}`}
+        footer={<><Button v="secondary" onClick={() => setOpen(false)}>Batal</Button><Button busy={act.busy} disabled={!reason.trim()} onClick={() => void save()}>{revision ? 'Ajukan ke Maintenance Manager' : 'Simpan koreksi'}</Button></>}>
         <div className="space-y-4">
           <Alert kind="info">{note ?? 'Koreksi dilakukan oleh pembuat dokumen dengan alasan dan tercatat di audit trail (isi sebelum & sesudah). Qty dan stok tidak dikoreksi di sini — gunakan Material Return atau Koreksi Stok.'}</Alert>
           {fields.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => (
@@ -101,7 +103,7 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
               <div className="grid gap-3 sm:grid-cols-3">{itemFields.map((f) => (
                 <Field key={f.key} label={f.label}>{input(f, its[i.id]?.[f.key], (x) => setIts({ ...its, [i.id]: { ...its[i.id], [f.key]: x } }))}</Field>))}</div>
             </div>))}
-          <Field label="Alasan koreksi" required>{(fid) => <textarea id={fid} className="input min-h-16" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. salah ketik nomor invoice" />}</Field>
+          <Field label={revision ? 'Alasan revisi' : 'Alasan koreksi'} required>{(fid) => <textarea id={fid} className="input min-h-16" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. salah ketik nomor invoice" />}</Field>
           {err && <Alert kind="error">{err}</Alert>}
         </div>
       </Modal>

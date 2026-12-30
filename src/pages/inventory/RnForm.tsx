@@ -22,8 +22,8 @@ type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
 /** isNew: PN belum ada di Master — diajukan ke Engineering saat RN disimpan (0096). */
-interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; /** dokumen pendukung PN baru (0135) */ docs?: File[] }
-type Missing = MissingItem & { isNew?: boolean; docs?: File[] }
+interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; /** dokumen pendukung PN baru (0135) */ docs?: File[]; /** catatan untuk Engineering */ pn_note?: string }
+type Missing = MissingItem & { isNew?: boolean; pn_note?: string; docs?: File[] }
 const NEW_PN_HINT = 'PN belum ada di Master: diajukan ke Engineering (menu Pengajuan PN) saat RN disimpan, lalu tertaut otomatis setelah didaftarkan.'
 const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
 
@@ -52,7 +52,7 @@ export default function RnForm() {
   const [src, setSrc] = useState<Source>((sp.get('source') as Source) || 'PO')
   const [po, setPo] = useState<PurchaseOrder | null>(null); const [ro, setRo] = useState<RepairOrder | null>(null); const [cust, setCust] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>(src === 'US' ? [blankUs()] : [])
-  const [h, setH] = useState({ your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine })
+  const [h, setH] = useState({ quote_ref: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [others, setOthers] = useState('')
   const [missing, setMissing] = useState<Missing[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
@@ -92,6 +92,7 @@ export default function RnForm() {
     if (src === 'PO' && !po) return setErr('Pilih PO yang diterima.')
     if (src === 'RO' && !ro) return setErr('Pilih RO yang diterima kembali.')
     if (src === 'US' && !cust) return setErr('Pilih customer pemilik komponen.')
+    if (src === 'US' && !h.quote_ref.trim()) return setErr('No. RQ / SQ wajib diisi untuk RN US Component.')
     const used = lines.filter((l) => l.qty > 0)
     if (!used.length) return setErr('Isi qty diterima minimal satu item.')
     const badUs = src === 'US' ? used.findIndex((l) => !l.part_number_id && !(l.isNew && l.pn.trim() && l.description.trim())) : -1
@@ -108,10 +109,10 @@ export default function RnForm() {
     try {
       const insp = (l: Line) => ({ decision: l.decision, inspection_note: src === 'US' ? '' : l.inspection_note.trim(), location: l.location, location_rack: l.location_rack })
       const id = await rpc<string>('rn_create_inspected', {
-        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id || m.isNew).map((m) => ({ desc: m.desc.trim(), pn: m.pn.trim(), qty: m.qty, part_number_id: m.part_number_id || null })) },
+        p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, quote_ref: src === 'US' ? h.quote_ref.trim() : '', your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id || m.isNew).map((m) => ({ desc: m.desc.trim(), pn: m.pn.trim(), qty: m.qty, part_number_id: m.part_number_id || null, ...(m.isNew ? { pn_note: m.pn_note?.trim() ?? '' } : {}) })) },
         p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
           : src === 'RO' ? { ro_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, condition: l.condition }
-            : { part_number_id: l.part_number_id, ...(l.isNew ? { pn: l.pn.trim(), description: l.description.trim() } : {}), uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
+            : { part_number_id: l.part_number_id, ...(l.isNew ? { pn: l.pn.trim(), description: l.description.trim(), pn_note: l.pn_note?.trim() ?? '' } : {}), uom: l.uom, sn: l.sn, qty: l.qty, conform: l.conform, manufacturer: l.manufacturer }) })),
       })
       // isian tambahan per item (tidak dicetak): Location, Rack, Condition, Expired Date
       const extra = used.map((l, k) => ({ line_no: k + 1, location: l.location, location_rack: l.location_rack, ...(src === 'US' ? { condition: l.condition, expiry_date: l.expiry_date } : {}) }))
@@ -139,14 +140,15 @@ export default function RnForm() {
             {src === 'PO' && <Field label="Purchase Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={po?.id ?? null} label={po?.no} search={searchPo} onChange={(o) => o ? void loadPo(o.value).catch((e: Error) => setErr(e.message)) : (setPo(null), setLines([]))} placeholder="Cari PO outstanding…" />}</Field>}
             {src === 'RO' && <Field label="Repair Order" required className="sm:col-span-2">{(id) => <AsyncCombobox id={id} value={ro?.id ?? null} label={ro?.no} search={searchRo} onChange={(o) => o ? void loadRo(o.value).catch((e: Error) => setErr(e.message)) : (setRo(null), setLines([]))} placeholder="Cari RO aktif…" />}</Field>}
             {src === 'US' && <><Field label="(3) Supplier / Cust — customer" required className="sm:col-span-2" hint="Cari dari Master Customer. Bila belum ada, ketik namanya lalu pilih “Tambah customer baru”.">{(id) => <CustomerPicker id={id} allowCreate value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
-              <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field></>}
-            <Field label={src === 'US' ? '(4) Your Ref — RQ / SQ / WO customer' : '(4) Your Ref'} hint={src === 'US' ? 'Terbaca otomatis di JO, MT, Pick List, PO, RO, DO, dan laporan.' : undefined}>{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
+              <Field label="Jalur">{(id) => <select id={id} className="input" value={h.shop_line} onChange={(e) => setH({ ...h, shop_line: e.target.value as ShopLine })}><option>Workshop</option><option>Hangar</option></select>}</Field>
+              <Field label="No. RQ / SQ" required hint="Tidak dicetak pada form RN.">{(id) => <input id={id} className="input" value={h.quote_ref} onChange={(e) => setH({ ...h, quote_ref: e.target.value })} />}</Field></>}
+            <Field label={src === 'US' ? '(4) Your Ref — WO customer' : '(4) Your Ref'} hint={src === 'US' ? 'Terbaca otomatis di JO, MT, Pick List, PO, RO, DO, dan laporan.' : undefined}>{(id) => <input id={id} className="input" value={h.your_ref} onChange={(e) => setH({ ...h, your_ref: e.target.value })} />}</Field>
             <Field label="(5) Date — dokumen Your Ref" hint="Tanggal dokumen referensi (4) / (3), mis. tanggal Delivery Note atau WO customer.">{(id) => <input id={id} type="date" max={today()} className="input" value={h.your_ref_date} onChange={(e) => setH({ ...h, your_ref_date: e.target.value })} />}</Field>
             <Field label="(6) Our Ref" hint={src === 'US' ? 'Boleh dikosongkan: otomatis terisi nomor JO setelah JO diterbitkan dari RN ini.' : undefined}>{(id) => <input id={id} className="input" value={h.our_ref} onChange={(e) => setH({ ...h, our_ref: e.target.value })} />}</Field>
             <Field label="Received by" hint={profile?.signature ? 'Tanda tangan digital Anda ikut tercetak.' : 'Belum ada tanda tangan digital — atur di halaman Profil.'}>{(id) => <input id={id} className="input" value={profile?.full_name ?? ''} disabled readOnly />}</Field>
             <Field label="(7) Tanggal RN diterbitkan" hint="Otomatis: tanggal RN dibuat.">{(id) => <input id={id} className="input" value={today()} disabled readOnly />}</Field>
           </div>
-          {src === 'US' && !h.your_ref.trim() && <div className="mt-4"><Alert kind="warn">Referensi RQ / SQ / WO customer belum diisi. RN tetap dapat disimpan, tetapi WO pada JO dan laporan akan kosong sampai diisi lewat Koreksi RN.</Alert></div>}
+          {src === 'US' && !h.your_ref.trim() && <div className="mt-4"><Alert kind="warn">Your Ref (WO customer) belum diisi. RN tetap dapat disimpan, tetapi WO pada JO dan laporan akan kosong sampai diisi lewat Revisi RN.</Alert></div>}
         </Card>
         <Card title="(8) Item diterima" subtitle={(src === 'US' ? 'Komponen customer dicatat di US Component Monitoring dan tidak menambah stok.' : src === 'RO' ? 'Barang RO dicatat sebagai Temporary Stock dan tidak menambah stok. Hanya RO lama yang stoknya sudah dipotong DO yang masuk stok lagi saat Accept.' : 'Qty tidak boleh melebihi outstanding (memperhitungkan penerimaan sebelumnya & barang yang masih diinspeksi/Hold). Data shelf life/expiry/kondisi disimpan internal dan tidak dicetak.') + ' Hasil inspeksi (Accept / Hold / Reject) wajib dipilih per item.'}
           actions={src === 'US' && <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankUs()])}>Tambah komponen</Button>}>
@@ -167,6 +169,7 @@ export default function RnForm() {
                 {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                   <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
                   <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT} {src === 'US' && 'Job Order belum dapat diterbitkan sampai PN terdaftar.'}</p>
+                  <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.pn_note ?? ''} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
                   <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>
                 </div>}
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
@@ -213,6 +216,7 @@ export default function RnForm() {
                       onRequestNew={(q) => setM(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), desc: '' })} />}</Field>
                   <Field label="Description" required={m.isNew} className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled={!m.isNew} readOnly={!m.isNew} onChange={(e) => setM(i, { desc: e.target.value })} placeholder={m.isNew ? 'Wajib untuk PN baru' : undefined} />}</Field>
                   {m.isNew && <p className="col-span-12 text-[12px] text-amber-800">{NEW_PN_HINT}</p>}
+                  {m.isNew && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="col-span-12">{(id) => <input id={id} className="input" value={m.pn_note ?? ''} onChange={(e) => setM(i, { pn_note: e.target.value })} />}</Field>}
                   {m.isNew && <div className="col-span-12"><PnDocsPicker files={m.docs ?? []} onChange={(docs) => setM(i, { docs })} /></div>}
                   <Field label="Qty" className="col-span-9 sm:col-span-2">{(id) => <input id={id} className="input" inputMode="decimal" value={m.qty} onChange={(e) => setM(i, { qty: e.target.value })} />}</Field>
                   <div className="col-span-3 flex justify-end sm:col-span-1"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setMissing(missing.filter((_, k) => k !== i))} aria-label={`Hapus missing item ${i + 1}`} title="Hapus" /></div>

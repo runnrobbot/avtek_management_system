@@ -11,7 +11,7 @@ it('0133: catatan otomatis SVC tanpa verifikasi release, catatan PPIC tetap', as
   const pn = (await t.one<{ id: string }>(mm, `insert into public.part_numbers (pn, description, uom, category) values ('P-1', 'Pump', 'EA', 'ROTABLE') returning id`)).id
   const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
   const comp = async (sn: string) => {
-    const rn = await t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', customer_id: cust }, [{ part_number_id: pn, sn, qty: 1, decision: 'Accepted' }]])
+    const rn = await t.rpc<string>(store, 'rn_create_inspected', [{ source: 'US', quote_ref: 'RQ-1', customer_id: cust }, [{ part_number_id: pn, sn, qty: 1, decision: 'Accepted' }]])
     const c = (await t.one<{ id: string }>(store, 'select id from public.us_components where rn_id = $1', [rn])).id
     await t.rpc(ppic, 'jo_create', [{ jo_type: 'CS', shop: 'Workshop', main_work: 'Repair', us_component_id: c, rn_id: rn }])
     return c

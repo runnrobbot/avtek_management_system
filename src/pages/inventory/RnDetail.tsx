@@ -8,7 +8,7 @@ import { must, rpc, uploadPnDocs } from '@/services/db'
 import { PnDocsPicker } from '@/components/PnDocs'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
-import type { InspectionStatus, PickList, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
+import type { InspectionStatus, PickList, ReceivingNotice, RnItem, RnRevision, UsComponent } from '@/lib/types'
 import { PL_CATEGORIES } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -16,6 +16,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Modal, useToast } from '@/components/ui/overlay'
 import { AttachmentsPanel, AuditTrail, PnPicker, TempStockTag } from '@/components/shared'
 import { CorrectionButton } from '@/components/CorrectionPanel'
+import { RnRevisions } from '@/components/RnRevisions'
 import { PrintButton } from '@/print/PrintPreview'
 import { NumberInput } from '@/components/ui/NumberInput'
 
@@ -45,16 +46,18 @@ export default function RnDetail() {
     // RN RO: sisa stok sementara (lot hasil RN ini) dan Pick List lanjutan yang sudah terbit (0094)
     const temp = r.source === 'RO' ? await rpc<TempRow[]>('rn_temp_stock', { p_rn: id }) : []
     const pls = r.source === 'RO' ? await must<Pick<PickList, 'id' | 'no' | 'pl_date' | 'name'>[]>(sb().from('pick_lists').select('id, no, pl_date, name').eq('rn_id', id).order('created_at')).catch(() => []) : []
-    return { r, items, comps, pdrs, temp, pls }
+    const revs = await must<RnRevision[]>(sb().from('rn_revisions').select('*').eq('rn_id', id).order('requested_at', { ascending: false }))
+    return { r, items, comps, pdrs, temp, pls, revs }
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
   const [f, setF] = useState({ note: '', store: '', rack: '' })
   // PN ditolak Engineering: Store mengganti PN item (0121)
-  const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean; docs?: File[] } | null>(null)
+  const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean; pn_note?: string; docs?: File[] } | null>(null)
   const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; qty: Record<string, number> } | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RN tidak ditemukan.')} retry={reload} /></PageBody>
-  const { r, items, comps, pdrs, temp, pls } = data
+  const { r, items, comps, pdrs, temp, pls, revs } = data
+  const pendingRev = revs.some((x) => x.status === 'Pending')
   const issueRn = () => pl && act.run(async () => {
     const lines = temp.filter((t) => (pl.qty[t.rn_item_id] ?? 0) > 0).map((t) => ({ rn_item_id: t.rn_item_id, qty: pl.qty[t.rn_item_id] }))
     if (!lines.length) { toast('error', 'Isi qty minimal satu item.'); return }
@@ -71,7 +74,7 @@ export default function RnDetail() {
   })
   const replacePn = () => rep && act.run(async () => {
     try {
-      await rpc('rn_item_replace_pn', { p_item_id: rep.item.id, p: rep.isNew ? { pn: rep.pn.trim(), description: rep.description.trim(), uom: rep.item.uom } : { part_number_id: rep.pnId } })
+      await rpc('rn_item_replace_pn', { p_item_id: rep.item.id, p: rep.isNew ? { pn: rep.pn.trim(), description: rep.description.trim(), uom: rep.item.uom, pn_note: rep.pn_note?.trim() ?? '' } : { part_number_id: rep.pnId } })
       toast('success', rep.isNew ? 'PN diajukan ke Engineering; komponen ditahan sampai PN terdaftar.' : 'PN item diganti.')
       const up = rep.isNew ? await uploadPnDocs([{ pn: rep.pn, files: rep.docs }], session!.user.id) : ''; if (up) toast('warning', up)
       setRep(null); reload()
@@ -107,24 +110,26 @@ export default function RnDetail() {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">Receiving Notice {r.no}<StatusBadge value={r.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Receiving Notice', to: '/receiving' }, { label: r.no }]} subtitle={`${r.source} · ${r.supplier}`}
         actions={<><Button v="ghost" icon={ArrowLeft} onClick={() => nav('/receiving')}>Daftar</Button><PrintButton kind="rn" id={r.id} />
           {/* Koreksi RN satu dialog: seluruh isian AT-008 + lokasi/rack per item + catatan Others (0086) */}
-          <CorrectionButton doc="rn" id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
-            note="Koreksi oleh Store yang membuat RN, dengan alasan, tercatat di audit trail. S/N, Batch/Lot, kondisi, dan expiry ikut dikoreksi pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component (dipakai saat menerbitkan JO); JO yang sudah terbit tidak berubah. Qty, PN, dan hasil inspeksi tidak dikoreksi di sini."
-            fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
+          {(role === 'maintenance_manager' || !pendingRev) && <CorrectionButton doc="rn" revision={role !== 'maintenance_manager'} id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
+            note={role === 'maintenance_manager' ? 'Koreksi Maintenance Manager langsung berlaku. S/N, Batch/Lot, kondisi, dan expiry ikut berubah pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component dan JO. Qty, PN, dan hasil inspeksi tidak dapat diubah di sini.'
+              : 'Revisi berlaku setelah disetujui Maintenance Manager. S/N, Batch/Lot, kondisi, dan expiry ikut berubah pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component dan JO. Qty, PN, dan hasil inspeksi tidak dapat diubah di sini.'}
+            fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, ...(r.source === 'US' ? [{ key: 'quote_ref', label: 'No. RQ / SQ', required: true, hint: 'Tidak dicetak pada form RN.' }] : []), { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
               { key: 'our_ref', label: '(6) Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
               { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number' }, { key: 'desc', label: 'Description (PN baru)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris. PN dari Master (Description diambil dari Master); PN yang belum ada di Master diajukan ke Engineering dan wajib diisi Description. Kosong = NIL pada cetakan.' },
               { key: 'docs_received', label: '(10) Document Received', type: 'checks', options: ['po', 'dn', 'tag', 'other'], labels: { po: 'PO/RO/WO', dn: 'Delivery Note', tag: 'Identification/Unserviceable Tag', other: 'Other' } },
               { key: 'nonconformity', label: '(11) Non-Conformity', type: 'textarea' }, { key: 'suggestion', label: '(12) Suggestion', type: 'textarea' }, { key: 'others_note', label: 'Others — catatan', type: 'textarea', hint: 'Tercetak di iv: Others (catatan).' }]}
             itemFields={[{ key: 'description', label: 'Description' }, { key: 'sn', label: 'S/N' }, { key: 'conform', label: 'Conform', type: 'bool' }, { key: 'batch_lot', label: 'Batch/Lot' }, { key: 'condition', label: 'Kondisi' },
               { key: 'shelf_life', label: 'Shelf life' }, { key: 'expiry_date', label: 'Expiry', type: 'date' }, { key: 'location', label: 'Location' }, { key: 'location_rack', label: 'Location Rack' }]}
-            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn} (${fmtQty(i.qty)} ${i.uom})`, values: i as unknown as Record<string, unknown> }))} /></>} />
+            items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn} (${fmtQty(i.qty)} ${i.uom})`, values: i as unknown as Record<string, unknown> }))} />}</>} />
       <PageBody>
         {r.status === 'Hold' && <Alert kind="warn" title="Ada item Hold">{r.source === 'US'
           ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya, lalu Store memutuskan Accepted atau Rejected.'
           : `Item Hold tidak dihitung sebagai stok tersedia sampai Store memutuskan Accepted atau Rejected.${items.some((i) => i.inspection_status === 'Hold' && !pdrOf(i)) && canRead(role, 'pdr', pages) ? ' Item Hold yang belum punya PDR: buat PDR dari kolom PDR.' : ''}`}</Alert>}
         {heldPn.length > 0 && <Alert kind="warn" title="Komponen ditahan">{`Job Order belum dapat diterbitkan untuk ${heldPn.map((i) => i.pn).join(', ')} sampai Engineering mendaftarkan PN-nya. PN yang ditolak diganti Store lewat tombol Ganti PN.`}</Alert>}
+        <RnRevisions rows={revs} onChanged={reload} />
         <Card title="Header (AT-008-R2)">
           <KVGrid>
-            <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />
+            <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />{r.source === 'US' && <KV k="No. RQ / SQ (tidak dicetak)" v={r.quote_ref || '-'} />}
             <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Date RN" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Identification/Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
             <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={<span className="flex items-center gap-3">{r.received_by_name}{r.received_by_signature && <img src={r.received_by_signature} alt="" className="h-10" />}</span>} />
@@ -166,6 +171,7 @@ export default function RnDetail() {
             ? <div className="flex gap-1"><input id={fid} className="input font-mono uppercase" value={rep.pn} onChange={(e) => setRep({ ...rep, pn: e.target.value.toUpperCase() })} /><Button v="ghost" size="sm" onClick={() => setRep({ ...rep, isNew: false, pn: '', description: '', docs: [] })}>Batal</Button></div>
             : <PnPicker id={fid} value={rep.pnId} label={rep.pn || undefined} onChange={(p) => setRep({ ...rep, pnId: p?.id ?? null, pn: p?.pn ?? '', description: p?.description ?? '' })} onRequestNew={(q) => setRep({ ...rep, isNew: true, pnId: null, pn: q.trim().toUpperCase(), description: rep.item.description })} />}</Field>
           <Field label="Description" required={rep.isNew}>{(fid) => <input id={fid} className="input" value={rep.description} disabled={!rep.isNew} onChange={(e) => setRep({ ...rep, description: e.target.value })} />}</Field>
+          {rep.isNew && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN.">{(fid) => <input id={fid} className="input" value={rep.pn_note ?? ''} onChange={(e) => setRep({ ...rep, pn_note: e.target.value })} />}</Field>}
           {rep.isNew && <PnDocsPicker files={rep.docs ?? []} onChange={(docs) => setRep({ ...rep, docs })} />}
         </div>}
       </Modal>

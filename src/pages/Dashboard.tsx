@@ -35,6 +35,7 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
   if (canRead(role, 'rn', pages)) jobs.push(add('Receiving Notice (AT-008-R2)', PackageCheck, [
     ['Menunggu inspeksi', () => count('receiving_notices', { status: 'Pending Inspection' }), '/receiving?status=Pending Inspection', 'amber'],
     ['Hold', () => count('receiving_notices', { status: 'Hold' }), '/receiving?status=Hold', 'red'],
+    ['Revisi menunggu approval MM', () => count('rn_revisions', { status: 'Pending' }), '/receiving?revisi=1', 'amber'],
   ]))
   if (canRead(role, 'po', pages)) jobs.push(add('Purchase Order (AT-069)', ShoppingCart, [
     ['PO outstanding', () => count('purchase_orders', { status: ['Issued', 'Partially Received'] }), '/purchasing/po?status=open', 'brand'],

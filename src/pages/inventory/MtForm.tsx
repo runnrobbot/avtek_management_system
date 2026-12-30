@@ -145,6 +145,7 @@ export default function MtForm() {
                       {lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
                     <Field label="13. S/N" hint="Opsional" className="sm:col-span-2 lg:col-span-3">{(id) => <input id={id} className="input font-mono" value={l.sn} onChange={(e) => setL(i, { sn: e.target.value })} />}</Field>
                     <Field label="17. Remarks" className="sm:col-span-4 lg:col-span-9">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
+                    {l.newPn && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.newPn!.note} onChange={(e) => setL(i, { newPn: { ...l.newPn!, note: e.target.value } })} />}</Field>}
                     {l.newPn && <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>}
                     {l.newPn && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 sm:col-span-6 lg:col-span-12">PENDING: PN ini diajukan otomatis ke Engineering. Stock check Store baru bisa dilakukan setelah Engineering mendaftarkan PN ke Master.</p>}
                   </div>
