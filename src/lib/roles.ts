@@ -61,8 +61,8 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
   { key: 'stock', label: 'Inventory Stock' },
   { key: 'ledger', label: 'Stock Ledger' },
   { key: 'so', label: 'Saldo Awal / Stock Opname' },
-  { key: 'us', label: 'US Component Monitoring' },
-  { key: 'jo', label: 'Job Order (AT-009)' },
+  { key: 'us', label: 'US Component Monitoring', note: 'Tab US Component di halaman US Component & Production Monitoring.' },
+  { key: 'jo', label: 'Job Order (AT-009)', note: 'Termasuk tab Job Order, Progress komponen, dan Pekerjaan lama di US Component & Production Monitoring.' },
   { key: 'qs', label: 'Quality System (6 register)' },
   { key: 'pdr', label: 'Product Discrepancy Report (AT-059R1)' },
 ]

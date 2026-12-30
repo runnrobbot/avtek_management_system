@@ -84,7 +84,7 @@ export interface JobOrder {
   customer_name: string; cust_ro: string; amendment: string; part_description: string; pn: string; sn: string; qty_text: string; main_work: string; additional_work: string
   civ_mil: CivMil | null; shop: ShopLine; wo: string; status: 'Open' | 'Closed'; created_by: string; created_at: string
   jo_type: JoType | null; rn_id: string | null
-  /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string
+  /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string; pic_sales: string; pic_shop: string
 }
 /** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
 export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HS' | 'HM'
@@ -156,7 +156,7 @@ export interface UsLegacy {
 export interface ProductionProgress {
   kind: 'us' | 'legacy'; id: string; customer: string; description: string; pn: string; sn: string; job_no: string; shop: string; status: string
   production_stages: Record<string, StageMh>; stage_note: string; pct: number; target_svc: string | null; updated_at: string
-  progress_category_id: string | null; category_name: string | null
+  progress_category_id: string | null; category_name: string | null; pic_sales: string; pic_shop: string
 }
 
 export interface PurchaseOrder {

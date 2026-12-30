@@ -87,7 +87,7 @@ export function EximFoot({ v }: { v: EximView }) {
 export interface EximSheet { from: number; to: number; foot: boolean }
 export function EximPaper({ v, sheet, page, pages, zoom, printed }: { v: EximView; sheet: EximSheet; page: number; pages: number; zoom: number; printed: string }) {
   return (
-    <div className="paper paper-landscape" style={{ position: 'relative', boxSizing: 'border-box', width: '297mm', height: '209.8mm', padding: EXIM_PAD, background: '#fff', fontFamily: F, overflow: 'hidden' }}>
+    <div className="paper paper-landscape" style={{ position: 'relative', boxSizing: 'border-box', width: '297mm', height: '209.8mm', padding: EXIM_PAD, background: '#fff', fontFamily: F, overflow: 'hidden', textTransform: 'uppercase' }}>
       {page === 0 && <EximHead v={v} />}
       {sheet.to > sheet.from && <EximTable v={v} from={sheet.from} to={sheet.to} zoom={zoom} />}
       {sheet.foot && <EximFoot v={v} />}

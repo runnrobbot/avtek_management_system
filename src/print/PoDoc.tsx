@@ -11,7 +11,7 @@ const F = 'Arial, "Liberation Sans", Helvetica, sans-serif'
 const W = 700
 const bd = '1px solid #000'
 const GRAY = '#bfbfbf'
-const COLS = ['4%', '24%', '16%', '6%', '5%', '5%', '9%', '15%', '16%']   // Item No. · Full Description · Part Number · Qty. · UoM · Cond. · Lead Time · Unit Price · Total Price
+const COLS = ['5%', '23%', '16%', '6%', '5%', '5%', '9%', '15%', '16%']   // Item No. · Full Description · Part Number · Qty. · UoM · Cond. · Lead Time · Unit Price · Total Price
 
 /** Satuan tinggi per item (1 = satu baris tabel) untuk pagination. */
 const unitsOf = (i: POPrint['items'][number]) => 1 + Math.floor(i.desc.length / 42) + (i.remarks?.trim() ? 1 + Math.floor(i.remarks.trim().length / 42) : 0)
@@ -100,7 +100,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
         </div>
         {/* (7) Buyer · (8) Ship Via · (9) Shipping Method · (10) Terms · (11) FOB */}
         <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 10, tableLayout: 'fixed' }}><tbody>
-          <tr style={{ background: GRAY }}>{([['Buyer', '6%'], ['SHIP VIA', '30%'], ['SHIPPING METHOD', '28%'], ['TERMS', '20%'], ['FOB', '16%']] as const).map(([h, w]) => <td key={h} style={td({ width: w, textAlign: 'center', fontWeight: 700, fontSize: 10 })}>{h}</td>)}</tr>
+          <tr style={{ background: GRAY }}>{([['Buyer', '7%'], ['SHIP VIA', '29%'], ['SHIPPING METHOD', '28%'], ['TERMS', '20%'], ['FOB', '16%']] as const).map(([h, w]) => <td key={h} style={td({ width: w, textAlign: 'center', fontWeight: 700, fontSize: 10 })}>{h}</td>)}</tr>
           <tr style={{ background: GRAY, height: 46 }}>{[d.buyer, d.shipVia, d.method, d.terms, d.fob].map((v, i) => <td key={i} style={td({ textAlign: 'center', fontWeight: 700, whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}>{v}</td>)}</tr>
         </tbody></table>
       </>}
@@ -108,7 +108,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
       {/* (12)–(20) item */}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: first ? 14 : 10, tableLayout: 'fixed' }}>
         <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
-        <thead><tr>{['Item No.', 'Full Description', 'Part Number', 'Qty.', 'UoM', 'Cond.', 'Lead Time', 'Unit Price', 'Total Price'].map((h) => <th key={h} style={td({ fontWeight: 700, textAlign: 'center', fontSize: 9.5, lineHeight: 1.1 })}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Item No.', 'Full Description', 'Part Number', 'Qty.', 'UoM', 'Cond.', 'Lead Time', 'Unit Price', 'Total Price'].map((h) => <th key={h} style={td({ fontWeight: 700, textAlign: 'center', fontSize: 9, lineHeight: 1.1 })}>{h}</th>)}</tr></thead>
         <tbody>
           {items.flatMap((i, k) => {
             const n = base + k + 1

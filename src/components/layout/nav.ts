@@ -1,11 +1,11 @@
 import {
   LayoutDashboard, Layers, Users, FileText, ClipboardCheck, ShoppingCart, Wrench, PackageCheck, ClipboardList, Truck, Boxes, ScrollText,
-  Plane, Ship, Hammer, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Factory, Gauge, Files, FileDown, Tags, type LucideIcon,
+  Plane, Ship, Hammer, Briefcase, History, ShieldCheck, Hash, FilePlus2, Warehouse, Archive, MinusCircle, BadgeCheck, HardHat, GraduationCap, NotebookPen, SearchCheck, Building2, FileWarning, Gauge, Files, FileDown, Tags, type LucideIcon,
 } from 'lucide-react'
 import type { READ } from '@/lib/roles'
 import type { Role } from '@/lib/types'
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; read: keyof typeof READ; short?: string }
+export interface NavItem { to: string; label: string; icon: LucideIcon; read: keyof typeof READ; /** Menu juga tampil bila akses ini aktif. */ orRead?: keyof typeof READ; short?: string }
 /** roleTitle: judul kategori mengikuti role yang aktif (mis. Production, Store, Purchasing). */
 export interface NavSection { title: string; items: NavItem[]; /** Tertutup saat pertama dibuka (menu yang jarang dipakai). */ closed?: boolean; roleTitle?: Partial<Record<Role, string>> }
 
@@ -37,9 +37,8 @@ export const NAV: NavSection[] = [
     { to: '/stock/adjustments', label: 'Koreksi Stok', icon: MinusCircle, read: 'so' },
   ] },
   { title: 'US Component', items: [
-    { to: '/us', label: 'US Component Monitoring', icon: Plane, read: 'us', short: 'US' },
+    { to: '/us', label: 'US Component & Production Monitoring', icon: Plane, read: 'us', orRead: 'jo', short: 'US' },
     { to: '/jo', label: 'Job Order (AT-009)', icon: Wrench, read: 'jo' },
-    { to: '/production', label: 'Monitoring Produksi', icon: Factory, read: 'jo' },
   ] },
   { title: 'Quality System', items: [
     { to: '/quality/authorization', label: 'Authorized Personnel (CS & Insp)', icon: BadgeCheck, read: 'qs' },
@@ -74,7 +73,7 @@ export const NAV_MM: NavSection[] = [
   { title: 'Material & Stok', items: [item('/mt'), item('/picklists'), item('/stock'), item('/ledger'), item('/stock/opening'), item('/stock/adjustments')] },
   { title: 'Penerimaan & Pengiriman', items: [item('/receiving'), item('/pdr'), item('/delivery')] },
   { title: 'Purchasing', items: [item('/purchasing/po'), item('/purchasing/ro'), item('/purchasing/exim', Ship), item('/purchasing/stock-prices')] },
-  { title: 'Produksi', items: [item('/jo', Hammer), item('/us'), item('/production')] },
+  { title: 'Produksi', items: [item('/jo', Hammer), item('/us')] },
   { title: 'Sales', items: section('Sales') },
   { title: 'Quality System', items: section('Quality System'), closed: true },
   { title: 'Master Data', items: section('Master Data'), closed: true },

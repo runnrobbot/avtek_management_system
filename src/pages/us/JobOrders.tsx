@@ -89,6 +89,7 @@ type RnLine = Pick<RnItem, 'id' | 'line_no' | 'part_number_id' | 'pn' | 'descrip
 type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer' | 'capability' | 'manual_ref' | 'shop' | 'mh_plan' | 'mh_actual'>
 /** ADD. ISIAN FIELD JO (tidak dicetak). */
 const JO_EXTRA: ExtraField[] = [
+  { key: 'pic_sales', label: 'PIC Sales', hint: 'Tampil di daftar US Component & Production Monitoring.' }, { key: 'pic_shop', label: 'PIC Shop', hint: 'Tampil di daftar US Component & Production Monitoring.' },
   { key: 'capability', label: 'Capability', type: 'select', options: ['Cap Civil', 'Cap Military', 'No Cap'], hint: 'Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.' }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
   // Shop: pilihan baku (Firman 19 Des), tetap dapat diketik bila ada kategori baru
   { key: 'shop_name', label: 'Shop', type: 'combo', required: true, options: ['PROPELLER', 'ACCESSORIES', 'INSTRUMENT', 'AVIONIC', 'WHEEL', 'BRAKE'], hint: 'Pilih dari daftar atau ketik bila kategori belum ada.' }, { key: 'scope', label: 'Scope' },
@@ -121,7 +122,7 @@ function JoForm() {
   const types = JO_TYPES.filter((t) => JO_HANGAR_TYPES.includes(t.value) === isHangar)
   const [err, setErr] = useState<string | null>(null)
   const [ac, setAc] = useState({ ac_reg: '', msn: '', ac_hours: '' })
-  const [ex, setEx] = useState<Record<string, string>>({ capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '' })
+  const [ex, setEx] = useState<Record<string, string>>({ pic_sales: '', pic_shop: '', capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '' })
   // item & komponen RN terpilih
   const rnData = useAsync(async () => {
     if (!rnId) return null

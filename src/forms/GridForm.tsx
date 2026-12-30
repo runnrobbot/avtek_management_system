@@ -23,6 +23,7 @@ export interface Spec {
   padLeft?: Record<string, number>     // px tambahan padding kiri sel (mis. menggeser titik tengah teks rata tengah)
   valign?: Record<string, 'top' | 'bottom'>   // perataan vertikal sel (bawaan: tengah)
   nudge?: Record<string, number>       // px: geser teks sel ke bawah (+) / atas (−) tanpa mengubah tinggi baris & garis
+  scale?: Record<string, number>       // pengali ukuran huruf label sel supaya huruf kapital muat di kotaknya (cetakan huruf kapital, Firman 30 Des)
   codeUp?: number                      // px (sebelum zoom): naikkan teks "Form AT-xxx" di bawah form (baris kosong terakhir template)
   itemSpan?: string[]                  // kolom item yang digabung ke bawah untuk baris berurutan dengan `_pkg` sama (harga paket RO); teks dari baris pertama di halaman itu
 }
@@ -74,7 +75,7 @@ export function pageZoom(key: Spec['key'], fixed: boolean) {
   return Math.round(z * 1000) / 1000
 }
 
-const OV_LH = 1.18, OV_CW = 0.45   // lebar rata-rata huruf Calibri ≈ 0,44 em (diukur di Chrome) + sedikit cadangan
+const OV_LH = 1.18, OV_CW = 0.52   // lebar rata-rata huruf KAPITAL Calibri ≈ 0,48 em (diukur di Chrome) + sedikit cadangan (cetakan huruf kapital sejak 30 Des)
 const OV_MIN = 9                    // huruf overlay terkecil saat dirapatkan agar tetap satu halaman
 const indentOf = (s: string) => (/^\s*[a-z][.)]\s/.test(s) ? 14 : 0)
 /** Perkiraan jumlah baris teks terbungkus pada area overlay (lebar w px, huruf fs px). */
@@ -205,6 +206,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         const st = { ...sty(c.s) }
         if (wideCs) { const last = byRC[tr + ',' + (ci + wideCs - 1)]; if (last) st.borderRight = sty(last.s).borderRight }
         if (centered) st.textAlign = 'center'
+        if (itemIdx === undefined && spec.scale?.[c.a]) st.fontSize = `${(parseFloat(String(st.fontSize)) * spec.scale[c.a]).toFixed(1)}px`
         if (itemIdx === undefined && spec.padLeft?.[c.a]) st.paddingLeft = 3 + spec.padLeft[c.a]
         if (itemIdx === undefined && spec.valign?.[c.a]) { st.verticalAlign = spec.valign[c.a]; if (spec.valign[c.a] === 'bottom') st.paddingBottom = 2 }
         if (itemIdx !== undefined) { st.whiteSpace = 'pre-wrap'; st.wordBreak = 'break-word'; st.overflow = 'hidden' }

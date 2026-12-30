@@ -73,7 +73,7 @@
 @page { size: A4; margin: 0; }
 @page fixedform { size: A4; margin: 0; }
 @page landscapeform { size: A4 landscape; margin: 0; }   /* PDF data Exim */
-.exim-measure { position: absolute; left: -9999px; top: 0; visibility: hidden; font-family: Arial, 'Liberation Sans', Helvetica, sans-serif; }
+.exim-measure { position: absolute; left: -9999px; top: 0; visibility: hidden; text-transform: uppercase; font-family: Arial, 'Liberation Sans', Helvetica, sans-serif; }
 @media print {
   body.printing > *:not(.print-root) { display: none !important; }
   body.printing .print-root { display: block; }

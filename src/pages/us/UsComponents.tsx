@@ -30,14 +30,18 @@ function stageTotal(stages: Record<string, StageMh>, key: 'plan' | 'actual'): nu
   return v.length ? Math.round(v.reduce<number>((a, x) => a + Number(x), 0) * 100) / 100 : null
 }
 
+type UsJo = { jo_no: string; pic_sales: string; pic_shop: string } | null
 const SEARCH = ['description', 'pn', 'sn', 'customer_name', 'customer_wo']
 
-function UsList() {
+/** Tab Komponen pada halaman US Component & Production Monitoring. */
+export function UsList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const [report, setReport] = useState(false)
   const [status, setStatus] = useState(sp.get('status') ?? ''); const [svc, setSvc] = useState(''); const cats = useProgressCategories()
-  const t = useServerTable<UsComponent & { job_orders: { jo_no: string } | null }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no)', searchCols: SEARCH, eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
-  const cols: Column<UsComponent & { job_orders: { jo_no: string } | null }>[] = [
+  const t = useServerTable<UsComponent & { job_orders: UsJo }>({ table: 'us_components', select: '*, job_orders!jo_id(jo_no, pic_sales, pic_shop)', searchCols: SEARCH, eq: { status, svc }, defaultSort: { col: 'received_date', asc: false } })
+  const cols: Column<UsComponent & { job_orders: UsJo }>[] = [
     { key: 'desc', header: 'Komponen', mobile: 'title', cell: (c) => <><b>{c.description}</b><span className="block font-mono text-[11.5px] text-ink-500">{c.pn} · SN {c.sn || '-'}</span></> },
+    { key: 'ps', header: 'PIC Sales', cell: (c) => c.job_orders?.pic_sales || '-' },
+    { key: 'pp', header: 'PIC Shop', cell: (c) => c.job_orders?.pic_shop || '-' },
     { key: 'date', header: 'Masuk', sortKey: 'received_date', cell: (c) => fmtDate(c.received_date) },
     { key: 'cust', header: 'Customer', cell: (c) => <>{c.customer_name}</> },
     { key: 'jo', header: 'Job No.', cell: (c) => c.job_orders?.jo_no ?? <Badge tone="amber">Belum ada JO</Badge> },
@@ -49,21 +53,18 @@ function UsList() {
   ]
   return (
     <>
-      <PageHeader title="US Component Monitoring" crumbs={[{ label: 'US Component' }]} subtitle="Komponen unserviceable milik customer — monitoring tersendiri, tidak menambah stok Inventory Material. Entri terbentuk dari Receiving Notice sumber US."
-        actions={<><Button v="secondary" icon={Download} onClick={() => setReport(true)}>Unduh laporan</Button>
-          {canDo(role, 'rn.create') && <Button icon={Plus} onClick={() => nav('/receiving/new?source=US')}>Terima komponen (RN US)</Button>}</>} />
-      <PageBody>
         <Card pad={false}>
           <Toolbar>
             <SearchInput value={t.search} onChange={t.setSearch} placeholder="Komponen, PN, SN, customer, WO" />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: usStatusLabel(s) }))} />
             <FilterSelect label="SVC" value={svc} onChange={setSvc} options={['Not Assessed', 'SVC', 'U/S', 'RAI'].map((s) => ({ value: s, label: svcLabel(s) }))} />
+            <Button v="secondary" icon={Download} onClick={() => setReport(true)}>Unduh laporan</Button>
+            {canDo(role, 'rn.create') && <Button icon={Plus} onClick={() => nav('/receiving/new?source=US')}>Terima komponen (RN US)</Button>}
           </Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(c) => nav(`/us/${c.id}`)} empty={<EmptyState icon={Plane} title="Belum ada US Component" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
         {report && <UsReportModal onClose={() => setReport(false)} search={t.search} searchCols={SEARCH} status={status} svc={svc} cats={cats} />}
-      </PageBody>
     </>
   )
 }
@@ -160,7 +161,7 @@ function UsDetail() {
               <Field label="Man hours actual (total)" hint={autoMh === null ? 'Otomatis bila actual per tahap diisi.' : autoMh !== Number(c.mh_actual) ? `Otomatis dari actual per tahap. Tersimpan sebelumnya: ${c.mh_actual}.` : 'Otomatis dari actual per tahap.'}>{(fid) => <NumberInput id={fid} readOnly={autoMh !== null} className={autoMh !== null ? 'bg-ink-50' : undefined} value={mhActual} onChange={(n) => setPg({ ...pg, mh_actual: n })} />}</Field>
             </div>}
           </div>
-          <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, Monitoring Produksi, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
+          <Field label="Remarks PPIC (rapat produksi)" hint="Tampil di daftar, tab Progress komponen, dan laporan.">{(fid) => <textarea id={fid} className="input min-h-16" value={pg.note} onChange={(e) => setPg({ ...pg, note: e.target.value })} />}</Field>
           {done ? <Alert kind="info">Hasil SVC sudah dicatat: progress dan man-hours terkunci. Yang dapat diubah hanya status, Target SVC, dan remarks. Selama WPT, DO ditahan; ubah ke WSP atau Completed setelah pembayaran diterima.</Alert> : <>
           <Field label="Jenis komponen" hint={cats.error ? cats.error.message : 'Menentukan bobot % tiap tahap (diatur Maintenance Manager). Belum dipilih = rata-rata 9 tahap.'}>{(fid) =>
             <CategorySelect id={fid} value={pg.cat} onChange={(v) => setPg({ ...pg, cat: v })} list={cats.list} />}</Field>
@@ -192,5 +193,5 @@ function UsDetail() {
 }
 
 export default function UsComponents() {
-  return <Routes><Route index element={<UsList />} /><Route path=":id" element={<UsDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
+  return <Routes><Route path=":id" element={<UsDetail />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

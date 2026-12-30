@@ -36,7 +36,7 @@ export default function ProgressWeights() {
         subtitle="Bobot % tiap tahap produksi per jenis komponen. Progress komponen = Σ (% tahap × bobot). PPIC memilih jenis komponen di Update progress; tanpa jenis = rata-rata 9 tahap."
         actions={<Button icon={Plus} onClick={() => edit(null)}>Tambah jenis</Button>} />
       <PageBody>
-        <Alert kind="info" title="Perubahan langsung berlaku">Mengubah bobot langsung menghitung ulang progress semua komponen dengan jenis tersebut (termasuk Monitoring Produksi) dan tercatat di Audit Trail. Jenis yang tidak dipakai lagi dinonaktifkan; komponen yang sudah memakainya tetap dihitung dengan bobotnya.</Alert>
+        <Alert kind="info" title="Perubahan langsung berlaku">Mengubah bobot langsung menghitung ulang progress semua komponen dengan jenis tersebut (termasuk US Component & Production Monitoring) dan tercatat di Audit Trail. Jenis yang tidak dipakai lagi dinonaktifkan; komponen yang sudah memakainya tetap dihitung dengan bobotnya.</Alert>
         <Card pad={false}>
           {cats.error ? <ErrorState error={cats.error} retry={cats.reload} /> : cats.loading && !cats.data ? <Skeleton rows={6} /> : !list.length ? <EmptyState icon={Gauge} title="Belum ada jenis komponen" /> : (
             <div className="overflow-x-auto">

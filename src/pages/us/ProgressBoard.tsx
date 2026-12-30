@@ -32,6 +32,8 @@ export function ProgressBoard() {
   const avg = rows.length ? Math.round((rows.reduce((n, r) => n + Number(r.pct), 0) / rows.length) * 10) / 10 : 0
   const cols: Column<ProductionProgress>[] = [
     { key: 'comp', header: 'Komponen', mobile: 'title', cell: (r) => <><b>{r.description || r.pn}</b><span className="block font-mono text-[11.5px] text-ink-500">{r.pn} · SN {r.sn || '-'}</span></> },
+    { key: 'ps', header: 'PIC Sales', cell: (r) => r.pic_sales || '-' },
+    { key: 'pp', header: 'PIC Shop', cell: (r) => r.pic_shop || '-' },
     { key: 'cust', header: 'Customer · Job', cell: (r) => <>{r.customer || '-'}<span className="block font-mono text-[11.5px] text-ink-500">{r.job_no || 'Belum ada JO'}</span></> },
     { key: 'st', header: 'Status', cell: (r) => <span className="flex flex-col items-start gap-1"><Badge>{r.status}</Badge><Badge tone={r.kind === 'us' ? 'brand' : 'neutral'}>{KIND[r.kind]}</Badge></span> },
     { key: 'pct', header: 'Progress', cell: (r) => <div className="min-w-44"><PctBar pct={Number(r.pct)} label={r.description} /><span className="mt-0.5 block text-[11.5px] text-ink-500">{r.category_name ? `Bobot ${r.category_name}` : 'Rata-rata (jenis belum dipilih)'}</span></div> },

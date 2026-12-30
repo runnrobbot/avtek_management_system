@@ -50,7 +50,7 @@ function NavListMM({ onNavigate, resets }: { onNavigate?: () => void; resets: nu
   return (
     <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
       {NAV_MM.map((s) => {
-        const items = s.items.filter((i) => canRead(role, i.read, pages))
+        const items = s.items.filter((i) => (canRead(role, i.read, pages) || (!!i.orRead && canRead(role, i.orRead, pages))))
         if (!items.length) return null
         const single = s.title === 'Ringkasan'; const shown = single || isOpen(s)
         return (
@@ -89,7 +89,7 @@ function NavList({ compact, onNavigate, resets }: { compact?: boolean; onNavigat
   return (
     <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 pb-6 [scrollbar-color:var(--color-ink-700)_transparent] [scrollbar-width:thin]">
       {(role === 'maintenance_manager' ? NAV_MM : NAV).map((s) => {
-        const items = s.items.filter((i) => canRead(role, i.read, pages))
+        const items = s.items.filter((i) => (canRead(role, i.read, pages) || (!!i.orRead && canRead(role, i.orRead, pages))))
         if (!items.length) return null
         return (
           <div key={s.title}>
@@ -161,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const resets = useResetCount(role === 'maintenance_manager')
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
   useEffect(() => { setMobileOpen(false) }, [loc.pathname])
-  const tabs = MOBILE_TABS().filter((i) => canRead(role, i.read, pages))
+  const tabs = MOBILE_TABS().filter((i) => (canRead(role, i.read, pages) || (!!i.orRead && canRead(role, i.orRead, pages))))
   return (
     <div className="flex min-h-dvh">
       {/* sidebar desktop (lg+) */}

@@ -29,7 +29,7 @@ export const MT_ROWS = 12
 /** Label header MT dengan lebar tetap agar titik dua sejajar. */
 /** Area tanda tangan digital (kosong bila pemegang akun belum mengatur tanda tangan di Profil). */
 const Sig = ({ src, h }: { src?: string | null; h: number }) => <div style={{ height: h, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>{src ? <img src={src} alt="" style={{ maxHeight: h - 2, maxWidth: '90%' }} /> : null}</div>
-const lbl = (t: string, w = 84) => <><span style={{ display: 'inline-block', width: w }}>{t}</span>:&nbsp;&nbsp;</>
+const lbl = (t: string, w = 98) => <><span style={{ display: 'inline-block', width: w }}>{t}</span>:&nbsp;&nbsp;</>
 /** Qty beserta UOM; kosong bila qty belum ada (sebelum stock check). */
 const withUom = (n: number | null, uom: string) => (n == null ? '' : `${n} ${uom}`.trim())
 export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: number }) {
@@ -92,7 +92,7 @@ export function PLDoc({ d, page, pages }: { d: PLPrint; page: number; pages: num
 export function Paper({ page, preview, idx, total, mark, code }: { page: DocPage; preview?: boolean; idx: number; total: number; mark?: string; code?: string }) {
   const m = page.margins
   return (
-    <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
+    <section className="paper" data-form={page.key} style={{ width: '210mm', height: '297mm', padding: `${m.t * 96}px ${m.r * 96}px ${m.b * 96}px ${m.l * 96}px`, boxSizing: 'border-box', background: '#fff', overflow: 'hidden', textTransform: 'uppercase', boxShadow: preview ? '0 1px 6px rgba(0,0,0,.25)' : undefined, position: 'relative' }}>
       {/* isi form di tengah area cetak (lebar sisa dibagi rata kiri-kanan) */}
       <div style={{ zoom: page.zoom, width: 'fit-content', margin: '0 auto' }}>{page.node}
         {code && page.codeAtBox && <div style={{ fontFamily: F, fontSize: `${8 / page.zoom}pt`, color: '#000', marginTop: 4 - (page.codeUp ?? 0) / page.zoom, textAlign: 'left' }}>Form {code}</div>}</div>

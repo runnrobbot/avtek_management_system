@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { configProblem } from '@/lib/supabase'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
@@ -54,9 +54,9 @@ const QualityRegister = lazy(() => import('@/pages/quality/QualityRegister'))
 const PdrPages = lazy(() => import('@/pages/quality/Pdr'))
 
 /** Penjaga rute: tampilan saja. Data tetap dilindungi RLS bila rute dibuka langsung. */
-function Guard({ read, allow = true, children }: { read: keyof typeof READ; allow?: boolean; children: ReactNode }) {
+function Guard({ read, orRead, allow = true, children }: { read: keyof typeof READ; orRead?: keyof typeof READ; allow?: boolean; children: ReactNode }) {
   const { role, pages } = useAuth()
-  if (allow && canRead(role, read, pages)) return <>{children}</>
+  if (allow && (canRead(role, read, pages) || (orRead && canRead(role, orRead, pages)))) return <>{children}</>
   return <PageBody><StatusPage code={403}>{`Role ${role ? ROLE_LABEL[role] : '-'} tidak memiliki akses ke halaman ini, atau halamannya dinonaktifkan Maintenance Manager. Hubungi Maintenance Manager bila Anda memerlukan akses.`}</StatusPage></PageBody>
 }
 
@@ -104,9 +104,10 @@ function Gate() {
           <Route path="/stock/adjustments" element={g('so', <StockAdjustments />)} />
           <Route path="/stock/:pnId" element={g('stock', <Stock />)} />
           <Route path="/ledger" element={g('ledger', <Ledger />)} />
+          <Route path="/us" element={<Guard read="us" orRead="jo"><ProductionMonitor /></Guard>} />
           <Route path="/us/*" element={g('us', <UsComponents />)} />
           <Route path="/jo/*" element={g('jo', <JobOrders />)} />
-          <Route path="/production" element={g('jo', <ProductionMonitor />)} />
+          <Route path="/production" element={<Navigate to="/us?tab=jo" replace />} />
           <Route path="/pdr/*" element={g('pdr', <PdrPages />)} />
           <Route path="/quality/:reg" element={g('qs', <QualityRegister />)} />
           <Route path="/reports" element={g('admin', <Reports />)} />

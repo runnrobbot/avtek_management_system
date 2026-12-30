@@ -14,6 +14,7 @@ export const RN_SPEC: Spec = { key: 'RN', data: ['L2', 'L8:L12', 'A16:P20', 'A23
   merge: Object.fromEntries([14, 16, 17, 18, 19, 20].map((r) => [`K${r}`, `K${r}:L${r}`])),
   add: { M14: { like: 'K14', to: 'N15', t: 'Qty' }, ...Object.fromEntries([16, 17, 18, 19, 20].map((r) => [`M${r}`, { like: `K${r}`, to: `N${r}` }])) },
   fit: [...[16, 17, 18, 19, 20].flatMap((r) => [`K${r}`, `M${r}`]), 'J30', 'L8', 'L9', 'L11'],
+  scale: { K14: 0.85, M22: 0.9, D22: 0.9, E27: 0.9, O27: 0.9, B29: 0.72, J29: 0.72 },
   codeUp: 40 }   // "Form AT-008-R2 (Dec 16,2026)" menempel tepat di bawah garis kotak form (Firman 18 Des)
 export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   // (7) label "Date" menjadi "Date RN" (tanggal RN diterbitkan)
@@ -38,7 +39,7 @@ export const DO_SPEC: Spec = { key: 'DO', data: ['B7:B10', 'F7:F10', 'B13:H24', 
   // blok tanda tangan: Shipped by (kotak kiri B–D) dan Received by (kotak kanan E–H) rata tengah di kotaknya
   // E39:G39 digabung: "Date : <tanggal diterima customer>" di atas Received by
   merge: { ...Object.fromEntries([40, 46, 47, 48].flatMap((r) => [[`B${r}`, `B${r}:D${r}`], [`E${r}`, `E${r}:H${r}`]])), E39: 'E39:G39' },
-  center: [40, 46, 47, 48].flatMap((r) => [`B${r}`, `E${r}`]), codeUp: 20 }
+  center: [40, 46, 47, 48].flatMap((r) => [`B${r}`, `E${r}`]), scale: { B25: 0.85, E32: 0.85 }, codeUp: 20 }
 const yesNo = (v: boolean) => `${v ? '☑' : '☐'} Yes      ${v ? '☐' : '☑'} No`
 export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
   const c: Record<string, string> = { B7: '2.      Deliver To : ' + (p.toLines[0] || ''), B8: p.toLines[1] || '', B9: p.toLines[2] || '', B10: p.toLines[3] || '', F7: ': ' + (p.yourRef || '-'), F8: ': ' + (p.yourRefDate ? fdate(p.yourRefDate, 'dd mmmm yyyy') : '-'), F9: ': ' + (p.ourRef || '-'), F10: ': ' + (p.ourRefDate ? fdate(p.ourRefDate, 'dd mmmm yyyy') : '-'), B46: '  ' + p.shippedBy, E46: p.receivedBy, E39: 'Date : ' + (p.receivedDate ? fdate(p.receivedDate, 'dd mmmm yyyy') : ''), B39: '  Date : ' + fdate(p.date, 'dd mmmm yyyy') }
@@ -54,6 +55,7 @@ export interface JOPrint { no: string; issuedBy: string; issuedSig?: string | nu
 export const JO_SPEC: Spec = { key: 'JO', data: ['L2:L7', 'F5:F8', 'I5:I7', 'F10', 'D12'], logo: 'Picture 1', textBoxes: ['TextBox 2'], fit: ['L2', 'L4', 'F5', 'F6', 'F7', 'I7', 'L7'], images: { issuedSig: { from: 'B14', to: 'E14', dx: 18, h: 42 } },   // di ruang kosong antara Issued by dan nama, satu titik tengah dengan keduanya (padLeft 36 / 2)
   // Issued by / nama / PPIC rata tengah dengan patokan "Date : 18 Dec 2026" di atasnya (Firman 18 Des); nama penerbit menempel ke bawah barisnya
   merge: { B13: 'B13:E13', B14: 'B14:E14', B15: 'B15:E15' }, center: ['B13', 'B14', 'B15'], padLeft: { B13: 36, B14: 36, B15: 36 }, valign: { B14: 'bottom' }, nudge: { B14: 9 },
+  scale: { B5: 0.9, B10: 0.9 },
   codeUp: 40 }   // "Form AT-009 R1 (23 Oct 2026)" menempel di bawah garis kotak form, mulai dari pojok kiri (Firman 21 Des)
 export const bindJO = (p: JOPrint): { bound: Bound; pages: number } => ({ pages: 1, bound: { items: [], cells: { B14: '  ' + p.issuedBy, L2: p.no, L3: fdate(p.ecd, 'd mmm yyyy'), L4: p.customer, L5: p.sn, L6: p.qty, F5: p.custRo, F6: p.amend, I5: p.part, I6: p.pn, F7: p.acReg, I7: p.msn, L7: p.acHours, F8: p.main, F10: p.add, D12: fdate(p.date, 'd mmm yyyy') }, images: { issuedSig: p.issuedSig } } })
 
@@ -82,7 +84,8 @@ export interface ROPrint { signerName: string; signerTitle: string; no: string; 
    (urutan contoh RO.034.11.2026, Firman 22 Des; layoutPatch roTotals5). Harga paket: item rincian tanpa nomor, harga item utama digabung setinggi paket. */
 export const RO_SPEC: Spec = { key: 'RO', data: ['I4:I6', 'B14:B19', 'D14:D19', 'H14:H19', 'A22:I22', 'A27:I36', 'A38:A40', 'I37:I41'], items: { first: 27, last: 36, mode: 'grow', styleRow: 27 }, head: [24, 25], logo: 'Picture 2', overlays: { comments: { from: 'A38', to: 'D41', font: 11, grow: true } }, itemSpan: ['H', 'I'],
   // Pak Donny (22 Des): nama vendor panjang memakai kolom B–C dan dibungkus bila masih panjang, tidak menimpa Bill To (tidak saling menimpa); Comments memanjang sesuai isi (EO, referensi tambahan)
-  merge: Object.fromEntries([14, 15, 16, 17, 18, 19].map((r) => [`B${r}`, `B${r}:C${r}`])), fit: [14, 15, 16, 17, 18, 19].map((r) => `B${r}`) }
+  merge: Object.fromEntries([14, 15, 16, 17, 18, 19].map((r) => [`B${r}`, `B${r}:C${r}`])), fit: [14, 15, 16, 17, 18, 19].map((r) => `B${r}`),
+  scale: { A21: 0.88, C24: 0.86, D24: 0.86 } }
 const pctTxt = (n: number) => String(Number(n)).replace('.', ',')
 export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   const t = roTotals(p.items.map((i) => ({ qty: i.qty, unit_price: i.price })), p.vatRate, p.discount); const cur = p.cur || 'IDR'
@@ -183,7 +186,7 @@ const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B
    Total = Sub Total + VAT (I30). Lead Time memakai kolom tat; Cond memakai quotation_items.cond. */
 export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string; pn: string; qty: number; uom: string; cond: string; unitPrice: number; lead: string; note?: string; section?: string }[] }
 // Tabel item SQ: Lead Time (J) dan Remarks (K) kolom terpisah bersebelahan (layout dipecah di layoutPatch.ts); fit = header dikecilkan bila tidak muat
-export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23', 'K23'], data: ['C14:C20', 'J15:J20', 'B24:K27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'K22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'K45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'K41' } } }
+export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23'], scale: { K23: 0.75 }, data: ['C14:C20', 'J15:J20', 'B24:K27', 'B29:B32', 'I28:I30', 'C42'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'K22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'K45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'K41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
