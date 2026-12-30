@@ -30,6 +30,8 @@ export const MT_ROWS = 12
 /** Area tanda tangan digital (kosong bila pemegang akun belum mengatur tanda tangan di Profil). */
 const Sig = ({ src, h }: { src?: string | null; h: number }) => <div style={{ height: h, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>{src ? <img src={src} alt="" style={{ maxHeight: h - 2, maxWidth: '90%' }} /> : null}</div>
 const lbl = (t: string, w = 84) => <><span style={{ display: 'inline-block', width: w }}>{t}</span>:&nbsp;&nbsp;</>
+/** Qty beserta UOM; kosong bila qty belum ada (sebelum stock check). */
+const withUom = (n: number | null, uom: string) => (n == null ? '' : `${n} ${uom}`.trim())
 export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: number }) {
   const items = d.items.slice(page * MT_ROWS, (page + 1) * MT_ROWS)
   const rows = [...items, ...Array.from({ length: Math.max(0, (pages === 1 ? 3 : MT_ROWS) - items.length) }, () => null)]
@@ -47,8 +49,8 @@ export function MTDoc({ d, page, pages }: { d: MTPrint; page: number; pages: num
         <tr><Box style={{ wordBreak: 'break-word' }}>{lbl('4. JO / WO')}<b>{d.jo}</b>{d.wo ? <> &nbsp;/&nbsp; <b>{d.wo}</b></> : null}</Box><Box>{lbl('8. ECD', 92)}<b>{fdate(d.ecd, 'dd mmmm yyyy')}</b></Box></tr>
       </tbody></table>
       <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: 0 }}>
-        <thead><tr>{th(9, 'No.', '5%')}{th(10, 'Description', '19%')}{th(11, 'P/N', '15%')}{th(12, 'Alt. Part Number', '15%')}{th(13, 'S/N', '10%')}{th(14, 'Qty Request', '7%')}{th(15, 'Qty Issued', '7%')}{th(16, 'Qty Balance', '7%')}{th(17, 'Remarks', '15%')}</tr></thead>
-        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.pn}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.alt}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i?.qty}</Box><Box style={{ textAlign: 'center' }}>{i?.issued ?? ''}</Box><Box style={{ textAlign: 'center' }}>{i?.bal ?? ''}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
+        <thead><tr>{th(9, 'No.', '5%')}{th(10, 'Description', '19%')}{th(11, 'P/N', '15%')}{th(12, 'Alt. Part Number', '15%')}{th(13, 'S/N', '7%')}{th(14, 'Qty Request', '8%')}{th(15, 'Qty Issued', '8%')}{th(16, 'Qty Balance', '8%')}{th(17, 'Remarks', '15%')}</tr></thead>
+        <tbody>{rows.map((i, k) => <tr key={k} style={{ height: 24 }}><Box style={{ textAlign: 'center' }}>{i ? page * MT_ROWS + k + 1 : ''}</Box><Box>{i?.desc}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.pn}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.alt}</Box><Box style={{ wordBreak: 'break-all' }}>{i?.sn}</Box><Box style={{ textAlign: 'center' }}>{i && withUom(i.qty, i.uom)}</Box><Box style={{ textAlign: 'center' }}>{i && withUom(i.issued, i.uom)}</Box><Box style={{ textAlign: 'center' }}>{i && withUom(i.bal, i.uom)}</Box><Box>{i?.remarks}</Box></tr>)}</tbody>
       </table>
       {last && <table style={{ width: '100%', borderCollapse: 'collapse' }}><tbody><tr style={{ height: 96 }}>
         <td style={{ border: bd, borderTop: 0, width: '33%', padding: 6, fontSize: 11, textAlign: 'center', verticalAlign: 'top' }}>Requested by,<Sig src={d.requestedSig} h={52} /><div style={{ textAlign: 'center' }}>({d.requestedBy || '……………………'})</div></td>

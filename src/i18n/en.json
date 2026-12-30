@@ -188,6 +188,7 @@
 "Baris {0}: PN wajib dari Master Part Number.": "Row {0}: PN must be from Master Part Number.",
 "Baris {0}: PN wajib dipilih dari Master Part Number.": "Row {0}: PN must be selected from Master Part Number.",
 "Baris {0}: PN wajib dipilih dari Master Part Number. PN baru didaftarkan Engineering.": "Row {0}: PN must be selected from Master Part Number. New PNs are registered by Engineering.",
+"Baris {0}: Remarks wajib diisi.": "Row {0}: Remarks is required.",
 "Baris {0}: PN {1} berstatus Inactive.": "Row {0}: PN {1} is Inactive.",
 "Baris {0}: PN {1} duplikat di file.": "Row {0}: PN {1} is duplicated in the file.",
 "Baris {0}: PN, Description, Qty > 0, dan harga ≥ 0 wajib diisi.": "Row {0}: PN, Description, Qty > 0, and price ≥ 0 are required.",

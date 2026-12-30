@@ -83,6 +83,8 @@ export default function MtForm() {
     if (!lock && unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.')
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
+    const noRem = lines.findIndex((l) => !l.remarks.trim())
+    if (noRem >= 0) return setErr(`Baris ${noRem + 1}: Remarks wajib diisi.`)
     try {
       const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, requirement_other: requirement === 'Others' ? reqOther.trim() : '', ...hd, unit_code: lock ?? unit, jo_id: jo?.id ?? null, ecd: ecd || null },
         p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id, uom: l.uom || l.pn!.uom }), qty: l.qty, remarks: l.remarks })) })
@@ -131,19 +133,19 @@ export default function MtForm() {
                   <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                     {l.newPn ? <>
                       <Field label={`${i + 1}. PN baru`} required hint="Belum ada di Master; diverifikasi Engineering" className="sm:col-span-3 lg:col-span-3">{(id) => <input id={id} className="input font-mono" value={l.newPn!.pn} onChange={(e) => setL(i, { newPn: { ...l.newPn!, pn: e.target.value } })} />}</Field>
-                      <Field label="Description" required className="sm:col-span-3 lg:col-span-5">{(id) => <input id={id} className="input" value={l.newPn!.description} onChange={(e) => setL(i, { newPn: { ...l.newPn!, description: e.target.value } })} />}</Field>
-                      <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <UomInput id={id} value={l.newPn!.uom} onChange={(v) => setL(i, { newPn: { ...l.newPn!, uom: v } })} />}</Field>
+                      <Field label="Description" required className="sm:col-span-3 lg:col-span-4">{(id) => <input id={id} className="input" value={l.newPn!.description} onChange={(e) => setL(i, { newPn: { ...l.newPn!, description: e.target.value } })} />}</Field>
+                      <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.newPn!.uom} onChange={(v) => setL(i, { newPn: { ...l.newPn!, uom: v } })} />}</Field>
                     </> : <>
-                      <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-5">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} onRequestNew={(q) => setL(i, { pn: null, avail: undefined, newPn: { ...blankPn(), pn: q.trim().toUpperCase() } })} />}</Field>
+                      <Field label={`${i + 1}. Part Number`} required className="sm:col-span-6 lg:col-span-4">{(id) => <PnPicker id={id} value={l.pn?.id ?? null} label={l.pn?.pn} onChange={(p) => void pickPn(i, p)} onRequestNew={(q) => setL(i, { pn: null, avail: undefined, newPn: { ...blankPn(), pn: q.trim().toUpperCase() } })} />}</Field>
                       <div className="text-[12px] text-ink-600 sm:col-span-4 lg:col-span-3 lg:pt-6">{l.pn ? <><b>{l.pn.description}</b><br />Stok bebas: <b className={l.avail === 0 ? 'text-signal-500' : 'text-emerald-700'}>{l.avail === undefined ? '…' : `${fmtQty(l.avail)} ${l.uom || l.pn.uom}`}</b></> : <span className="text-ink-400">Pilih PN</span>}</div>
-                      <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => { setL(i, { uom: v, avail: undefined }); if (l.pn) void loadAvail(i, l.pn, v) }} />}</Field>
+                      <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom} disabled={!l.pn} onChange={(v) => { setL(i, { uom: v, avail: undefined }); if (l.pn) void loadAvail(i, l.pn, v) }} />}</Field>
                     </>}
                     <Field label="Qty request" required className="sm:col-span-2 lg:col-span-1">{(id) => <NumberInput id={id} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                     <div className="flex flex-wrap items-end justify-end gap-1 sm:col-span-2 lg:col-span-2">
                       {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null, docs: [] })}>Pilih dari Master</Button>
                         : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}
                       {lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
-                    <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
+                    <Field label="17. Remarks" required className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
                     {l.newPn && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.newPn!.note} onChange={(e) => setL(i, { newPn: { ...l.newPn!, note: e.target.value } })} />}</Field>}
                     {l.newPn && <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>}
                     {l.newPn && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 sm:col-span-6 lg:col-span-12">PENDING: PN ini diajukan otomatis ke Engineering. Stock check Store baru bisa dilakukan setelah Engineering mendaftarkan PN ke Master.</p>}

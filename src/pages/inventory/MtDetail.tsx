@@ -102,6 +102,8 @@ export default function MtDetail() {
   const saveEdit = () => ed && void run(async () => {
     const bad = ed.items.find((x) => !x.part_number_id && !x.id)
     if (bad) throw new Error('Item baru wajib memilih PN dari Master Part Number.')
+    const noRem = ed.items.findIndex((x) => !x.remarks.trim())
+    if (noRem >= 0) throw new Error(`Baris ${noRem + 1}: Remarks wajib diisi.`)
     await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), uom: x.uom, qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
   const setEi = (k: string, p: Partial<EditItem>) => ed && setEd({ ...ed, items: ed.items.map((x) => (x.key === k ? { ...x, ...p } : x)) })
@@ -131,8 +133,8 @@ export default function MtDetail() {
 </> },
     { key: 'sn', header: 'S/N', cell: (i) => i.sn ? <span className="font-mono text-[12px]">{i.sn}</span> : '-' },
     { key: 'req', header: 'Qty request', align: 'right', cell: (i) => `${fmtQty(i.qty_request)} ${i.uom}` },
-    { key: 'stk', header: 'Qty balance (check)', align: 'right', cell: (i) => fmtQty(i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available)) },
-    { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => fmtQty(i.qty_available) },
+    { key: 'stk', header: 'Qty balance (check)', align: 'right', cell: (i) => i.qty_stock == null || i.qty_available == null ? fmtQty(null) : `${fmtQty(Math.max(0, i.qty_stock - i.qty_available))} ${i.uom}` },
+    { key: 'av', header: 'Tersedia (check)', align: 'right', cell: (i) => i.qty_available == null ? fmtQty(null) : `${fmtQty(i.qty_available)} ${i.uom}` },
     { key: 'need', header: 'Perlu beli', align: 'right', cell: (i) => i.qty_available === null ? '-' : fmtQty(purchaseNeed(i) + i.qty_ordered) },
     { key: 'ord', header: 'Dipesan / diterima', align: 'right', cell: (i) => `${fmtQty(i.qty_ordered)} / ${fmtQty(i.qty_received)}` },
     ...(usesPl ? [{ key: 'iss', header: 'Keluar (Pick List)', align: 'right', cell: (i) => fmtQty(i.qty_issued) } as Column<MtItem>,
@@ -263,10 +265,10 @@ export default function MtDetail() {
               <Field label={`${k + 1}. Part Number`} className="sm:col-span-6 lg:col-span-5">{(fid) => x.locked
                 ? <input id={fid} className="input font-mono" value={x.pn} disabled readOnly title="Sudah dikeluarkan / dipesan" />
                 : <PnPicker id={fid} value={x.part_number_id} label={x.pn || undefined} onChange={(pn: PartNumber | null) => setEi(x.key, { part_number_id: pn?.id ?? null, pn: pn?.pn ?? '', uom: pn?.uom ?? '', sn: '' })} />}</Field>
-              <Field label="UOM" className="sm:col-span-2 lg:col-span-1">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
+              <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
               <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setEi(x.key, { qty: n })} />}</Field>
-              <div className="flex justify-end sm:col-span-2 lg:col-span-4">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
-              <Field label="17. Remarks" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
+              <div className="flex justify-end sm:col-span-2 lg:col-span-3">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
+              <Field label="17. Remarks" required className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
           <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
             <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'remarks']} rule="required"

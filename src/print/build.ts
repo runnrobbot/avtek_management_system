@@ -100,7 +100,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       const jo = await mayRead<JobOrder>('job_orders', m.jo_id)
       const d: MTPrint = { date: m.mt_date, no: m.no, requirement: mtRequirementText(m), jo: jo?.jo_no ?? '', wo: m.header_wo ?? '', customer: m.header_customer, description: m.header_description, pn: m.header_pn, sn: m.header_sn, ecd: m.ecd ?? '', requestedBy: m.requested_by_name, storeKeeper: await personName(m.checked_by), approvedBy: m.stage !== 'Rejected' ? m.approved_by_name ?? undefined : undefined,
         requestedSig: await personSig(m.requested_by), storeSig: await personSig(m.checked_by), approvedSig: m.stage !== 'Rejected' && m.approved_at ? await personSig(m.approved_by) : null,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, issued: i.qty_available ?? null, bal: i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available), remarks: i.remarks })) }
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, alt: i.alt_pn, sn: i.sn, qty: i.qty_request, uom: i.uom, issued: i.qty_available ?? null, bal: i.qty_stock == null || i.qty_available == null ? null : Math.max(0, i.qty_stock - i.qty_available), remarks: i.remarks })) }
       // Kode form tetap "Form AT-011R2 (04 Dec 2026)", mulai dari pojok garis kotak form (Firman 21 Des; R2 sejak 22 Des)
       return { title: `Material Ticket ${m.no}`, code: printCode('mt'), fileName: file(FORM_CODE.mt, m.no), note: m.jo_id && !jo ? NO_JO : undefined, draft: m.stage === 'Cancelled' || m.stage === 'Rejected',
         pages: PAGES.mt(d) }
