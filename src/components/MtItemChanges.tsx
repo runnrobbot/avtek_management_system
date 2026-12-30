@@ -59,7 +59,7 @@ export function MtItemChanges({ m, items, onChanged }: { m: MaterialTicket; item
           <Field label="Qty pembelian (opsional)" hint={!it ? undefined : it.qty_ordered > 0
             ? `Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT (${fmtQty(needNow)} ${it.uom}; sudah dipesan ${fmtQty(it.qty_ordered)}), mis. MOQ vendor. Perlu approval Maintenance Manager.`
             : `Total qty yang dibeli untuk item ini (semua PO), bila melebihi kebutuhan pembelian MT (${fmtQty(needNow)} ${it.uom}), mis. MOQ vendor. Perlu approval Maintenance Manager.`}>{(fid) => <input id={fid} type="number" min={0} step="any" className="input" value={req.qty} onChange={(e) => setReq({ ...req, qty: e.target.value })} />}</Field>
-          <Field label="Alasan" required hint="Mis. PN interchangeable per IPC, MOQ vendor 10 EA. Alasan MOQ tercetak di Comments PO.">{(fid) => <textarea id={fid} className="input min-h-16" value={req.reason} onChange={(e) => setReq({ ...req, reason: e.target.value })} />}</Field>
+          <Field label="Alasan" required hint="Mis. PN interchangeable per IPC, MOQ vendor 10 EA.">{(fid) => <textarea id={fid} className="input min-h-16" value={req.reason} onChange={(e) => setReq({ ...req, reason: e.target.value })} />}</Field>
           {it && (it.qty_issued > 0 || it.qty_ordered > 0) && req.pn && <Alert kind="warn">Item ini sudah dikeluarkan / dipesan; PN tidak dapat diganti (batalkan PO terlebih dahulu).</Alert>}
         </div>}
       </Modal>

@@ -1,4 +1,13 @@
 {
+"Barang belum diterima seluruhnya": "Not all goods have been received",
+"Semua barang sudah diterima": "All goods have been received",
+"Open (belum selesai)": "Open (not completed)",
+"Open / Closed": "Open / Closed",
+"Daftar seri MT masih kosong: pemohon mengetik kode unit manual (2–5 huruf). Setelah seri pertama ditambahkan, pemohon MT sumber Production wajib memilih dari daftar.": "The MT series list is empty: requesters type the unit code manually (2–5 letters). After the first series is added, requesters of Production MTs must choose from the list.",
+"Mis. PN interchangeable per IPC, MOQ vendor 10 EA.": "E.g. PN interchangeable per IPC, vendor MOQ 10 EA.",
+"Pilihan dropdown Seri MT untuk sumber Production (mis. MT BRK, MT PRP). Sumber Store mengetik kodenya sendiri. Seri yang dinonaktifkan tidak bisa dipilih lagi, nomor lama tetap.": "MT Series dropdown options for the Production source (e.g. MT BRK, MT PRP). The Store source types its own code. Deactivated series can no longer be selected; existing numbers stay.",
+"Semua seri MT nonaktif: MT Repair dan Support dari Production tidak dapat dibuat sampai ada seri yang diaktifkan.": "All MT series are inactive: Repair and Support MTs from Production cannot be created until a series is activated.",
+"Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM.": "Change qty/price, delete items, or add items from an Approved MT. Qty above the MT need (MOQ) must be approved by the MM.",
 "(1) JO (manual, bila tidak ada di sistem)": "(1) JO (manual, if not in the system)",
 "A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.": "A/C Reg., MSN, and A/C Hours are printed on form AT-009; the other fields are not. Can be completed at any time; changes are recorded in the audit trail.",
 "Fungsi DO belum lengkap. Jalankan migration sebelumnya terlebih dahulu.": "The DO functions are incomplete. Run the earlier migrations first.",

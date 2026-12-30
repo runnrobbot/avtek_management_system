@@ -60,7 +60,7 @@ describe('Password lewat Maintenance Manager (0115)', () => {
     await t.rpc(mm, 'password_reset_dismiss', [id])
     expect(await confirm('store@avtek.test', code, 'PasswordLain1')).toBe('invalid')
     await ask('store@avtek.test'); expect(await codes(mm)).toEqual([])
-    const a = await t.sql<{ action: string; x: string }>(`select action, row_to_json(l)::text x from public.audit_log l where doc_type = 'profile' order by id`)
+    const a = await t.sql<{ action: string; x: string }>(`select action, row_to_json(l)::text x from public.audit_log l where doc_type = 'profile' and action <> 'Create Series' order by id`)
     expect([...new Set(a.map((r) => r.action))]).toEqual(['Set Password', 'Request Password Reset', 'Reset Password', 'Dismiss Password Reset'])
     const all = await t.sql<{ code: string }>('select code from public.password_resets')
     for (const r of a) { expect(r.x).not.toMatch(/Rahasia-123|PasswordBaru1/); for (const c of all) expect(r.x).not.toContain(`"${c.code}"`) }

@@ -443,7 +443,7 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     await t.rpc(u.store, 'mt_stock_check', [mt, []]); await t.rpc(u.maintenance_manager, 'mt_decide', [mt, 'Approved', ''])
     const [a1, a2] = await t.as<{ id: string }>(u.purchasing, 'select id from public.mt_items where mt_id = $1 order by line_no', [mt])
     // tanpa approval: kelebihan MOQ ditolak walau alasan diisi
-    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10 }]]), /alasan MOQ/)
+    await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10 }]]), /disetujui Maintenance Manager \(disetujui: 0\)/)
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10, moq_note: 'MOQ vendor 10 EA' }]]), /disetujui Maintenance Manager \(disetujui: 0\)/)
     await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 3, reason: 'x' }]), /tidak perlu pengajuan/)
     const ch = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 10, reason: 'MOQ vendor 10 EA' }])
@@ -453,9 +453,9 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     await t.rpc(u.maintenance_manager, 'mt_item_change_decide', [ch, 'Approved', ''])
     expect(await t.one(u.purchasing, 'select status, moq_extra::text from public.mt_item_changes c join public.mt_items i on i.id = c.mt_item_id where c.id = $1', [ch])).toEqual({ status: 'Approved', moq_extra: '7.000' })
     await fails(t.rpc(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 11, moq_note: 'MOQ' }]]), /disetujui: 7/)
-    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10, moq_note: 'MOQ vendor 10 EA' }, { mt_item_id: a2.id, qty: 2, moq_note: 'abaikan' }]])
+    const po = await t.rpc<string>(u.purchasing, 'po_create', [{ vendor_name: 'V MOQ' }, [{ mt_item_id: a1.id, qty: 10 }, { mt_item_id: a2.id, qty: 2 }]])   // 0143: tanpa alasan MOQ di PO
     expect(await t.as(u.purchasing, 'select qty::text, mt_qty::text, moq_note from public.po_items where po_id = $1 order by line_no', [po]))
-      .toEqual([{ qty: '10.000', mt_qty: '3.000', moq_note: 'MOQ vendor 10 EA' }, { qty: '2.000', mt_qty: '2.000', moq_note: '' }])
+      .toEqual([{ qty: '10.000', mt_qty: '3.000', moq_note: '' }, { qty: '2.000', mt_qty: '2.000', moq_note: '' }])
     expect(await t.as(u.purchasing, 'select qty_request::text, qty_ordered::text, moq_extra::text from public.mt_items where mt_id = $1 order by line_no', [mt]))
       .toEqual([{ qty_request: '3.000', qty_ordered: '3.000', moq_extra: '0.000' }, { qty_request: '2.000', qty_ordered: '2.000', moq_extra: '0.000' }])   // approval MOQ sekali pakai
     // MT yang sudah punya PO terkunci untuk edit; item yang sudah dipesan tidak dapat diganti PN
@@ -541,7 +541,7 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
     const moq = await t.rpc<string>(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 12, reason: 'MOQ vendor 12 EA' }])
     await t.rpc(u.maintenance_manager, 'mt_item_change_decide', [moq, 'Approved', ''])
     expect((await t.one<{ m: string }>(u.purchasing, 'select moq_extra::text m from public.mt_items where id = $1', [a1.id])).m).toBe('2.000')
-    await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 12, unit_price: 5, moq_note: 'MOQ 12' }, { id: i2.id, qty: 4, unit_price: 2 }]])
+    await t.rpc(u.purchasing, 'po_update', [po, {}, [{ id: i1.id, qty: 12, unit_price: 5 }, { id: i2.id, qty: 4, unit_price: 2 }]])
     expect(await ordered(a1.id)).toBe(10)
     await fails(t.rpc(u.purchasing, 'mt_item_change_request', [a1.id, { po_qty: 12, reason: 'x' }]), /tidak perlu pengajuan/)   // kelebihan 2 sudah terpakai di PO
     // semua sekaligus: qty 10 â†’ 6, item 2 dihapus, harga 4 desimal, header, biaya, isian cetak, tambahan, Exim

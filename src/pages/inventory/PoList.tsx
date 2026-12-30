@@ -13,6 +13,7 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { DocNo } from '@/components/shared'
+import { PO_OPEN, PoOpenBadge } from '@/components/PoOpenBadge'
 
 interface RekapPo {
   po_id: string; po_date: string; po_no: string; vendor_name: string; line_no: number; description: string; pn: string; qty: number; uom: string; condition: string
@@ -33,7 +34,7 @@ const REKAP_PO: CsvColumn<RekapPo>[] = [
 export default function PoList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const toast = useToast(); const exp = useAction()
   const [status, setStatus] = useState(sp.get('status') ?? '')
-  const statuses = status === 'open' ? ['Issued', 'Partially Received'] : status ? [status] : []
+  const statuses = status === 'open' ? PO_OPEN : status ? [status] : []
   const t = useServerTable<PurchaseOrder>({ table: 'purchase_orders', searchCols: ['no', 'vendor_name', 'reference', 'internal_ref'],
     inValues: { status: statuses }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
@@ -48,6 +49,7 @@ export default function PoList() {
   })
   const cols: Column<PurchaseOrder>[] = [
     { key: 'no', header: 'PO #', sortKey: 'no', mobile: 'title', cell: (o) => <DocNo>{o.no}</DocNo> },
+    { key: 'open', header: 'Open / Closed', cell: (o) => <PoOpenBadge status={o.status} /> },
     { key: 'date', header: 'Date', sortKey: 'po_date', cell: (o) => fmtDate(o.po_date) },
     { key: 'vendor', header: 'Vendor', sortKey: 'vendor_name', cell: (o) => o.vendor_name },
     { key: 'ref', header: 'Internal ref (MT)', cell: (o) => <span className="font-mono text-[12px]">{o.internal_ref || '-'}</span> },
@@ -63,7 +65,7 @@ export default function PoList() {
       <PageBody>
         <Card pad={false}>
           <Toolbar><SearchInput value={t.search} onChange={t.setSearch} placeholder="PO #, vendor, referensi, MT" />
-            <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Outstanding' }, 'Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open (belum selesai)' }, 'Issued', 'Partially Received', 'Received', 'Cancelled']} /></Toolbar>
           <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} onRowClick={(o) => nav(`/purchasing/po/${o.id}`)}
             empty={<EmptyState icon={ShoppingCart} title="Belum ada Purchase Order" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />

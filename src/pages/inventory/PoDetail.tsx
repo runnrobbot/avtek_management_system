@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PO_OPEN, PoOpenBadge } from '@/components/PoOpenBadge'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Ban, PackageCheck, Pencil } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -41,13 +42,13 @@ export default function PoDetail() {
   const { o, items, rnItems, rns } = data
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setCancel(false); reload() } catch (e) { toast('error', (e as Error).message) } })
   const tot = poTotals(items, o.vat_rate, o.other_amount, poChargesOf(o))
-  const open = o.status === 'Issued' || o.status === 'Partially Received'
+  const open = PO_OPEN.includes(o.status)
   const cols: Column<PoLine>[] = [
     { key: 'no', header: 'No', mobile: 'hide', cell: (i) => i.line_no },
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><span className="block text-xs text-ink-500">{i.description}</span>{i.remarks && <span className="block text-xs italic text-ink-500">{i.remarks}</span>}</> },
     { key: 'vendor', header: 'Vendor', cell: (i) => i.vendor_name || '-' },
     { key: 'mt', header: 'Ref MT', cell: (i) => i.mt_id ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${i.mt_id}`}>{i.material_tickets?.no}</Link> : <span className="text-ink-400">tanpa MT</span> },
-    { key: 'qty', header: 'Qty', align: 'right', cell: (i) => i.moq_note ? <span>{fmtQty(i.qty)} {i.uom}<span className="block text-[11px] text-amber-700">MOQ · MT {fmtQty(Number(i.mt_qty ?? i.qty))}: {i.moq_note}</span></span> : `${fmtQty(i.qty)} ${i.uom}` },
+    { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'cond', header: 'Cond / lead', cell: (i) => `${i.condition} · ${i.lead_time || '-'}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtPrice(i.unit_price, o.currency) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, o.currency) },
@@ -56,7 +57,7 @@ export default function PoDetail() {
   ]
   return (
     <>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Purchase Order {o.no}<StatusBadge value={o.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: o.no }]} subtitle={o.vendor_name}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">Purchase Order {o.no}<PoOpenBadge status={o.status} /><StatusBadge value={o.status} /></span>} crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: o.no }]} subtitle={o.vendor_name}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/purchasing/po')}>Daftar</Button>
           <PrintButton kind="po" id={o.id} />

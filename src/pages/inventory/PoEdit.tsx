@@ -24,7 +24,7 @@ import { ItemNotesField, PO_NOTES_HINT } from '@/components/ItemNotesField'
 /* Edit PO sekaligus (seperti Edit MT / SQ): header, vendor, biaya, item, isian cetak, isian tambahan, kurs & biaya IDR (Exim diisi per item di Dashboard Exim, 0105).
    Disimpan lewat satu RPC po_update (satu transaksi). Setelah ada Receiving Notice: vendor, currency, qty, harga, tambah/hapus item terkunci. */
 type PoLine = PoItem & { material_tickets: { no: string } | null }
-interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; uom: string; qty: number; unit_price: number; condition: string; lead_time: string; remarks: string; moq_note: string; need?: number }
+interface Line { key: number; id?: string; mt_item_id: string | null; mt_no: string; pn: string; description: string; uom: string; qty: number; unit_price: number; condition: string; lead_time: string; remarks: string; /** alasan MOQ PO lama (sebelum 0143): disimpan apa adanya */ moq_note: string; need?: number }
 let seq = 0
 const split = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
 
@@ -129,7 +129,7 @@ export default function PoEdit() {
           </div>
         </Card>
 
-        <Card title="Item" subtitle={hasRn ? 'Qty, UOM, dan harga terkunci karena barang sudah diterima.' : 'Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM dan beralasan.'}>
+        <Card title="Item" subtitle={hasRn ? 'Qty, UOM, dan harga terkunci karena barang sudah diterima.' : 'Ubah qty/harga, hapus item, atau tambah item dari MT Approved. Qty di atas kebutuhan MT (MOQ) wajib disetujui MM.'}>
           <div className="space-y-3">
             {lines.map((l, i) => (
               <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
@@ -142,7 +142,6 @@ export default function PoEdit() {
                 <Field label="Lead time" className="sm:col-span-1 lg:col-span-2">{(fid) => <input id={fid} className="input" value={l.lead_time} onChange={(e) => setL(l.key, { lead_time: e.target.value })} />}</Field>
                 <div className="flex justify-end sm:col-span-6 lg:col-span-1">{!hasRn && <Button size="sm" v="ghost" icon={Trash2} disabled={lines.length === 1} onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))}>Hapus</Button>}</div>
                 <Field label="Keterangan item (dicetak di bawah description)" className="sm:col-span-6 lg:col-span-6">{(fid) => <input id={fid} className="input" value={l.remarks} onChange={(e) => setL(l.key, { remarks: e.target.value })} />}</Field>
-                {l.mt_item_id && <Field label="Alasan MOQ (bila qty melebihi kebutuhan MT)" className="sm:col-span-6 lg:col-span-6">{(fid) => <input id={fid} className="input" value={l.moq_note} placeholder="Mis. MOQ VENDOR 10 EA" onChange={(e) => setL(l.key, { moq_note: e.target.value })} />}</Field>}
                 <div className="text-right text-[12px] text-ink-600 sm:col-span-6 lg:col-span-12">Total price <b className="tabular">{fmtMoney(Math.round(l.qty * l.unit_price * 100) / 100, cur)}</b></div>
               </div>))}
             {!hasRn && <div className="flex items-center gap-2"><Plus size={15} className="text-ink-400" />

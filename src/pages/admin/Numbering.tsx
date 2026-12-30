@@ -66,15 +66,15 @@ export default function Numbering() {
             )}
           </Card>
         </div>
-        <Card title="Seri MT" subtitle="Pemohon wajib memilih seri sebelum nomor dibuat (mis. MT BRK, MT PRP). Seri yang dinonaktifkan tidak bisa dipilih lagi, nomor lama tetap.">
+        <Card title="Seri MT" subtitle="Pilihan dropdown Seri MT untuk sumber Production (mis. MT BRK, MT PRP). Sumber Store mengetik kodenya sendiri. Seri yang dinonaktifkan tidak bisa dipilih lagi, nomor lama tetap.">
           <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
             <Field label="Kode seri" hint="2–5 huruf">{(id) => <input id={id} className="input font-mono" maxLength={5} value={sCode} onChange={(e) => setSCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="BRK" />}</Field>
             <Field label="Keterangan">{(id) => <input id={id} className="input" value={sLabel} onChange={(e) => setSLabel(e.target.value)} placeholder="mis. Brake shop" />}</Field>
             <Button icon={ListOrdered} busy={act.busy} disabled={!codeOk} onClick={() => void addSeries()}>Tambah</Button>
           </div>
           {sCode === RETIRED && <p className="mt-2 text-xs text-red-700">Seri SUP tidak dipakai lagi. Pilih Jenis MT Support saat membuat MT (nomor MT.SUP.…).</p>}
-          {series.data && !rows.length && <p className="mt-2 text-xs text-amber-700">Daftar seri MT masih kosong: pemohon mengetik kode unit manual (2–5 huruf). Setelah seri pertama ditambahkan, pemohon wajib memilih dari daftar.</p>}
-          {rows.length > 0 && !rows.some((r) => r.active) && <p className="mt-2 text-xs text-red-700">Semua seri MT nonaktif: MT baru tidak dapat dibuat sampai ada seri yang diaktifkan.</p>}
+          {series.data && !rows.length && <p className="mt-2 text-xs text-amber-700">Daftar seri MT masih kosong: pemohon mengetik kode unit manual (2–5 huruf). Setelah seri pertama ditambahkan, pemohon MT sumber Production wajib memilih dari daftar.</p>}
+          {rows.length > 0 && !rows.some((r) => r.active) && <p className="mt-2 text-xs text-red-700">Semua seri MT nonaktif: MT Repair dan Support dari Production tidak dapat dibuat sampai ada seri yang diaktifkan.</p>}
           <div className="mt-3">
             {series.error ? <ErrorState error={series.error} retry={series.reload} /> : series.loading && !series.data ? <Skeleton rows={2} /> : !rows.length ? <EmptyState icon={ListOrdered} title="Belum ada seri MT" /> : (
               <ul className="divide-y divide-ink-100 rounded-lg border border-ink-100">{rows.map((s) => (

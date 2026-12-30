@@ -45,7 +45,8 @@ export default function MtForm() {
   const pickJo = (j: JobOrder | null) => { setJo(j); if (j) setHd({ customer: j.customer_name || hd.customer, description: j.part_description, header_pn: j.pn, header_sn: j.sn, header_wo: j.cust_ro || hd.header_wo }) }
   const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const series = useAsync(() => must<{ code: string; label: string }[]>(sb().from('number_series').select('code, label').eq('doc_type', 'mt').eq('active', true).neq('code', 'SUP').order('code')).catch(() => []), [])
-  const hasSeries = (series.data?.length ?? 0) > 0
+  // Daftar seri hanya untuk sumber Production (0143); sumber Store mengetik kodenya
+  const hasSeries = source === 'PRODUCTION' && (series.data?.length ?? 0) > 0
   const [pnReq, setPnReq] = useState<null | { pn: string; description: string; uom: string; category: MatCategory | ''; manufacturer: string; note: string }>(null)
   const [pnErr, setPnErr] = useState<string | null>(null); const [pnDocs, setPnDocs] = useState<File[]>([])
   const submitPn = () => pnReq && act.run(async () => {
@@ -54,7 +55,7 @@ export default function MtForm() {
       const up = await uploadPnDocs([{ pn: pnReq.pn, files: pnDocs }], session!.user.id); if (up) toast('warning', up) }
     catch (e) { setPnErr((e as Error).message) }
   })
-  useEffect(() => { if (source && !hasSeries) setUnit(UNIT_DEFAULT[source]) }, [source, hasSeries])
+  useEffect(() => { if (source) setUnit(hasSeries ? '' : UNIT_DEFAULT[source]) }, [source, hasSeries])
   const setL = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, k) => (k === i ? { ...l, ...p } : l)))
   // stok bebas per PN + UOM = stok fisik − dikunci MT lain (UOM otomatis dari PN, dapat diganti)
   const loadAvail = async (i: number, p: PartNumber, uom: string) => { try { const a = await rpc<number>('stock_free', { p_pn: p.id, p_uom: uom || p.uom }); setLines((x) => x.map((l, k) => (k === i && l.pn?.id === p.id && (l.uom || p.uom) === (uom || p.uom) ? { ...l, avail: a } : l))) } catch { /* info stok opsional */ } }
