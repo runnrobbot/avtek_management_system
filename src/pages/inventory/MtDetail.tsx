@@ -106,7 +106,7 @@ export default function MtDetail() {
   const saveEdit = () => ed && void run(async () => {
     const bad = ed.items.find((x) => !x.part_number_id && !x.id)
     if (bad) throw new Error('Item baru wajib memilih PN dari Master Part Number.')
-    const noRem = ed.items.findIndex((x) => !x.remarks.trim() && !moqNote(x))
+    const noRem = ed.items.findIndex((x) => !!x.part_number_id && !x.remarks.trim() && !moqNote(x))
     if (noRem >= 0) throw new Error(`Baris ${noRem + 1}: Remarks wajib diisi.`)
     await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), uom: x.uom, qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
@@ -272,7 +272,8 @@ export default function MtDetail() {
               <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
               <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setEi(x.key, { qty: n })} />}</Field>
               <div className="flex justify-end sm:col-span-2 lg:col-span-3">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
-              <Field label="17. Remarks" required hint={moqNote(x) ? `Otomatis ditambahkan saat disimpan: ${moqNote(x)}` : undefined} className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
+              {/* PN yang masih menunggu Engineering: catatannya ada di Request Notes Pengajuan PN */}
+              {(x.part_number_id || !x.id || x.remarks) && <Field label="17. Remarks" required={!!x.part_number_id || !x.id} hint={moqNote(x) ? `Otomatis ditambahkan saat disimpan: ${moqNote(x)}` : undefined} className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>}
             </div>))}</div>
           <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
             <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'remarks']} rule="required"

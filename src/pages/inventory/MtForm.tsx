@@ -66,7 +66,7 @@ export default function MtForm() {
   const addImported = (its: ImportedItem[]) => {
     const added = its.map(({ row: r, pn: p }): Line => p
       ? { ...blank(), pn: p, uom: r.uom || p.uom, qty: r.qty, remarks: r.remarks }
-      : { ...blank(), newPn: { ...blankPn(), pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer }, qty: r.qty, remarks: r.remarks })
+      : { ...blank(), newPn: { ...blankPn(), pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer, note: r.remarks }, qty: r.qty })
     const next = mergeImported(lines, (l) => !l.pn && !l.newPn, added)
     setLines(next)
     next.forEach((l, i) => { if (l.pn && l.avail === undefined) void loadAvail(i, l.pn, l.uom) })
@@ -83,11 +83,11 @@ export default function MtForm() {
     if (!lock && unit === 'SUP') return setErr('Seri SUP tidak dipakai lagi. Untuk MT pendukung pilih Jenis MT Support, lalu isi seri unitnya.')
     const bad = lines.findIndex((l) => (l.newPn ? !l.newPn.pn.trim() || !l.newPn.description.trim() : !l.pn) || !(l.qty > 0))
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN (atau PN baru beserta Description) dan Qty > 0 wajib diisi.`)
-    const noRem = lines.findIndex((l) => !l.remarks.trim())
-    if (noRem >= 0) return setErr(`Baris ${noRem + 1}: Remarks wajib diisi.`)
+    const noRem = lines.findIndex((l) => !(l.newPn ? l.newPn.note : l.remarks).trim())
+    if (noRem >= 0) return setErr(lines[noRem].newPn ? `Baris ${noRem + 1}: Request Notes wajib diisi.` : `Baris ${noRem + 1}: Remarks wajib diisi.`)
     try {
       const id = await rpc<string>('mt_create', { p: { source, mt_kind: kind, requirement, requirement_other: requirement === 'Others' ? reqOther.trim() : '', ...hd, unit_code: lock ?? unit, jo_id: jo?.id ?? null, ecd: ecd || null },
-        p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id, uom: l.uom || l.pn!.uom }), qty: l.qty, remarks: l.remarks })) })
+        p_items: lines.map((l) => ({ ...(l.newPn ? { new_pn: { ...l.newPn, category: l.newPn.category || null } } : { part_number_id: l.pn!.id, uom: l.uom || l.pn!.uom }), qty: l.qty, remarks: l.newPn ? '' : l.remarks })) })
       toast('success', lines.some((l) => l.newPn) ? 'MT diterbitkan. Baris PN baru berstatus PENDING sampai diverifikasi Engineering.' : 'Material Ticket diterbitkan dan menunggu stock check Store.')
       const up = await uploadPnDocs(lines.flatMap((l) => (l.newPn ? [{ pn: l.newPn.pn, files: l.docs }] : [])), session!.user.id); if (up) toast('warning', up)
       nav(`/mt/${id}`)
@@ -145,8 +145,8 @@ export default function MtForm() {
                       {l.newPn ? <Button v="ghost" size="sm" icon={ListChecks} onClick={() => setL(i, { newPn: null, docs: [] })}>Pilih dari Master</Button>
                         : <Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { pn: null, avail: undefined, newPn: blankPn() })}>PN baru</Button>}
                       {lines.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setLines(lines.filter((_, k) => k !== i))}>Hapus</Button>}</div>
-                    <Field label="17. Remarks" required className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>
-                    {l.newPn && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.newPn!.note} onChange={(e) => setL(i, { newPn: { ...l.newPn!, note: e.target.value } })} />}</Field>}
+                    {!l.newPn && <Field label="17. Remarks" required className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.remarks} onChange={(e) => setL(i, { remarks: e.target.value })} />}</Field>}
+                    {l.newPn && <Field label="Request Notes untuk Engineering" required hint="Masuk ke kolom Request Notes di halaman Pengajuan PN, bukan ke Remarks MT." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.newPn!.note} onChange={(e) => setL(i, { newPn: { ...l.newPn!, note: e.target.value } })} />}</Field>}
                     {l.newPn && <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>}
                     {l.newPn && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800 sm:col-span-6 lg:col-span-12">PENDING: PN ini diajukan otomatis ke Engineering. Stock check Store baru bisa dilakukan setelah Engineering mendaftarkan PN ke Master.</p>}
                   </div>
@@ -167,7 +167,7 @@ export default function MtForm() {
           <Field label="Description" required className="sm:col-span-2">{(id) => <input id={id} className="input" value={pnReq.description} onChange={(e) => setPnReq({ ...pnReq, description: e.target.value })} />}</Field>
           <Field label="Kategori (usulan)">{(id) => <select id={id} className="input" value={pnReq.category} onChange={(e) => setPnReq({ ...pnReq, category: e.target.value as MatCategory })}><option value="">— ditentukan Engineering —</option>{MAT_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>}</Field>
           <Field label="Manufacturer">{(id) => <input id={id} className="input" value={pnReq.manufacturer} onChange={(e) => setPnReq({ ...pnReq, manufacturer: e.target.value })} />}</Field>
-          <Field label="Catatan untuk Engineering" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={pnReq.note} onChange={(e) => setPnReq({ ...pnReq, note: e.target.value })} />}</Field>
+          <Field label="Request Notes untuk Engineering" className="sm:col-span-2">{(id) => <textarea id={id} className="input min-h-20" value={pnReq.note} onChange={(e) => setPnReq({ ...pnReq, note: e.target.value })} />}</Field>
           <div className="sm:col-span-2"><PnDocsPicker files={pnDocs} onChange={setPnDocs} /></div>
           {pnErr && <div className="sm:col-span-2"><Alert kind="error">{pnErr}</Alert></div>}
         </div>}

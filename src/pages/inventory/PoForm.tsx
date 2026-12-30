@@ -21,6 +21,7 @@ import { PO_DEFAULTS, PO_DOCS } from '@/forms/dto'
 import { UomInput } from '@/components/Uom'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
+import { MultiCombobox } from '@/components/ui/MultiCombobox'
 import { ItemNotesField, PO_NOTES_HINT } from '@/components/ItemNotesField'
 
 /** Satu baris PO. Tidak ada vendor utama: tiap item wajib memilih vendor. Item dari vendor berbeda diterbitkan sebagai PO terpisah
@@ -162,16 +163,11 @@ export default function PoForm() {
     <>
       <PageHeader title="Buat Purchase Order (AT-069)" crumbs={[{ label: 'Inventory' }, { label: 'Purchase Order', to: '/purchasing/po' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
-        <Card title="MT pending" subtitle="MT yang disetujui Maintenance Manager dan masih memiliki kebutuhan pembelian. Centang beberapa MT untuk digabung ke PO; item dengan vendor yang sama masuk ke satu PO." pad={false}>
-          {pending.error ? <p className="p-4 text-[13px] text-signal-600">{pending.error.message}</p> : !pending.data ? <p className="p-4 text-[13px] text-ink-500">Memuat MT pending…</p>
-            : !pending.data.length ? <p className="p-4 text-[13px] text-ink-500">Tidak ada MT pending.</p>
-            : <ul className="max-h-72 divide-y divide-ink-100 overflow-y-auto">{pending.data.map((m) => { const on = mts.some((x) => x.id === m.id); const n = m.mt_items.filter((i) => purchaseNeed(i) > 0).length; return (
-              <li key={m.id}><label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-ink-50">
-                <input type="checkbox" className="size-4 accent-brand-500" checked={on} onChange={(e) => e.target.checked ? void addMt(m.id).catch((x: Error) => setErr(x.message)) : dropMt(m.id)} />
-                <span className="font-mono text-[13px] font-semibold">{m.no}</span>
-                <span className="text-[12px] text-ink-500">{fmtDate(m.mt_date)} · {m.requested_by_name}{m.header_customer ? ` · ${m.header_customer}` : ''}</span>
-                <span className="ml-auto text-[12px] text-ink-600">{n} item perlu dibeli</span>
-              </label></li>) })}</ul>}
+        <Card title="MT pending" subtitle="MT yang disetujui Maintenance Manager dan masih memiliki kebutuhan pembelian. Pilih satu atau beberapa MT untuk digabung ke PO; item dengan vendor yang sama masuk ke satu PO.">
+          {pending.error ? <p className="text-[13px] text-signal-700">{pending.error.message}</p> : !pending.data ? <p className="text-[13px] text-ink-500">Memuat MT pending…</p>
+            : !pending.data.length ? <p className="text-[13px] text-ink-500">Tidak ada MT pending.</p>
+            : <MultiCombobox placeholder="Pilih MT pending: ketik nomor MT, pemohon, atau customer…" selected={mts.map((m) => m.id)} onToggle={(id, on) => on ? void addMt(id).catch((x: Error) => setErr(x.message)) : dropMt(id)}
+              options={pending.data.map((m) => ({ value: m.id, label: m.no, sub: [fmtDate(m.mt_date), m.requested_by_name, m.header_customer].filter(Boolean).join(' · '), note: `${m.mt_items.filter((i) => purchaseNeed(i) > 0).length} item perlu dibeli` }))} />}
         </Card>
         <Card title="Item PO per MT" subtitle="Pilih vendor untuk setiap item. Item dari vendor berbeda terbit sebagai PO terpisah dengan nomor sendiri.">
           <div className="space-y-3">
@@ -180,7 +176,7 @@ export default function PoForm() {
               {mtLines.some((l) => l.use && !l.vendor) && <VendorPicker allowCreate value={null} onChange={applyVendor} />}
             </div>
             {mtLines.some((l) => l.use && !l.vendor) && <p className="text-[12px] text-ink-500">Kotak kanan: pilih satu vendor untuk semua item yang belum memilih vendor.</p>}
-            {!mts.length && <p className="text-[13px] text-ink-500">Centang MT pada daftar di atas atau cari nomor MT.</p>}
+            {!mts.length && <p className="text-[13px] text-ink-500">Pilih MT pending di atas atau cari nomor MT.</p>}
             {mts.map((m) => (
               <div key={m.id} className="rounded-xl border border-ink-200">
                 <div className="flex items-center gap-2 border-b border-ink-100 px-3 py-2"><span className="font-mono text-[13px] font-semibold">{m.no}</span><span className="text-xs text-ink-500">{m.source}</span>

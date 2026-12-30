@@ -171,7 +171,7 @@ export default function RnDetail() {
             ? <div className="flex gap-1"><input id={fid} className="input font-mono uppercase" value={rep.pn} onChange={(e) => setRep({ ...rep, pn: e.target.value.toUpperCase() })} /><Button v="ghost" size="sm" onClick={() => setRep({ ...rep, isNew: false, pn: '', description: '', docs: [] })}>Batal</Button></div>
             : <PnPicker id={fid} value={rep.pnId} label={rep.pn || undefined} onChange={(p) => setRep({ ...rep, pnId: p?.id ?? null, pn: p?.pn ?? '', description: p?.description ?? '' })} onRequestNew={(q) => setRep({ ...rep, isNew: true, pnId: null, pn: q.trim().toUpperCase(), description: rep.item.description })} />}</Field>
           <Field label="Description" required={rep.isNew}>{(fid) => <input id={fid} className="input" value={rep.description} disabled={!rep.isNew} onChange={(e) => setRep({ ...rep, description: e.target.value })} />}</Field>
-          {rep.isNew && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN.">{(fid) => <input id={fid} className="input" value={rep.pn_note ?? ''} onChange={(e) => setRep({ ...rep, pn_note: e.target.value })} />}</Field>}
+          {rep.isNew && <Field label="Catatan untuk Engineering" hint="Tampil di kolom Request Notes di Pengajuan PN.">{(fid) => <input id={fid} className="input" value={rep.pn_note ?? ''} onChange={(e) => setRep({ ...rep, pn_note: e.target.value })} />}</Field>}
           {rep.isNew && <PnDocsPicker files={rep.docs ?? []} onChange={(docs) => setRep({ ...rep, docs })} />}
         </div>}
       </Modal>

@@ -169,7 +169,7 @@ export default function RnForm() {
                 {l.isNew && <div className="grid items-end gap-2 rounded-lg bg-amber-50 p-2 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                   <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(id) => <UomInput id={id} value={l.uom ?? ''} onChange={(v) => setL(i, { uom: v })} />}</Field>
                   <p className="text-[12px] text-amber-800 sm:col-span-4 lg:col-span-10">{NEW_PN_HINT} {src === 'US' && 'Job Order belum dapat diterbitkan sampai PN terdaftar.'}</p>
-                  <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.pn_note ?? ''} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
+                  <Field label="Catatan untuk Engineering" hint="Tampil di kolom Request Notes di Pengajuan PN." className="sm:col-span-6 lg:col-span-12">{(id) => <input id={id} className="input" value={l.pn_note ?? ''} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
                   <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>
                 </div>}
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500 sm:col-span-6 lg:col-span-12">Isian tambahan (tidak dicetak)</p>
@@ -216,7 +216,7 @@ export default function RnForm() {
                       onRequestNew={(q) => setM(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), desc: '' })} />}</Field>
                   <Field label="Description" required={m.isNew} className="col-span-12 sm:col-span-4">{(id) => <input id={id} className="input" value={m.desc} disabled={!m.isNew} readOnly={!m.isNew} onChange={(e) => setM(i, { desc: e.target.value })} placeholder={m.isNew ? 'Wajib untuk PN baru' : undefined} />}</Field>
                   {m.isNew && <p className="col-span-12 text-[12px] text-amber-800">{NEW_PN_HINT}</p>}
-                  {m.isNew && <Field label="Catatan untuk Engineering" hint="Tampil sebagai Remarks di Pengajuan PN." className="col-span-12">{(id) => <input id={id} className="input" value={m.pn_note ?? ''} onChange={(e) => setM(i, { pn_note: e.target.value })} />}</Field>}
+                  {m.isNew && <Field label="Catatan untuk Engineering" hint="Tampil di kolom Request Notes di Pengajuan PN." className="col-span-12">{(id) => <input id={id} className="input" value={m.pn_note ?? ''} onChange={(e) => setM(i, { pn_note: e.target.value })} />}</Field>}
                   {m.isNew && <div className="col-span-12"><PnDocsPicker files={m.docs ?? []} onChange={(docs) => setM(i, { docs })} /></div>}
                   <Field label="Qty" className="col-span-9 sm:col-span-2">{(id) => <input id={id} className="input" inputMode="decimal" value={m.qty} onChange={(e) => setM(i, { qty: e.target.value })} />}</Field>
                   <div className="col-span-3 flex justify-end sm:col-span-1"><Button v="ghost" size="sm" icon={Trash2} onClick={() => setMissing(missing.filter((_, k) => k !== i))} aria-label={`Hapus missing item ${i + 1}`} title="Hapus" /></div>

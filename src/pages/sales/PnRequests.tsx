@@ -45,7 +45,7 @@ function Resolve({ r, onClose, onDone, onDocs }: { r: Row; onClose: () => void; 
     <Modal open onClose={onClose} title={`Tindak lanjut PN ${r.pn}`} footer={<><Button v="secondary" onClick={onClose}>Batal</Button><Button v={mode === 'reject' ? 'danger' : 'primary'} busy={act.busy} onClick={() => void go()}>{mode === 'reject' ? 'Tolak' : 'Simpan'}</Button></>}>
       <div className="space-y-4">
         <Tabs value={mode} onChange={setMode} tabs={[{ value: 'new', label: 'Daftarkan PN baru' }, { value: 'existing', label: 'PN yang sudah ada' }, { value: 'reject', label: 'Tolak' }]} />
-        {r.request_note && <Alert kind="info" title={`Remarks dari ${r.requested_by_name || 'pemohon'}`}><span className="whitespace-pre-line">{r.request_note}</span></Alert>}
+        {r.request_note && <Alert kind="info" title={`Request Notes dari ${r.requested_by_name || 'pemohon'}`}><span className="whitespace-pre-line">{r.request_note}</span></Alert>}
         {mode === 'new' && <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Part Number" required>{(id) => <input id={id} className="input font-mono" value={f.pn} onChange={(e) => setF({ ...f, pn: e.target.value })} />}</Field>
           <Field label="UOM" required>{(id) => <UomSelect id={id} value={f.uom} onChange={(v) => setF({ ...f, uom: v })} />}</Field>
@@ -78,7 +78,7 @@ export default function PnRequests() {
     { key: 'desc', header: 'Description', cell: (r) => r.description },
     { key: 'q', header: 'Sumber', cell: (r) => r.source === 'rn' ? <span><Badge tone="gold">RN</Badge> {r.receiving_notices ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${r.rn_id}`} onClick={(e) => e.stopPropagation()}>{r.receiving_notices.no}</Link> : <span className="text-xs text-ink-500">{r.requested_by_name}</span>}</span> : r.quotation_id && !r.quotations ? <Badge tone="blue">RQ/SQ</Badge> : r.quotations ? <Link className="font-mono text-brand-600 hover:underline" to={`/sales/q/${r.quotation_id}`} onClick={(e) => e.stopPropagation()}>{r.quotations.no}</Link> : <span><Badge tone="brand">MT</Badge> <span className="text-xs text-ink-500">{r.requested_by_name}</span></span> },
     { key: 'prop', header: 'Usulan', cell: (r) => <span className="text-xs">{[r.category, r.manufacturer].filter(Boolean).join(' · ') || '-'}</span> },
-    { key: 'note', header: 'Remarks', cell: (r) => <span className="whitespace-pre-line text-[13px]">{r.request_note || '-'}</span> },
+    { key: 'note', header: 'Request Notes', cell: (r) => <span className="whitespace-pre-line text-[13px]">{r.request_note || '-'}</span> },
     { key: 'docs', header: 'Dokumen pendukung', cell: (r) => <Button size="sm" v="ghost" icon={Paperclip} onClick={(e) => { e.stopPropagation(); setDocs(r) }}>{nDocs(r.id) ? `Lihat (${nDocs(r.id)})` : 'Belum ada'}</Button> },
     { key: 'at', header: 'Diajukan', sortKey: 'requested_at', cell: (r) => fmtDateTime(r.requested_at) },
     { key: 'st', header: 'Status', cell: (r) => <Badge>{r.status}</Badge> },
