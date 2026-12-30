@@ -135,6 +135,7 @@ export interface MtItem {
   /** PN awal sebelum interchange (kosong bila tidak pernah diganti / sudah kembali ke PN awal). */ original_pn?: string
   /** PN sebelum perubahan terakhir, tampil sebagai "Interchange dari …" (0110). */ previous_pn?: string
   /** Kelebihan qty PO di atas kebutuhan MT (MOQ) yang sudah disetujui MM dan belum dipakai. */ moq_extra?: number
+  /** Qty request awal bila sudah diubah lewat Edit MT (0138). */ qty_original?: number | null
 }
 
 /** Pengajuan perubahan item MT oleh Purchasing: ganti PN (Engineering + MM) dan/atau qty pembelian > kebutuhan (MM). */

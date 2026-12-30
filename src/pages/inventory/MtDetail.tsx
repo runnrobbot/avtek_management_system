@@ -38,7 +38,7 @@ async function load(id: string, readPo: boolean, readPl: boolean, readRo: boolea
   return { m, items, jo, pls, pos, ros }
 }
 
-interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; /** S/N lama; tidak diisi lagi di form, dikosongkan bila PN diganti. */ sn: string; remarks: string; locked: boolean; min: number }
+interface EditItem { key: string; id?: string; part_number_id: string | null; pn: string; uom: string; qty: number; /** S/N lama; tidak diisi lagi di form, dikosongkan bila PN diganti. */ sn: string; remarks: string; locked: boolean; min: number; /** qty tersimpan & qty awal: dasar catatan MOQ otomatis (0138) */ saved?: number; base?: number }
 interface EditState { hd: { requirement: string; requirement_other: string; customer: string; description: string; header_pn: string; header_sn: string; header_wo: string; ecd: string }; items: EditItem[] }
 
 export default function MtDetail() {
@@ -86,7 +86,9 @@ export default function MtDetail() {
   // MT terkunci untuk pengajuan edit bila salah satu item sudah memiliki PO aktif (batalkan PO terlebih dahulu)
   // batal: pemohon atau MM, selama belum ada Pick List dan belum ada PO / RO aktif (0108); sesudah itu pakai Tutup MT
   const unused = !pls.length && !ros.length && !hasPo && !items.some((i) => i.qty_issued > 0 || i.qty_ordered > 0)
-  const canCancel = (isRequester || isMM) && !m.edit_open && live && unused
+  // Unapproved (0138): approval dibatalkan MM, akses edit langsung terbuka untuk pembuat MT tanpa pengajuan
+  const unapproved = m.stage === 'Pending Approval' && !!m.edit_open && !m.edit_requested_at
+  const canCancel = (isRequester || isMM) && (!m.edit_open || unapproved) && live && unused
   // batal approval (0109): MM, MT Approved → Pending Approval, dengan syarat pemakaian yang sama
   const canUnapprove = isMM && m.stage === 'Approved' && unused
   const canRequest = !isMM && live && !m.edit_open && !m.edit_requested_at && !hasPo && isRequester
@@ -97,12 +99,14 @@ export default function MtDetail() {
   const atPo = mtEndsAtPo(m); const usesPl = !atPo || pls.length > 0
   const startEdit = () => setEd({
     hd: { requirement: m.requirement ?? 'Repair', requirement_other: m.requirement_other ?? '', customer: m.header_customer, description: m.header_description, header_pn: m.header_pn, header_sn: m.header_sn, header_wo: m.header_wo ?? '', ecd: m.ecd ?? '' },
-    items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, uom: i.uom, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered) })),
+    items: items.map((i) => ({ key: i.id, id: i.id, part_number_id: i.part_number_id, pn: i.pn, uom: i.uom, qty: i.qty_request, sn: i.sn, remarks: i.remarks, locked: i.qty_issued > 0 || i.qty_ordered > 0, min: Math.max(i.qty_issued, i.qty_ordered), saved: i.qty_request, base: i.qty_original ?? i.qty_request })),
   })
+  // Qty berubah → server menambahkan catatan MOQ di Remarks (0138); tidak untuk MT RO
+  const moqNote = (x: EditItem) => !isRo && x.saved !== undefined && x.qty !== x.saved && x.qty !== x.base ? `MOQ: qty ${fmtQty(x.base ?? 0)} → ${fmtQty(x.qty)} ${x.uom}` : ''
   const saveEdit = () => ed && void run(async () => {
     const bad = ed.items.find((x) => !x.part_number_id && !x.id)
     if (bad) throw new Error('Item baru wajib memilih PN dari Master Part Number.')
-    const noRem = ed.items.findIndex((x) => !x.remarks.trim())
+    const noRem = ed.items.findIndex((x) => !x.remarks.trim() && !moqNote(x))
     if (noRem >= 0) throw new Error(`Baris ${noRem + 1}: Remarks wajib diisi.`)
     await rpc('mt_update', { p_id: m.id, p: ed.hd, p_items: ed.items.map((x) => ({ ...(x.id ? { id: x.id } : {}), ...(x.part_number_id ? { part_number_id: x.part_number_id } : {}), uom: x.uom, qty: x.qty, sn: x.sn, remarks: x.remarks })) })
   }, isMM && !m.edit_open ? 'MT diperbarui.' : 'MT diperbarui. Maintenance Manager perlu approve untuk mengunci kembali.')
@@ -164,11 +168,11 @@ export default function MtDetail() {
       <PageBody>
         <Card><Stepper steps={steps} /></Card>
         {m.stage === 'Rejected' && <Alert kind="error" title="Ditolak Maintenance Manager">{m.approval_note}</Alert>}
-        {m.stage === 'Pending Approval' && !m.edit_open && !m.approved_at && m.approval_note && <Alert kind="warn" title="Approval dibatalkan Maintenance Manager">{m.approval_note}</Alert>}
+        {unapproved && <Alert kind="warn" title="Approval dibatalkan Maintenance Manager">{m.approval_note}<span className="mt-1 block">Pembuat MT dan Maintenance Manager dapat langsung mengubah MT lewat tombol “Edit MT”; preview cetak mengikuti hasil edit. Maintenance Manager approve lagi setelah selesai.</span></Alert>}
         {m.stage === 'Pending Approval' && isRo && !m.edit_open && <Alert kind="info" title="Menunggu approval Maintenance Manager">MT jenis RO baru dapat ditarik ke Repair Order setelah disetujui Maintenance Manager.</Alert>}
         {m.stage === 'Submitted' && pendingPn > 0 && <Alert kind="warn" title={`${pendingPn} baris PN baru menunggu verifikasi Engineering`}>{isRo ? 'MT RO otomatis diteruskan ke approval Maintenance Manager setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).' : 'Stock check Store dapat dilakukan setelah Engineering mendaftarkan PN tersebut ke Master Part Number (menu Pengajuan PN).'}</Alert>}
         {m.stage === 'Submitted' && rejectedPn > 0 && <Alert kind="error" title={`${rejectedPn} baris PN ditolak Engineering`}>Batalkan MT ini lalu terbitkan MT baru dengan PN yang benar.</Alert>}
-        {m.edit_open && <Alert kind="warn" title={`MT dibuka untuk edit oleh ${m.edit_requested_by_name || 'pengaju'}`}>Pengaju edit dapat mengubah header dan item MT (tombol “Edit MT”); nomor MT tetap. Selama diedit MT tidak dapat dibuatkan PO/RO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
+        {m.edit_open && !unapproved && <Alert kind="warn" title={`MT dibuka untuk edit oleh ${m.edit_requested_by_name || 'pengaju'}`}>Pengaju edit dapat mengubah header dan item MT (tombol “Edit MT”); nomor MT tetap. Selama diedit MT tidak dapat dibuatkan PO/RO sampai Maintenance Manager approve lagi untuk mengunci.{m.edit_note && <span className="mt-1 block">Alasan: {m.edit_note}</span>}</Alert>}
         {!m.edit_open && m.edit_requested_at && live && <Alert kind="info" title={`Pengajuan edit MT (${m.edit_requested_by_name || '-'} · ${fmtDateTime(m.edit_requested_at)})`}>{m.edit_note}{isMM && (hasPo ? ' — MT sudah memiliki PO; batalkan PO terlebih dahulu.' : ' — gunakan tombol “Buka akses edit”.')}</Alert>}
 
         {m.stage === 'Approved' && m.mt_kind !== 'RO' && need > 0 && <Alert kind="info" title={`Ada kebutuhan pembelian ${fmtQty(need)} qty`}>{atPo ? 'Purchasing dapat membuat PO dengan referensi baris MT ini. MT otomatis Closed setelah semua kebutuhan dibuatkan PO.' : 'Purchasing dapat membuat PO dengan referensi baris MT ini.'}</Alert>}
@@ -268,7 +272,7 @@ export default function MtDetail() {
               <Field label="UOM" className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={x.uom} disabled={x.locked} onChange={(v) => setEi(x.key, { uom: v })} />}</Field>
               <Field label="Qty request" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={x.qty} onChange={(n) => setEi(x.key, { qty: n })} />}</Field>
               <div className="flex justify-end sm:col-span-2 lg:col-span-3">{!x.locked && ed.items.length > 1 && <Button v="ghost" size="sm" icon={Trash2} onClick={() => setEd({ ...ed, items: ed.items.filter((y) => y.key !== x.key) })}>Hapus</Button>}</div>
-              <Field label="17. Remarks" required className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
+              <Field label="17. Remarks" required hint={moqNote(x) ? `Otomatis ditambahkan saat disimpan: ${moqNote(x)}` : undefined} className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={x.remarks} onChange={(e) => setEi(x.key, { remarks: e.target.value })} />}</Field>
             </div>))}</div>
           <div className="flex flex-wrap gap-2"><Button size="sm" v="secondary" icon={Plus} onClick={() => setEd({ ...ed, items: [...ed.items, { key: `n${Date.now()}`, part_number_id: null, pn: '', uom: '', qty: 1, sn: '', remarks: '', locked: false, min: 0 }] })}>Tambah item</Button>
             <ItemImportButton title={`MT ${m.no}`} fields={['pn', 'description', 'qty', 'uom', 'remarks']} rule="required"
@@ -276,7 +280,7 @@ export default function MtDetail() {
         </div>}
       </Modal>
       <ConfirmDialog open={unapp} title="Batalkan approval MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setUnapp(false)} onConfirm={(note) => void run(() => rpc('mt_unapprove', { p_id: m.id, p_note: note }), 'Approval dibatalkan; MT kembali menunggu approval.')}>
-        <p>MT kembali ke Pending Approval dan tidak dapat dibuatkan Pick List, PO, atau RO sampai disetujui lagi. Stok yang sudah dikunci saat stock check tetap dikunci untuk MT ini.</p>
+        <p>MT kembali ke Pending Approval dan tidak dapat dibuatkan Pick List, PO, atau RO sampai disetujui lagi. Pembuat MT dapat langsung mengeditnya. Stok yang sudah dikunci saat stock check tetap dikunci untuk MT ini.</p>
       </ConfirmDialog>
       <ConfirmDialog open={cancel} title="Batalkan MT" tone="danger" busy={act.busy} note={{ label: 'Alasan', required: true }} onClose={() => setCancel(false)} onConfirm={(note) => void run(() => rpc('mt_cancel', { p_id: m.id, p_note: note }), 'MT dibatalkan; stok yang dikunci sudah dibebaskan.')}>
         <p>Qty yang dikunci MT ini sejak stock check langsung kembali ke Available di Inventory Stock dan dapat dipakai MT lain.</p>
