@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, FileUp, ImagePlus, Image as ImageIcon, Paperclip, Trash2 } from 'lucide-react'
 import { attachmentError } from '@/services/db'
+import { prepareFile } from '@/lib/upload'
 import { bytes, fmtDateTime } from '@/lib/format'
 import type { Attachment } from '@/lib/types'
 import { FilePreview, PendingFiles } from './FilePreview'
@@ -48,6 +49,7 @@ export function AttachmentColumns({ files, onChange, saved = [], canPick = true,
     const all = Array.from(list ?? []); const input = kind === 'file' ? fileInput : photoInput; if (input.current) input.current.value = ''
     const bad = (f: File) => kind === 'photo' && !isPhoto(f.type) ? `${f.name} bukan foto; pilih lewat kolom File.` : kind === 'file' && isPhoto(f.type) ? `${f.name} adalah foto; pilih lewat kolom Foto.` : attachmentError(f)
     setErr((x) => ({ ...x, [kind]: all.map(bad).filter(Boolean).join(' ') })); const ok = all.filter((f) => !bad(f)); if (ok.length) onChange([...files, ...ok])
+    ok.forEach((f) => void prepareFile(f))   // foto besar mulai diperkecil sejak dipilih, siap saat form disimpan
   }
   const remove = (f: File) => onChange(files.filter((x) => x !== f))
   const docs = files.filter((f) => !isPhoto(f.type)); const photos = files.filter((f) => isPhoto(f.type))

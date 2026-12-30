@@ -4,7 +4,7 @@ import { ArrowLeft, Copy, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc, uploadAttachment, uploadPnDocs } from '@/services/db'
+import { must, rpc, uploadAttachments, uploadPnDocs } from '@/services/db'
 import { AttachmentColumns } from '@/components/Attachments'
 import { fmtQty, today } from '@/lib/format'
 import { searchTerm } from '@/lib/rules'
@@ -54,7 +54,7 @@ export default function RnForm() {
   const [h, setH] = useState({ quote_ref: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', nonconformity: '', suggestion: '', shop_line: 'Workshop' as ShopLine })
   const [docs, setDocs] = useState({ po: false, dn: false, tag: false, other: false })
   const [others, setOthers] = useState('')
-  const [missing, setMissing] = useState<Missing[]>([]); const [files, setFiles] = useState<File[]>([]); const [err, setErr] = useState<string | null>(null)
+  const [missing, setMissing] = useState<Missing[]>([]); const [files, setFiles] = useState<File[]>([]); const [up, setUp] = useState(''); const [err, setErr] = useState<string | null>(null)
 
   const loadPo = useCallback(async (id: string) => {
     const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('id, no, po_date, vendor_name, status').eq('id', id).single())   // tanpa harga (Store)
@@ -117,8 +117,12 @@ export default function RnForm() {
       let upErr = ''
       if (others.trim()) await rpc('rn_set_extra', { p_id: id, p: { others_note: others.trim() } }).catch((e: Error) => { upErr += ` Others: ${e.message}` })
       if (extra.length) await rpc('rn_items_set_extra', { p_rn_id: id, p_lines: extra }).catch((e: Error) => { upErr += ` Isian tambahan: ${e.message}` })
-      for (const f of files) { try { await uploadAttachment('rn', id, f, session!.user.id) } catch (e) { upErr += ` ${(e as Error).message}` } }
-      const upPn = await uploadPnDocs([...used.filter((l) => l.isNew).map((l) => ({ pn: l.pn, files: l.docs })), ...missing.filter((m) => m.isNew).map((m) => ({ pn: m.pn, files: m.docs }))], session!.user.id)
+      const pnDocs = [...used.filter((l) => l.isNew).map((l) => ({ pn: l.pn, files: l.docs })), ...missing.filter((m) => m.isNew).map((m) => ({ pn: m.pn, files: m.docs }))]
+      const total = files.length + pnDocs.reduce((n, x) => n + (x.files?.length ?? 0), 0); let sent = 0
+      const tick = () => setUp(`Mengunggah ${++sent}/${total}`)
+      if (total) setUp(`Mengunggah ${sent}/${total}`)
+      const [fail, upPn] = await Promise.all([uploadAttachments('rn', id, files, session!.user.id, tick), uploadPnDocs(pnDocs, session!.user.id, tick)])
+      fail.forEach((x) => { upErr += ` ${x.file.name}: ${x.message}` })
       if (upPn) toast('warning', upPn)
       const hold = used.some((l) => l.decision === 'Hold')
       toast(upErr || (hold && src !== 'US') ? 'warning' : 'success', upErr ? `RN tersimpan, tetapi sebagian lampiran gagal:${upErr}`
@@ -243,7 +247,7 @@ export default function RnForm() {
             </div>))}</div>
         </Card>}
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Simpan RN</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>{act.busy && up ? up : 'Simpan RN'}</Button></div>
       </PageBody>
     </>
   )

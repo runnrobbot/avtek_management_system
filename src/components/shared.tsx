@@ -4,7 +4,7 @@ import { FileUp, History } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { attachmentUrl, listAttachments, must, rpc, uploadAttachment } from '@/services/db'
+import { attachmentUrl, listAttachments, must, rpc, uploadAttachments } from '@/services/db'
 import { fmtDateTime } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/roles'
 import { searchTerm } from '@/lib/rules'
@@ -18,16 +18,17 @@ export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { do
   const { session } = useAuth()
   const toast = useToast()
   const { data, error, loading, reload } = useAsync(() => listAttachments(docType, docId), [docType, docId])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false); const [sent, setSent] = useState(0)
   // file terpilih ditahan dulu: dapat di-preview / dikeluarkan, lalu diunggah dengan tombol "Unggah"
   const [pending, setPending] = useState<File[]>([])
   const upload = async () => {
     if (!pending.length || !session) return
-    setBusy(true); let n = 0
-    try {
-      for (const f of pending) { await uploadAttachment(docType, docId, f, session.user.id); n++ }
-      toast('success', `${n} lampiran diunggah.`); setPending([])
-    } catch (e) { toast('error', (e as Error).message); setPending((x) => x.slice(n)) } finally { setBusy(false); reload(); onUploaded?.() }
+    setBusy(true); setSent(0)
+    const fail = await uploadAttachments(docType, docId, pending, session.user.id, () => setSent((x) => x + 1))
+    const n = pending.length - fail.length
+    if (n) toast('success', `${n} lampiran diunggah.`)
+    if (fail.length) toast('error', [...new Set(fail.map((x) => x.message))].join(' '))   // yang gagal tetap di daftar untuk dicoba lagi
+    setPending(fail.map((x) => x.file)); setBusy(false); reload(); onUploaded?.()
   }
   const open = async (path: string) => { try { window.open(await attachmentUrl(path), '_blank', 'noopener') } catch (e) { toast('error', (e as Error).message) } }
   return (
@@ -35,7 +36,7 @@ export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { do
       {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={2} /> : <AttachmentColumns files={pending} onChange={setPending} saved={data ?? []} canPick={canUpload} disabled={busy} onOpen={(p) => void open(p)} />}
       {pending.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         <p className="mr-auto text-[12px] font-semibold text-ink-600">{`${pending.length} lampiran siap diunggah — periksa dengan Preview sebelum mengunggah.`}</p>
-        <Button size="sm" v="secondary" disabled={busy} onClick={() => setPending([])}>Batal</Button><Button size="sm" icon={FileUp} busy={busy} onClick={() => void upload()}>{`Unggah ${pending.length} lampiran`}</Button>
+        <Button size="sm" v="secondary" disabled={busy} onClick={() => setPending([])}>Batal</Button><Button size="sm" icon={FileUp} busy={busy} onClick={() => void upload()}>{busy ? `Mengunggah ${sent}/${pending.length}` : `Unggah ${pending.length} lampiran`}</Button>
       </div>}
     </Card>
   )

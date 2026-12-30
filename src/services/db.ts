@@ -1,6 +1,7 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import { sb, STORAGE_BUCKET } from '@/lib/supabase'
 import { searchTerm } from '@/lib/rules'
+import { limiter, prepareFile } from '@/lib/upload'
 import type { Attachment, DocType } from '@/lib/types'
 
 /* Lapisan akses data tipis di atas supabase-js. Semua operasi transaksi lewat RPC; baca lewat tabel/view (RLS). */
@@ -104,8 +105,9 @@ export function uuid(): string {
 export const attachmentError = (file: File): string =>
   file.size <= 0 ? 'File kosong.' : file.size > MAX ? `${file.name} melebihi batas 10 MB.`
     : !ALLOWED.test(file.type) ? `Tipe file ${file.name} tidak diizinkan (PDF, gambar, Excel, Word, CSV).` : ''
-export async function uploadAttachment(docType: DocType, docId: string, file: File, userId: string): Promise<void> {
-  const bad = attachmentError(file); if (bad) throw new DbError(bad)
+async function uploadAttachment(docType: DocType, docId: string, original: File, userId: string): Promise<void> {
+  const bad = attachmentError(original); if (bad) throw new DbError(bad)
+  const file = await prepareFile(original)
   const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-120)
   const path = `${docType}/${docId}/${uuid()}-${safe}`
   const up = await sb().storage.from(STORAGE_BUCKET).upload(path, file, { contentType: file.type, upsert: false })
@@ -113,18 +115,25 @@ export async function uploadAttachment(docType: DocType, docId: string, file: Fi
   const { error } = await sb().from('attachments').insert({ doc_type: docType, doc_id: docId, storage_path: path, file_name: file.name, mime_type: file.type, size_bytes: file.size, uploaded_by: userId })
   if (error) throw toDbError(error)
 }
+const uploadSlot = limiter(5)   // lima file bersamaan untuk seluruh aplikasi
+export interface UploadFail { file: File; message: string }
+/** Mengunggah banyak lampiran bersamaan. File yang gagal dikembalikan dan tidak menghentikan file lainnya. */
+export async function uploadAttachments(docType: DocType, docId: string, files: File[], userId: string, onDone?: () => void): Promise<UploadFail[]> {
+  const r = await Promise.all(files.map((file) => uploadSlot(() => uploadAttachment(docType, docId, file, userId)).then(() => null, (e: Error) => ({ file, message: e.message })).finally(onDone)))
+  return r.filter((x) => x !== null)
+}
 /** Dokumen pendukung PN baru → pengajuan PN yang terbentuk saat dokumen (MT/RN/RQ/SQ) disimpan. Mengembalikan pesan gagal (kosong = berhasil). */
-export async function uploadPnDocs(items: { pn: string; files?: File[] }[], userId: string): Promise<string> {
+export async function uploadPnDocs(items: { pn: string; files?: File[] }[], userId: string, onDone?: () => void): Promise<string> {
   const errs: string[] = []; const key = (s: string) => s.trim().toUpperCase()
-  for (const { pn, files } of items) {
-    if (!files?.length) continue
+  await Promise.all(items.map(async ({ pn, files }) => {
+    if (!files?.length) return
     try {
       const rows = await must<{ id: string; pn: string; status: string }[]>(sb().from('pn_requests').select('id, pn, status').ilike('pn', key(pn).replace(/[%_*\\]/g, '_')).order('requested_at', { ascending: false }).limit(50))
       const same = rows.filter((r) => key(r.pn) === key(pn)); const req = same.find((r) => r.status === 'Open') ?? same.find((r) => r.status === 'Registered')
       if (!req) throw new DbError('pengajuan PN tidak ditemukan.')
-      for (const f of files) await uploadAttachment('pn_request', req.id, f, userId)
+      const fail = await uploadAttachments('pn_request', req.id, files, userId, onDone); if (fail.length) throw new DbError(fail.map((x) => `${x.file.name}: ${x.message}`).join(' '))
     } catch (e) { errs.push(`${key(pn)}: ${(e as Error).message}`) }
-  }
+  }))
   return errs.length ? `Dokumen pendukung PN belum terunggah (${errs.join(' ')}). Unggah ulang di halaman Pengajuan PN.` : ''
 }
 export const listAttachments = (docType: DocType, docId: string) =>
