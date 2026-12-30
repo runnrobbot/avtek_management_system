@@ -4,7 +4,8 @@ import { ArrowLeft, FilePen, Plus, Send, Trash2, Truck } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
-import { must, rpc } from '@/services/db'
+import { must, rpc, uploadAttachments } from '@/services/db'
+import { AttachmentColumns } from '@/components/Attachments'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtQty } from '@/lib/format'
 import { placeLine, searchTerm } from '@/lib/rules'
@@ -186,7 +187,9 @@ function DoForm() {
     rows.forEach((r) => usCache.set(r.id, r))
     return rows.map((r) => ({ value: r.id, label: `${r.pn} / SN ${r.sn || '-'}`, sub: [r.customer_name, r.description, r.jo_no].filter(Boolean).join(' · ') }))
   }, [usCache])
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
+  // lampiran dipilih di form, diunggah setelah DO terbit
+  const [files, setFiles] = useState<File[]>([]); const [up, setUp] = useState('')
   const [h, setH] = useState({ deliver_to: '', your_ref: '', your_ref_date: '', our_ref: '', our_ref_date: '', received_by_name: '', received_date: '', comment: '', note: '', shipped_by_name: profile?.full_name ?? '' })
   const [docs, setDocs] = useState<Record<string, boolean>>({}); const [lines, setLines] = useState<Line[]>([blank()]); const [err, setErr] = useState<string | null>(null)
   const switchRef = (t: RefType) => { setRefType(t); setRoId(''); setUsRef(null); setLines([blank()]); setErr(null) }
@@ -222,8 +225,12 @@ function DoForm() {
         us_component_id: refType === 'US' ? usRef?.id ?? null : null, docs_shipped: Object.fromEntries(Object.entries(docs).filter(([, v]) => v)) },
         p_items: lines.map((l) => ({ part_number_id: l.part_number_id, us_component_id: l.us_component_id, pn: l.pn.trim(), description: l.description.trim(), sn: l.sn, qty: l.qty, uom: l.uom, remarks: l.remarks })) })
       await rpc('do_set_print_fields', { p_id: id, p: { your_ref_date: h.your_ref_date, our_ref_date: h.our_ref_date, received_by_name: h.received_by_name, received_date: h.received_date, shipped_by_name: h.shipped_by_name, note: h.note } })
-      toast('success', 'Delivery Order diterbitkan.'); nav(`/delivery/${id}`)
-    } catch (e) { setErr((e as Error).message) }
+      let sent = 0; if (files.length) setUp(`Mengunggah ${sent}/${files.length}`)
+      const fail = await uploadAttachments('do', id, files, session!.user.id, () => setUp(`Mengunggah ${++sent}/${files.length}`))
+      if (fail.length) toast('warning', `Delivery Order diterbitkan, tetapi lampiran belum terunggah: ${fail.map((x) => `${x.file.name}: ${x.message}`).join(' ')} Unggah ulang di halaman detail DO.`)
+      else toast('success', 'Delivery Order diterbitkan.')
+      nav(`/delivery/${id}`)
+    } catch (e) { setErr((e as Error).message) } finally { setUp('') }
   })
   return (
     <>
@@ -260,8 +267,11 @@ function DoForm() {
         <Card>
           <SignFields h={h} setH={setH} />
         </Card>
+        <Card title="Dokumen pendukung" subtitle="Opsional. File dan foto diunggah saat DO diterbitkan; setelahnya tetap dapat ditambah di halaman detail DO.">
+          <AttachmentColumns files={files} onChange={setFiles} disabled={act.busy} />
+        </Card>
         {err && <Alert kind="error">{err}</Alert>}
-        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>Terbitkan DO</Button></div>
+        <div className="flex justify-end gap-2"><Button v="secondary" onClick={() => nav(-1)}>Batal</Button><Button icon={Send} busy={act.busy} onClick={() => void submit()}>{up || 'Terbitkan DO'}</Button></div>
       </PageBody>
     </>
   )

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MultiCombobox } from '@/components/ui/MultiCombobox'
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, Download, PackageCheck, Pencil, Plus, Send, Trash2, Wrench } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -149,16 +150,11 @@ function RoForm() {
     <>
       <PageHeader title="Buat Repair Order" crumbs={[{ label: 'Inventory' }, { label: 'Repair Order', to: '/purchasing/ro' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
-        <Card title="Material Ticket jenis RO" subtitle="MT jenis RO yang sudah disetujui Maintenance Manager dan belum seluruhnya dibuatkan RO. Centang MT untuk menarik itemnya; MT otomatis Closed setelah seluruh barang kembali dari vendor (RN RO)." pad={false}>
+        <Card title="Material Ticket jenis RO" subtitle="MT jenis RO yang sudah disetujui Maintenance Manager dan belum seluruhnya dibuatkan RO. Pilih satu atau beberapa MT untuk menarik itemnya; MT otomatis Closed setelah seluruh barang kembali dari vendor (RN RO)." pad={false}>
           {pending.error ? <p className="p-4 text-[13px] text-signal-600">{pending.error.message}</p> : !pending.data ? <p className="p-4 text-[13px] text-ink-500">Memuat MT…</p>
             : !pending.data.length ? <p className="p-4 text-[13px] text-ink-500">Tidak ada MT jenis RO yang menunggu Repair Order.</p>
-            : <ul className="max-h-72 divide-y divide-ink-100 overflow-y-auto">{pending.data.map((m) => { const on = picked.includes(m.id); return (
-              <li key={m.id}><label className="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-ink-50">
-                <input type="checkbox" className="size-4 accent-brand-500" checked={on} onChange={(e) => (e.target.checked ? addMt(m) : dropMt(m.id))} />
-                <span className="font-mono text-[13px] font-semibold">{m.no}</span>
-                <span className="text-[12px] text-ink-500">{fmtDate(m.mt_date)} · {m.requested_by_name}{m.header_customer ? ` · ${m.header_customer}` : ''}</span>
-                <span className="ml-auto text-[12px] text-ink-600">{m.mt_items.filter((i) => roRest(i) > 0).length} item</span>
-              </label></li>) })}</ul>}
+            : <div className="p-4"><MultiCombobox placeholder="Pilih MT jenis RO: ketik nomor MT, pemohon, atau customer…" selected={picked} onToggle={(id, on) => { const m = pending.data?.find((x) => x.id === id); if (!on) dropMt(id); else if (m) addMt(m) }}
+              options={pending.data.map((m) => ({ value: m.id, label: m.no, sub: [fmtDate(m.mt_date), m.requested_by_name, m.header_customer].filter(Boolean).join(' · '), note: `${m.mt_items.filter((i) => roRest(i) > 0).length} item` }))} /></div>}
           {!!waiting.data?.length && <div className="border-t border-ink-100 px-4 py-2 text-[12px] text-ink-500">Belum dapat ditarik (menunggu approval MM, PN menunggu Engineering, atau sedang diedit): {waiting.data.map((m, k) => <span key={m.id}>{k > 0 && ', '}<Link className="font-mono text-brand-600 hover:underline" to={`/mt/${m.id}`}>{m.no}</Link></span>)}</div>}
         </Card>
         <Card title="Header">
@@ -176,7 +172,7 @@ function RoForm() {
           </div>
         </Card>
         <Card title="Item (dari MT jenis RO)">
-          {!lines.length ? <p className="text-[13px] text-ink-500">Centang MT jenis RO pada daftar di atas.</p> : <div className="space-y-2">{lines.map((l) => (
+          {!lines.length ? <p className="text-[13px] text-ink-500">Pilih MT jenis RO di atas.</p> : <div className="space-y-2">{lines.map((l) => (
             <div key={l.key} className="grid items-end gap-2 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
               <label className="flex items-center gap-2 sm:col-span-6 lg:col-span-4"><input type="checkbox" className="size-4 accent-brand-500" checked={l.use} onChange={(e) => setL(l.key, { use: e.target.checked })} />
                 <span><span className="font-mono text-[13px]">{l.item.pn}</span><TempStockTag /><span className="block text-xs text-ink-500">{l.item.description} · MT {l.mt.no} · sisa {fmtQty(roRest(l.item))} {l.item.uom}</span></span></label>
