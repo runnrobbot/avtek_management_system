@@ -17,6 +17,8 @@ export const fmtMoney = (n: number, cur = 'IDR') => `${cur} ${Number(n || 0).toL
 /** Harga satuan (PO sampai 4 desimal). */
 export const fmtPrice = (n: number, cur = 'IDR') => `${cur} ${Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 })}`
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+/** Tanggal satu bulan setelah d (31 Jan → 28 / 29 Feb), sama dengan `+ interval '1 month'` di database. */
+export const plusMonth = (d: string) => { const [y, m, x] = d.split('-').map(Number); const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m, Math.min(x, last))).toISOString().slice(0, 10) }
 export const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 /** Isian form JO (Amend No., MSN, Additional Request): kosong atau "NIL" lama → NILL. */

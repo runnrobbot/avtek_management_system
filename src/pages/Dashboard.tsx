@@ -25,6 +25,7 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
   if (canRead(role, 'stock', pages)) jobs.push(add('Inventory Stock', Boxes, [
     ['PN dengan stok fisik', () => countView('qty_onhand'), '/stock'],
     ['PN dengan stok Hold', () => countView('qty_hold'), '/stock?f=hold', 'amber'],
+    ['PN akan kedaluwarsa (1 bulan)', () => countView('qty_expiring'), '/stock?f=soon', 'amber'],
     ['PN dengan lot kedaluwarsa', () => countView('qty_expired'), '/stock?f=expired', 'red'],
   ]))
   if (canRead(role, 'mt', pages)) jobs.push(add('Material Ticket (AT-011R2)', ClipboardCheck, [
@@ -62,7 +63,7 @@ async function loadGroups(role: Parameters<typeof canRead>[0], pages: PageAccess
   const order = ['Inventory Stock', 'Material Ticket (AT-011R2)', 'Receiving Notice (AT-008-R2)', 'Purchase Order (AT-069)', 'Repair Order (AT-107)', 'Pick List & Return (AT-074)', 'US Component & Production Monitoring', 'Repair Quotation (RQ)']
   return g.sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title))
 }
-async function countView(col: 'qty_onhand' | 'qty_hold' | 'qty_expired') {
+async function countView(col: 'qty_onhand' | 'qty_hold' | 'qty_expired' | 'qty_expiring') {
   const { count: n, error } = await sb().from('v_stock_summary').select('part_number_id', { count: 'exact', head: true }).gt(col, 0)
   if (error) throw new Error(error.message)
   return n ?? 0

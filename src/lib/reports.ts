@@ -228,7 +228,7 @@ function csvValue(r: Row, col: RCol): string | number | null {
 
 // ---------------------------------------------------------------- file
 export interface ReportResult { report: Report; cols: RCol[]; rows: Row[] }
-export interface ReportContext { period: Period; now: string; by: string; logo: Uint8Array; /** alamat aplikasi untuk link dokumen */ origin?: string; /** nomor RQ / SQ / WO / JO yang dicari */ ref?: string }
+export interface ReportContext { period: Period; now: string; by: string; logo: Uint8Array; /** alamat aplikasi untuk link dokumen */ origin?: string; /** nomor RQ / SQ / WO / JO yang dicari */ ref?: string; /** judul file; bawaan Rekap Laporan AVIMS */ title?: string }
 export const periodLabel = (p: Period) => (!p.from && !p.to ? L('Semua tanggal') : `${p.from ? fmtDate(p.from) : L('Awal')} - ${p.to ? fmtDate(p.to) : L('Sekarang')}`)
 const refText = (ctx: ReportContext) => (ctx.ref ? `${L('Referensi')}: ${ctx.ref}   |   ` : '')
 const scope = (r: Report, p: Period) => (r.date ? periodLabel(p) : L('Posisi saat ini'))
@@ -300,7 +300,7 @@ function addLinks(list: ReportResult[], sheets: ReportSheet[], origin?: string) 
 
 function summarySheet(list: ReportResult[], ctx: ReportContext, sheets: ReportSheet[]): ReportSheet {
   const s = new ReportSheet(L('Ringkasan')); s.widths = [26, 40, 26, 12, 10, 60]
-  let r = letterhead(s, L('Rekap Laporan AVIMS'), `${L('Periode')}: ${periodLabel(ctx.period)}   |   ${refText(ctx)}${list.length} ${L('laporan')}`, ctx, 1, 5)
+  let r = letterhead(s, L(ctx.title ?? 'Rekap Laporan AVIMS'), `${L('Periode')}: ${periodLabel(ctx.period)}   |   ${refText(ctx)}${list.length} ${L('laporan')}`, ctx, 1, 5)
   const head = [L('Divisi'), L('Laporan'), L('Cakupan'), L('Dokumen'), L('Baris'), L('Rincian status')]
   head.forEach((h, i) => s.set(r, i, h, HEAD_S)); s.heights[r] = 26; s.titleRows = [r, r]; s.freeze = { row: r + 1, col: 0 }; r++
   // urutan sama dengan urutan sheet: siklus pekerjaan lebih dulu, lalu per divisi
@@ -322,7 +322,7 @@ function summarySheet(list: ReportResult[], ctx: ReportContext, sheets: ReportSh
 
 export function reportXlsx(results: ReportResult[], ctx: ReportContext): Uint8Array {
   const list = inOrder(results); const sheets = list.map((x) => dataSheet(x, ctx)); addLinks(list, sheets, ctx.origin)
-  return writeReport([summarySheet(list, ctx, sheets), ...sheets], { title: L('Rekap Laporan AVIMS'), author: ctx.by, footer: 'PT Avtek Transutama - ' + L('Rekap Laporan AVIMS'), logo: ctx.logo })
+  return writeReport([summarySheet(list, ctx, sheets), ...sheets], { title: L(ctx.title ?? 'Rekap Laporan AVIMS'), author: ctx.by, footer: 'PT Avtek Transutama - ' + L(ctx.title ?? 'Rekap Laporan AVIMS'), logo: ctx.logo })
 }
 export const reportCsv = (x: ReportResult): Uint8Array => excelCsvBytes(toTsv(x.rows, x.cols.map((k) => ({ header: L(k.h) + (k.t === 'pct' && !k.h.includes('%') ? ' %' : ''), value: (r: Row) => csvValue(r, k) }))))
 

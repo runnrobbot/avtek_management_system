@@ -249,6 +249,7 @@ export interface StockSummary {
   /** OUT = habis (merah), LOW = ≤ stok minimum (kuning). */ min_stock: number; stock_level: 'OK' | 'LOW' | 'OUT'
   /** Jumlah stok tersedia seluruh PN alternate (Alt. PN) yang terdaftar di Master. */ qty_alt_available: number
   /** Stok fisik eligible; qty_available = qty_onhand − qty_locked_mt (0112). */ qty_onhand: number; qty_locked_mt: number
+  /** 0145: effectivity Master PN; lokasi / rak lot berisi (satu per baris); qty Available yang kedaluwarsa dalam satu bulan; tanggal kedaluwarsa terdekat. */ effectivity: string; locations: string; qty_expiring: number; next_expiry: string | null
 }
 /** MT yang mengunci stok suatu PN sejak stock check (0108). */
 export interface StockMtLock { mt_id: string; mt_no: string; stage: string; uom: string; qty: number; requested_by_name: string; checked_at: string | null; jo_no: string | null }
