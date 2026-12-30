@@ -13,5 +13,5 @@ it('0134: RN US Hold / Reject tanpa catatan inspeksi; RN PO tetap wajib', async 
   const it1 = (await t.sql<{ id: string }>(`select id from public.rn_items where rn_id = $1 and sn = 'S-1'`, [rn]))[0]
   await t.rpc(store, 'rn_inspect', [it1.id, 'Rejected', '', '', ''])
   expect((await notes())[0]).toBe('Ditolak inspeksi penerimaan')
-  await expect(t.rpc(store, 'rn_create_inspected', [{ source: 'PO' }, [{ qty: 1, decision: 'Hold' }]])).rejects.toThrow(/catatan wajib untuk Hold/)
+  await expect(t.rpc(store, 'rn_create_inspected', [{ source: 'PO' }, [{ qty: 1, decision: 'Hold' }]])).rejects.not.toThrow(/catatan wajib/)   // 0140: RN PO / RO juga tanpa catatan
 })

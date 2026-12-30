@@ -22,12 +22,12 @@ type Source = 'PO' | 'RO' | 'US'
 interface Outstanding { po_item_id: string; pn: string; description: string; qty: number; qty_outstanding: number; uom: string }
 type Decision = '' | 'Accepted' | 'Hold' | 'Rejected'
 /** isNew: PN belum ada di Master — diajukan ke Engineering saat RN disimpan (0096). */
-interface Line { decision: Decision; inspection_note: string; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; /** dokumen pendukung PN baru (0135) */ docs?: File[]; /** catatan untuk Engineering */ pn_note?: string }
+interface Line { decision: Decision; ref: string; part_number_id: string | null; isNew?: boolean; pn: string; description: string; uom?: string; max: number; qty: number; sn: string; conform: boolean; batch_lot: string; condition: string; shelf_life: string; expiry_date: string; manufacturer: string; location: string; location_rack: string; /** dokumen pendukung PN baru (0135) */ docs?: File[]; /** catatan untuk Engineering */ pn_note?: string }
 type Missing = MissingItem & { isNew?: boolean; pn_note?: string; docs?: File[] }
 const NEW_PN_HINT = 'PN belum ada di Master: diajukan ke Engineering (menu Pengajuan PN) saat RN disimpan, lalu tertaut otomatis setelah didaftarkan.'
-const blankUs = (): Line => ({ decision: '', inspection_note: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
+const blankUs = (): Line => ({ decision: '', ref: '', part_number_id: null, pn: '', description: '', max: Infinity, qty: 1, sn: '', conform: true, batch_lot: '', condition: '', shelf_life: '', expiry_date: '', manufacturer: '', location: '', location_rack: '' })
 
-/** Hasil inspeksi per item, wajib saat RN dibuat (Pak Donny): Accept / Hold / Reject; catatan wajib untuk Hold & Reject, kecuali RN US yang tanpa catatan inspeksi (0134). */
+/** Hasil inspeksi per item, wajib saat RN dibuat (Pak Donny): Accept / Hold / Reject, tanpa catatan inspeksi (0134, 0140). */
 function DecisionPicker({ l, src, onChange }: { l: Line; src: Source; onChange: (p: Partial<Line>) => void }) {
   const opts: [Exclude<Decision, ''>, string, string][] = [['Accepted', 'Accept', 'border-emerald-500 bg-emerald-50 text-emerald-700'], ['Hold', 'Hold', 'border-amber-500 bg-amber-50 text-amber-700'], ['Rejected', 'Reject', 'border-signal-500 bg-signal-50 text-signal-600']]
   const hint = l.decision === 'Hold' ? (src === 'US' ? 'Komponen customer ditahan sampai customer melengkapi kekurangannya (tanpa PDR).' : 'Barang masuk lot Hold (tidak dihitung stok) dan wajib dibuatkan PDR dari halaman RN.')
@@ -35,14 +35,13 @@ function DecisionPicker({ l, src, onChange }: { l: Line; src: Source; onChange: 
     : l.decision === 'Accepted' ? (src === 'US' ? 'Lolos inspeksi; tercatat di US Component (tidak menambah stok).' : src === 'RO' ? 'Diterima kembali dari vendor; Temporary Stock, tidak menambah stok.' : 'Masuk stok tersedia.') : ''
   return (
     <div className="grid gap-2 rounded-lg bg-ink-50 p-2 sm:col-span-6 lg:col-span-12 lg:grid-cols-12">
-      <div className={src === 'US' ? 'lg:col-span-12' : 'lg:col-span-5'}>
+      <div className="lg:col-span-12">
         <p className="mb-1 text-xs font-semibold text-ink-700">Hasil inspeksi <span className="text-signal-500">*</span></p>
         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Hasil inspeksi">{opts.map(([v, label, on]) => (
           <button key={v} type="button" role="radio" aria-checked={l.decision === v} onClick={() => onChange({ decision: v })}
             className={`min-h-9 rounded-lg border px-3 text-[13px] font-semibold ${l.decision === v ? on : 'border-ink-200 bg-white text-ink-600 hover:bg-ink-100'}`}>{label}</button>))}</div>
         {hint && <p className="mt-1 text-[11.5px] text-ink-600">{hint}</p>}
       </div>
-      {src !== 'US' && <Field label="Catatan inspeksi" required={l.decision === 'Hold' || l.decision === 'Rejected'} className="lg:col-span-7">{(id) => <input id={id} className="input" value={l.inspection_note} onChange={(e) => onChange({ inspection_note: e.target.value })} placeholder={l.decision === 'Accepted' || !l.decision ? 'Opsional' : 'mis. tanpa 8130-3, PN/SN tidak sesuai, cacat'} />}</Field>}
     </div>
   )
 }
@@ -104,10 +103,8 @@ export default function RnForm() {
     if (over) return setErr(`Total qty ${over.pn} (${fmtQty(sum[over.ref])}) melebihi outstanding (${fmtQty(over.max)}).`)
     const noDec = used.findIndex((l) => !l.decision)
     if (noDec >= 0) return setErr(`Item ${noDec + 1}: pilih hasil inspeksi Accept, Hold, atau Reject.`)
-    const noNote = src === 'US' ? -1 : used.findIndex((l) => l.decision !== 'Accepted' && !l.inspection_note.trim())
-    if (noNote >= 0) return setErr(`Item ${noNote + 1}: catatan inspeksi wajib untuk Hold / Reject.`)
     try {
-      const insp = (l: Line) => ({ decision: l.decision, inspection_note: src === 'US' ? '' : l.inspection_note.trim(), location: l.location, location_rack: l.location_rack })
+      const insp = (l: Line) => ({ decision: l.decision, location: l.location, location_rack: l.location_rack })
       const id = await rpc<string>('rn_create_inspected', {
         p: { source: src, po_id: po?.id ?? null, ro_id: ro?.id ?? null, customer_id: cust?.id ?? null, ...h, quote_ref: src === 'US' ? h.quote_ref.trim() : '', your_ref_date: h.your_ref_date || null, our_ref_date: null, docs_received: docs, missing_items: missing.filter((m) => m.part_number_id || m.isNew).map((m) => ({ desc: m.desc.trim(), pn: m.pn.trim(), qty: m.qty, part_number_id: m.part_number_id || null, ...(m.isNew ? { pn_note: m.pn_note?.trim() ?? '' } : {}) })) },
         p_items: used.map((l) => ({ ...insp(l), ...(src === 'PO' ? { po_item_id: l.ref, qty: l.qty, uom: l.uom, sn: l.sn, conform: l.conform, batch_lot: l.batch_lot, condition: l.condition, shelf_life: l.shelf_life, expiry_date: l.expiry_date || null }
@@ -238,7 +235,7 @@ export default function RnForm() {
         <Card title="Dokumen pendukung" subtitle="Diunggah setelah RN tersimpan.">
           <AttachmentColumns files={files} onChange={setFiles} />
         </Card>
-        {lines.length > 0 && <Card title="Hasil inspeksi per item" subtitle={src === 'US' ? 'Wajib dipilih untuk setiap item di (8).' : 'Wajib dipilih untuk setiap item di (8); catatan wajib untuk Hold / Reject.'}>
+        {lines.length > 0 && <Card title="Hasil inspeksi per item" subtitle="Wajib dipilih untuk setiap item di (8).">
           <div className="space-y-3">{lines.map((l, i) => (
             <div key={i}>
               <p className="mb-1 text-[13px]"><b>Item {i + 1}</b> · <span className="font-mono">{l.pn || '-'}</span>{l.sn ? ` · S/N ${l.sn}` : ''}{l.description ? <span className="text-ink-500"> · {l.description}</span> : null}</p>

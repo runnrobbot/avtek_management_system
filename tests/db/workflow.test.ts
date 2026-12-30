@@ -500,8 +500,7 @@ describe('Material Ticket â†’ PO â†’ RN â†’ stok', () => {
   })
   it('Hold tidak dihitung available; Accepted menambah stok & ledger; tidak dapat diinspeksi ganda', async () => {
     const its = await t.as<{ id: string }>(u.store, 'select id from public.rn_items where rn_id = $1 order by line_no', [id.rn1])
-    await fails(t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', '', '', '']), /Catatan wajib/)
-    await t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', 'Menunggu C of C', 'BIZHUB', ''])
+    await t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', '', 'BIZHUB', ''])   // 0140: tanpa catatan inspeksi
     expect(Number(await t.rpc(u.store, 'stock_available', [id['M83248/1-012']]))).toBe(0)
     await fails(t.rpc(u.store, 'rn_inspect', [its[0].id, 'Hold', 'x', '', '']), /sudah diproses/)
     await t.rpc(u.store, 'rn_inspect', [its[0].id, 'Accepted', 'C of C diterima', 'BIZHUB', 'H2.4'])
@@ -1240,9 +1239,8 @@ describe('Delivery Order mengurangi stok', () => {
       where o.status in ('Issued', 'Partially Received') and i.qty - i.qty_received >= 2 and not exists (select 1 from public.rn_items r where r.po_item_id = i.id and r.inspection_status in ('Pending', 'Hold'))
       order by o.no, i.line_no limit 1`)   // sisa ≥ 2: satu untuk RN Hold, satu untuk percobaan gagal (urutan pasti)
     expect(po).toBeTruthy()
-    await fails(t.rpc(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold' }]]), /Baris 1: catatan wajib untuk Hold/)
     await fails(t.rpc(u.production, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Accepted' }]]), /tidak berwenang/)
-    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold', inspection_note: 'Tanpa 8130-3', location_rack: 'Q-1' }]])
+    const rn = await t.rpc<string>(u.store, 'rn_create_inspected', [{ source: 'PO', po_id: po.po_id }, [{ po_item_id: po.id, qty: 1, decision: 'Hold', location_rack: 'Q-1' }]])   // 0140: tanpa catatan inspeksi
     expect(await t.one(u.store, 'select status from public.receiving_notices where id = $1', [rn])).toEqual({ status: 'Hold' })
     expect(await t.one(u.store, `select l.status::text, l.rack from public.stock_lots l join public.rn_items i on i.id = l.rn_item_id where i.rn_id = $1`, [rn])).toEqual({ status: 'Hold', rack: 'Q-1' })
     // gagal di tengah (Accepted untuk barang kedaluwarsa) = RN tidak tersimpan sama sekali

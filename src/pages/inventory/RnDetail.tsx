@@ -50,7 +50,7 @@ export default function RnDetail() {
     return { r, items, comps, pdrs, temp, pls, revs }
   }, [id, role, pages])
   const [ins, setIns] = useState<{ item: RnItem; d: 'Accepted' | 'Hold' | 'Rejected' } | null>(null)
-  const [f, setF] = useState({ note: '', store: '', rack: '' })
+  const [f, setF] = useState({ store: '', rack: '' })
   // PN ditolak Engineering: Store mengganti PN item (0121)
   const [rep, setRep] = useState<{ item: RnItem; pnId: string | null; pn: string; description: string; isNew: boolean; pn_note?: string; docs?: File[] } | null>(null)
   const [pl, setPl] = useState<{ name: string; wo: string; categories: string[]; qty: Record<string, number> } | null>(null)
@@ -67,9 +67,9 @@ export default function RnDetail() {
   const pdrOf = (i: RnItem) => pdrs.find((p) => p.rn_item_id === i.id)
   // semua sumber RN (PO, RO, US) diinspeksi Store / Material Inspector
   const can = canDo(role, 'rn.inspect') && r.status !== 'Recorded'
-  const open = (item: RnItem, d: 'Accepted' | 'Hold' | 'Rejected') => { setIns({ item, d }); setF({ note: '', store: '', rack: '' }) }
+  const open = (item: RnItem, d: 'Accepted' | 'Hold' | 'Rejected') => { setIns({ item, d }); setF({ store: '', rack: '' }) }
   const go = () => ins && act.run(async () => {
-    try { await rpc('rn_inspect', { p_item_id: ins.item.id, p_decision: ins.d, p_note: f.note, p_store: f.store, p_rack: f.rack }); toast('success', `${ins.item.pn}: ${ins.d}.`); setIns(null); reload() }
+    try { await rpc('rn_inspect', { p_item_id: ins.item.id, p_decision: ins.d, p_store: f.store, p_rack: f.rack }); toast('success', `${ins.item.pn}: ${ins.d}.`); setIns(null); reload() }
     catch (e) { toast('error', (e as Error).message) }
   })
   const replacePn = () => rep && act.run(async () => {
@@ -176,13 +176,12 @@ export default function RnDetail() {
         </div>}
       </Modal>
       <Modal open={!!ins} onClose={() => setIns(null)} title={ins ? `${ins.d} — ${ins.item.pn} (${fmtQty(ins.item.qty)} ${ins.item.uom})` : ''}
-        footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} disabled={r.source !== 'US' && ins?.d !== 'Accepted' && !f.note.trim()} onClick={() => void go()}>Simpan keputusan</Button></>}>
+        footer={<><Button v="secondary" onClick={() => setIns(null)}>Batal</Button><Button v={ins?.d === 'Accepted' ? 'success' : ins?.d === 'Rejected' ? 'danger' : 'primary'} busy={act.busy} onClick={() => void go()}>Simpan keputusan</Button></>}>
         {ins && <div className="space-y-3">
           <Alert kind={ins.d === 'Accepted' ? 'success' : ins.d === 'Hold' ? 'warn' : 'error'}>{(r.source === 'US' ? DECISION_INFO_US : DECISION_INFO)[ins.d]}</Alert>
           {ins.d !== 'Rejected' && <div className="grid grid-cols-2 gap-3">
             <Field label="Lokasi store">{(fid) => <input id={fid} className="input" value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} placeholder="BIZHUB" />}</Field>
             <Field label="Rack">{(fid) => <input id={fid} className="input" value={f.rack} onChange={(e) => setF({ ...f, rack: e.target.value })} placeholder="H2.4" />}</Field></div>}
-          {r.source !== 'US' && <Field label="Catatan inspeksi" required={ins.d !== 'Accepted'}>{(fid) => <textarea id={fid} className="input min-h-20" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>}
         </div>}
       </Modal>
     </>
