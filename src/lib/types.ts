@@ -3,6 +3,8 @@ import type { WorkPackage } from '@/forms/dto'
 export type Role = 'sales' | 'store' | 'ppic_workshop' | 'ppic_hangar' | 'engineering' | 'production' | 'purchasing' | 'maintenance_manager' | 'quality'
 export type CivMil = 'Civil' | 'Military'
 export type ShopLine = 'Workshop' | 'Hangar'
+/** Jalur pada RN (0144): Workshop = Produksi. */
+export const shopLineLabel = (v: ShopLine | null | undefined) => (v === 'Workshop' ? 'Produksi (Workshop)' : v ?? 'Belum ditentukan')
 export type MatCategory = 'ROTABLE' | 'CONSUMABLE' | 'EXPENDABLE' | 'RAW MATERIAL' | 'CHEMICAL' | 'TOOLS'
 /** Urutan pilihan Material Category (form, filter, import Master PN). */
 export const MAT_CATEGORIES: MatCategory[] = ['ROTABLE', 'CONSUMABLE', 'EXPENDABLE', 'RAW MATERIAL', 'CHEMICAL', 'TOOLS']
@@ -211,7 +213,7 @@ export interface ReceivingNotice {
   id: string; no: string; rn_date: string; source: 'PO' | 'RO' | 'US'; po_id: string | null; ro_id: string | null; customer_id: string | null; supplier: string
   your_ref: string; your_ref_date: string | null; our_ref: string; our_ref_date: string | null; missing_items: MissingItem[]; docs_received: DocsReceived; nonconformity: string
   suggestion: string; status: 'Pending Inspection' | 'Hold' | 'Completed' | 'Recorded' | 'Closed'; received_by_name: string; created_at: string
-  received_by_signature?: string | null; others_note?: string; /** RN US = No. RQ, RN PO = No. SQ; wajib pada keduanya, tidak dicetak (0137, 0142). */ quote_ref?: string; received_by?: string
+  received_by_signature?: string | null; others_note?: string; /** RN US = No. RQ (wajib), RN PO = No. SQ (tidak wajib); tidak dicetak (0137, 0142, 0144). */ quote_ref?: string; /** Jalur Produksi / Hangar; RN RO dan RN lama yang tidak diketahui = null (0144). */ shop_line?: ShopLine | null; received_by?: string
   /** Waktu Koreksi terakhir (0086); hanya informasi, tidak dicetak (kode form RN tetap "AT-008-R2 (Dec 16,2026)"). */ corrected_at?: string | null
 }
 /** Pengajuan revisi RN (0137): berlaku setelah disetujui Maintenance Manager. */

@@ -10,6 +10,7 @@ import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { DocNo } from '@/components/shared'
 import { quoteNo } from '@/lib/quotation'
+import { QuoteTrackingButton } from '@/components/QuoteTracking'
 
 export const Q_STATUS = ['Draft', 'Submitted', 'Approved', 'Rejected', 'Cancelled'] as const
 
@@ -24,6 +25,7 @@ export default function Quotations() {
     { key: 'cust', header: 'Customer', cell: (q) => q.customer_snapshot.name },
     ...(type === 'SQ' ? [{ key: 'subj', header: 'Perihal', cell: (q: Quotation) => q.subject }] : []),
     { key: 'st', header: 'Status', sortKey: 'status', cell: (q) => <span className="inline-flex gap-1"><Badge>{q.status}</Badge>{q.closed_at && <Badge tone="green">Selesai</Badge>}</span> },
+    { key: 'track', header: 'Progres', align: 'right', cell: (q) => <QuoteTrackingButton id={q.id} size="sm" label="Ringkasan" /> },
   ]
   return (
     <>

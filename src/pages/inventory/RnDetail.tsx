@@ -8,7 +8,7 @@ import { must, rpc, uploadPnDocs } from '@/services/db'
 import { PnDocsPicker } from '@/components/PnDocs'
 import { canDo, canRead } from '@/lib/roles'
 import { fmtDate, fmtDateTime, fmtQty } from '@/lib/format'
-import type { InspectionStatus, PickList, ReceivingNotice, RnItem, RnRevision, UsComponent } from '@/lib/types'
+import { shopLineLabel, type InspectionStatus, type PickList, type ReceivingNotice, type RnItem, type RnRevision, type UsComponent } from '@/lib/types'
 import { PL_CATEGORIES } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
@@ -113,7 +113,7 @@ export default function RnDetail() {
           {(role === 'maintenance_manager' || !pendingRev) && <CorrectionButton doc="rn" revision={role !== 'maintenance_manager'} id={r.id} ownerId={r.received_by} title={`RN ${r.no}`} onSaved={reload} values={r as unknown as Record<string, unknown>}
             note={role === 'maintenance_manager' ? 'Koreksi Maintenance Manager langsung berlaku. S/N, Batch/Lot, kondisi, dan expiry ikut berubah pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component dan JO. Qty, PN, dan hasil inspeksi tidak dapat diubah di sini.'
               : 'Revisi berlaku setelah disetujui Maintenance Manager. S/N, Batch/Lot, kondisi, dan expiry ikut berubah pada lot stok. RN US: Description, S/N, lokasi, dan Your Ref ikut memperbarui US Component dan JO. Qty, PN, dan hasil inspeksi tidak dapat diubah di sini.'}
-            fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, ...(r.source !== 'RO' ? [{ key: 'quote_ref', label: r.source === 'US' ? 'No. RQ' : 'No. SQ', required: true, hint: 'Tidak dicetak pada form RN.' }] : []), { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
+            fields={[{ key: 'supplier', label: '(3) Supplier / Cust', required: true }, ...(r.source !== 'RO' ? [{ key: 'quote_ref', label: r.source === 'US' ? 'No. RQ' : 'No. SQ', required: r.source === 'US', hint: 'Tidak dicetak pada form RN.' }] : []), ...(r.source === 'PO' ? [{ key: 'shop_line', label: 'Jalur', type: 'select' as const, options: ['Workshop', 'Hangar'], labels: { Workshop: shopLineLabel('Workshop') }, hint: 'Tidak dicetak pada form RN.' }] : []), { key: 'your_ref', label: '(4) Your Ref' }, { key: 'your_ref_date', label: '(5) Date (Your Ref)', type: 'date' },
               { key: 'our_ref', label: '(6) Our Ref' }, { key: 'our_ref_date', label: 'Our Ref date', type: 'date' },
               { key: 'missing_items', label: '(9) Missing Item', type: 'rows', max: 6, columns: [{ key: 'pn', label: 'Part Number' }, { key: 'desc', label: 'Description (PN baru)' }, { key: 'qty', label: 'Qty' }], hint: 'Maks. 6 baris. PN dari Master (Description diambil dari Master); PN yang belum ada di Master diajukan ke Engineering dan wajib diisi Description. Kosong = NIL pada cetakan.' },
               { key: 'docs_received', label: '(10) Document Received', type: 'checks', options: ['po', 'dn', 'tag', 'other'], labels: { po: 'PO/RO/WO', dn: 'Delivery Note', tag: 'Identification/Unserviceable Tag', other: 'Other' } },
@@ -129,7 +129,7 @@ export default function RnDetail() {
         <RnRevisions rows={revs} source={r.source} onChanged={reload} />
         <Card title="Header (AT-008-R2)">
           <KVGrid>
-            <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />{r.source !== 'RO' && <KV k={r.source === 'US' ? 'No. RQ (tidak dicetak)' : 'No. SQ (tidak dicetak)'} v={r.quote_ref || '-'} />}
+            <KV k="(1) No." v={r.no} mono /><KV k="Tanggal" v={fmtDate(r.rn_date)} /><KV k="(3) Supplier / Cust" v={r.supplier} />{r.source !== 'RO' && <KV k={r.source === 'US' ? 'No. RQ (tidak dicetak)' : 'No. SQ (tidak dicetak)'} v={r.quote_ref || '-'} />}{r.source !== 'RO' && <KV k="Jalur (tidak dicetak)" v={shopLineLabel(r.shop_line)} />}
             <KV k="(4) Your Ref" v={r.your_ref} /><KV k="(5) Date (Your Ref)" v={fmtDate(r.your_ref_date)} /><KV k="(6) Our Ref" v={r.po_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/po/${r.po_id}`}>{r.our_ref || 'PO'}</Link> : r.ro_id ? <Link className="font-mono text-brand-600 hover:underline" to={`/purchasing/ro/${r.ro_id}`}>{r.our_ref || 'RO'}</Link> : r.our_ref} /><KV k="(7) Date RN" v={fmtDate(r.rn_date)} />
             <KV k="(10) Document Received" v={[r.docs_received.po && 'PO/RO/WO', r.docs_received.dn && 'Delivery Note', r.docs_received.tag && 'Identification/Unserviceable Tag', r.docs_received.other && 'Other'].filter(Boolean).join(', ') || '-'} />
             <KV k="(11) Non-Conformity" v={r.nonconformity} /><KV k="(12) Suggestion" v={r.suggestion} /><KV k="Received by" v={<span className="flex items-center gap-3">{r.received_by_name}{r.received_by_signature && <img src={r.received_by_signature} alt="" className="h-10" />}</span>} />

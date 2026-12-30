@@ -21,6 +21,7 @@ import { SignaturePad } from '@/components/ui/SignaturePad'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
 import { ItemNotesView } from '@/components/ItemNotesField'
 import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
+import { QuoteDocsCard, QuoteTrackingButton } from '@/components/QuoteTracking'
 
 async function load(id: string) {
   const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
@@ -78,6 +79,7 @@ export default function QuotationDetail() {
         subtitle={[q.customer_snapshot.name, q.type === 'SQ' ? q.subject : ''].filter(Boolean).join(' · ')}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav(`/sales/${q.type.toLowerCase()}`)}>Daftar</Button>
+          <QuoteTrackingButton id={q.id} />
           <PrintButton kind={q.type === 'RQ' ? 'rq' : 'sq'} id={q.id} />
           {sales && q.status === 'Draft' && <><Button v="secondary" icon={Pencil} onClick={() => nav(`/sales/q/${q.id}/edit`)}>Ubah</Button><Button icon={Send} busy={act.busy} disabled={unlinked.length > 0} title={unlinked.length ? 'Menunggu Engineering mendaftarkan PN baru' : undefined} onClick={() => void run(() => rpc('quotation_transition', { p_id: q.id, p_to: 'Submitted', p_note: '', p_approval_date: null, p_approval_ref: '' }), 'Quotation ditandai terkirim ke customer.')}>Kirim ke customer</Button></>}
           {sales && (q.status === 'Submitted' || q.status === 'Rejected') && <Button v="secondary" icon={Undo2} onClick={() => setDlg({ to: 'Draft', title: `Revisi → ${quoteNo({ no: q.no, rev: q.rev + 1 })}`, needNote: true, tone: 'primary' })}>Revisi</Button>}
@@ -124,6 +126,7 @@ export default function QuotationDetail() {
           </dl>
         </Card>
         <CurrencyPanel doc="quotation" id={q.id} currency={q.currency} printCur={q.print_currency} rate={q.fx_rate} printRate={q.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
+        <QuoteDocsCard id={q.id} type={q.type} />
         <Card title="Pengajuan PN ke Engineering">
           {reqs.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada.</p> : <ul className="space-y-2 text-[13px]">{reqs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><DocNo>{r.pn}</DocNo><span>{r.description}</span><Badge>{r.status}</Badge>{r.response_note && <span className="text-ink-500">· {r.response_note}</span>}</li>)}</ul>}
         </Card>

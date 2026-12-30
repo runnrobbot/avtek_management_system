@@ -13,7 +13,8 @@ import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTable, type Column } from '@/components/ui/DataTable'
 import { ConfirmDialog, Modal, useToast } from '@/components/ui/overlay'
-import { Stepper, type Step } from '@/components/ui/anime'
+import { Stepper } from '@/components/ui/anime'
+import { usSteps } from '@/lib/usSteps'
 import { AttachmentsPanel, AuditTrail } from '@/components/shared'
 import { UsReportModal } from '@/components/UsReportModal'
 import { RelatedPdr } from '@/components/RelatedPdr'
@@ -91,13 +92,7 @@ function UsDetail() {
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setProg(false); setSvcOpen(false); setRel(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const active = c.status !== 'Delivered'; const done = usDone(c)   // selesai: Completed, atau WPT / WSP setelah SVC
   const liveDo = dos.filter((d) => d.status !== 'Rejected').at(-1)
-  const steps: Step[] = [
-    { label: 'Diterima (RN US)', state: 'done', sub: fmtDate(c.received_date) },
-    { label: 'Job Order', state: c.jo_id ? 'done' : 'now', sub: jo?.jo_no },
-    { label: 'Pengerjaan', state: done || c.status === 'Delivered' ? 'done' : c.status === 'At Store' ? 'todo' : 'now', sub: ['Completed', 'Delivered', 'At Store'].includes(c.status) ? undefined : c.status },
-    { label: 'SVC', state: c.svc === 'SVC' ? 'done' : c.svc === 'Not Assessed' ? 'todo' : 'blocked', sub: ['U/S', 'RAI'].includes(c.svc) ? c.svc : undefined },
-    { label: 'Delivery (AT-031)', state: c.status === 'Delivered' ? 'done' : c.svc === 'SVC' && done ? (c.status === 'WPT' ? 'blocked' : 'now') : 'todo', sub: c.status === 'WPT' && done ? 'Menunggu pembayaran' : liveDo?.no },
-  ]
+  const steps = usSteps(c, jo?.jo_no, liveDo?.no)
   const openProg = () => { setPg({ status: (done ? US_DONE_STATUSES : US_PROGRESS_STATUSES).includes(c.status) ? c.status : 'WIP', mh_actual: stageTotal(c.production_stages, 'actual') === null ? c.mh_actual : 0, note: c.stage_note ?? '', stages: { ...c.production_stages }, cat: c.progress_category_id ?? '', target: c.target_svc ?? '' }); setProg(true) }
   const cat = c.progress_category_id ? cats.byId.get(c.progress_category_id) ?? null : null
   const pgCat = pg.cat ? cats.byId.get(pg.cat) ?? null : null

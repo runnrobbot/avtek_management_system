@@ -14,5 +14,5 @@ it('0134: RN US Hold / Reject tanpa catatan inspeksi; RN PO tetap wajib', async 
   await t.rpc(store, 'rn_inspect', [it1.id, 'Rejected', '', '', ''])
   expect((await notes())[0]).toBe('Ditolak inspeksi penerimaan')
   await expect(t.rpc(store, 'rn_create_inspected', [{ source: 'PO' }, [{ qty: 1, decision: 'Hold' }]])).rejects.not.toThrow(/catatan wajib/)   // 0140: RN PO / RO juga tanpa catatan
-  await expect(t.rpc(store, 'rn_create_inspected', [{ source: 'PO', quote_ref: ' ' }, [{ qty: 1, decision: 'Accepted' }]])).rejects.toThrow(/No. SQ wajib/)   // 0142
+  await expect(t.rpc(store, 'rn_create_inspected', [{ source: 'PO', quote_ref: ' ' }, [{ qty: 1, decision: 'Accepted' }]])).rejects.not.toThrow(/No. SQ wajib/)   // 0144: No. SQ tidak wajib
 })

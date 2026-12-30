@@ -9,9 +9,9 @@ import { Alert, Button, Field } from '@/components/ui/primitives'
 import { Modal, useToast } from '@/components/ui/overlay'
 
 /** Isian yang dapat dikoreksi. lines = teks multi-baris yang disimpan sebagai daftar baris (text[]); checks = centang dari `options`, disimpan sebagai { nama: true }
- *  (labels = teks tampilan per option); bool = centang tunggal; rows = tabel kecil (kolom `columns`, maks. `max` baris), disimpan sebagai daftar objek. */
+ *  (labels = teks tampilan per option); select = pilihan tunggal dari `options`; bool = centang tunggal; rows = tabel kecil (kolom `columns`, maks. `max` baris), disimpan sebagai daftar objek. */
 export interface CorrField {
-  key: string; label: string; type?: 'text' | 'textarea' | 'date' | 'money' | 'number' | 'lines' | 'checks' | 'bool' | 'rows'; required?: boolean
+  key: string; label: string; type?: 'text' | 'textarea' | 'date' | 'money' | 'number' | 'lines' | 'checks' | 'bool' | 'rows' | 'select'; required?: boolean
   options?: readonly string[]; labels?: Record<string, string>; columns?: { key: string; label: string }[]; max?: number; hint?: string
 }
 type Vals = Record<string, unknown>
@@ -83,6 +83,7 @@ export function CorrectionButton({ doc, id, ownerId, title, fields, values, item
   const input = (f: CorrField, v: unknown, set: (x: unknown) => void) => (fid: string) =>
     f.type === 'checks' ? <div id={fid} className="grid gap-2 sm:grid-cols-2">{(f.options ?? []).map((o) => { const cur = (v ?? {}) as Record<string, boolean>; return <label key={o} className="flex min-h-10 items-center gap-2 rounded-lg border border-ink-200 px-3 text-[13px]"><input type="checkbox" className="size-4 accent-brand-500" checked={!!cur[o]} onChange={(e) => set({ ...cur, [o]: e.target.checked })} />{f.labels?.[o] ?? o}</label> })}</div>
     : f.type === 'bool' ? <label className="flex min-h-10 items-center gap-2 text-[13px]"><input id={fid} type="checkbox" className="size-4 accent-brand-500" checked={!!v} onChange={(e) => set(e.target.checked)} />Ya</label>
+    : f.type === 'select' ? <select id={fid} className="input" value={String(v ?? '')} onChange={(e) => set(e.target.value)}>{!v && <option value="">- pilih -</option>}{(f.options ?? []).map((o) => <option key={o} value={o}>{f.labels?.[o] ?? o}</option>)}</select>
     : f.type === 'rows' ? <RowsInput id={fid} f={f} rows={(v ?? []) as Row[]} set={set} />
     : f.type === 'textarea' || f.type === 'lines' ? <textarea id={fid} className="input min-h-20" value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
       : f.type === 'number' ? <NumberInput id={fid} value={Number(v ?? 0)} onChange={set} />

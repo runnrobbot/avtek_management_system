@@ -4,19 +4,20 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction } from '@/hooks/useAsync'
 import { canDo } from '@/lib/roles'
 import { fmtDate, fmtDateTime } from '@/lib/format'
-import type { DocsReceived, MissingItem, RnRevision } from '@/lib/types'
+import { shopLineLabel, type DocsReceived, type MissingItem, type RnRevision, type ShopLine } from '@/lib/types'
 import { rpc } from '@/services/db'
 import { Badge, Button, Card, Field } from './ui/primitives'
 import { Modal, useToast } from './ui/overlay'
 
 /** Nama isian RN pada daftar perubahan revisi (kunci = kolom yang dapat direvisi). */
 const LABEL: Record<string, string> = {
-  supplier: '(3) Supplier / Cust', your_ref: '(4) Your Ref', your_ref_date: '(5) Date (Your Ref)', our_ref: '(6) Our Ref', our_ref_date: 'Our Ref date',
+  supplier: '(3) Supplier / Cust', shop_line: 'Jalur', your_ref: '(4) Your Ref', your_ref_date: '(5) Date (Your Ref)', our_ref: '(6) Our Ref', our_ref_date: 'Our Ref date',
   missing_items: '(9) Missing Item', docs_received: '(10) Document Received', nonconformity: '(11) Non-Conformity', suggestion: '(12) Suggestion', others_note: 'Others — catatan',
   description: 'Description', sn: 'S/N', conform: 'Conform', batch_lot: 'Batch/Lot', condition: 'Kondisi', shelf_life: 'Shelf life', expiry_date: 'Expiry', location: 'Location', location_rack: 'Location Rack',
 }
 const DOC: Record<keyof DocsReceived, string> = { po: 'PO/RO/WO', dn: 'Delivery Note', tag: 'Identification/Unserviceable Tag', other: 'Other' }
 export function revisionText(field: string, v: unknown): string {
+  if (field === 'shop_line') return shopLineLabel(v as ShopLine | null)
   if (v === null || v === undefined || v === '') return '-'
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (field === 'missing_items') return (v as MissingItem[]).map((m) => `${m.pn} ${m.desc} (${m.qty})`).join('; ') || 'NIL'
