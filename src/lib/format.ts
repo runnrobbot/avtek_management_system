@@ -19,5 +19,7 @@ export const fmtPrice = (n: number, cur = 'IDR') => `${cur} ${Number(n || 0).toL
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 export const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
-/** Isian form JO (Amend No., A/C Reg, MSN, A/C Hrs, Additional Request): kosong atau "NIL" lama → NILL. */
+/** Isian form JO (Amend No., MSN, Additional Request): kosong atau "NIL" lama → NILL. */
 export const orNill = (v: string | null | undefined) => { const s = v?.trim() ?? ''; return !s || s.toUpperCase() === 'NIL' ? 'NILL' : s }
+/** 10. A/C Reg dan 12. A/C Hrs form JO: kosong atau NIL / NILL lama → UNK. */
+export const orUnk = (v: string | null | undefined) => { const s = orNill(v); return s.toUpperCase() === 'NILL' ? 'UNK' : s }

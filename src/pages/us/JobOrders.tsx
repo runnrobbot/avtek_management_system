@@ -6,7 +6,7 @@ import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canCreateMt, canDo, canRead } from '@/lib/roles'
-import { fmtDate, fmtQty, orNill, today } from '@/lib/format'
+import { fmtDate, fmtQty, orNill, orUnk, today } from '@/lib/format'
 import { JO_HANGAR_TYPES, JO_TYPES } from '@/lib/types'
 import type { Customer, JobOrder, JoType, MaterialTicket, PickList, PickListItem, ReceivingNotice, RnItem, UsComponent } from '@/lib/types'
 
@@ -94,8 +94,8 @@ const JO_EXTRA: ExtraField[] = [
   { key: 'shop_name', label: 'Shop', type: 'combo', required: true, options: ['PROPELLER', 'ACCESSORIES', 'INSTRUMENT', 'AVIONIC', 'WHEEL', 'BRAKE'], hint: 'Pilih dari daftar atau ketik bila kategori belum ada.' }, { key: 'scope', label: 'Scope' },
   { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
 ]
-/** Isian 10. A/C Reg, 11. MSN, 12. A/C Hrs yang dikosongkan tersimpan "NILL" (Firman, 30 Des). */
-const withNill = <T extends Record<string, string>>(v: T): T => ({ ...v, ...Object.fromEntries(['ac_reg', 'msn', 'ac_hours'].map((k) => [k, orNill(v[k])])) })
+/** Isian yang dikosongkan: 10. A/C Reg dan 12. A/C Hrs tersimpan "UNK", 11. MSN tersimpan "NILL" (Firman, 30 Des). */
+const withDefaults = <T extends Record<string, string>>(v: T): T => ({ ...v, ac_reg: orUnk(v.ac_reg), msn: orNill(v.msn), ac_hours: orUnk(v.ac_hours) })
 /** Capability otomatis: JO sipil (CS/CN) → Cap Civil, JO militer (MC) → Cap Military, bila PN ditandai di Master PN. */
 const autoCap = (t: JoType | '', pn: { cap_civil: boolean; cap_military: boolean } | null | undefined) =>
   !pn || !t ? '' : (t === 'CS' || t === 'CN' || t === 'HS') ? (pn.cap_civil ? 'Cap Civil' : '') : (t === 'MC' || t === 'HM') ? (pn.cap_military ? 'Cap Military' : '') : ''
@@ -188,7 +188,7 @@ function JoForm() {
     if (!f.main_work.trim()) return setErr('Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     if (!ex.shop_name.trim()) return setErr('Isian tambahan: Shop wajib diisi.')
-    const acv = withNill(ac)
+    const acv = withDefaults(ac)
     try {
       const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
       const extra = Object.fromEntries(Object.entries({ msn: acv.msn, ac_hours: acv.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
@@ -234,9 +234,9 @@ function JoForm() {
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder="1 EA" />}</Field>
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NILL" />}</Field>
-            <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi NILL.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
+            <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi UNK.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
-            <Field label="A/C Hours" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
+            <Field label="A/C Hours" hint="Bila kosong terisi UNK.">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
             <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NILL" />}</Field>
           </div>
@@ -288,7 +288,7 @@ function JoDetail() {
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>
-        <ExtraFieldsPanel subtitle="A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail." canEdit={canDo(role, 'jo.create')} onSaved={reload} values={j} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: withNill(v) } })}
+        <ExtraFieldsPanel subtitle="A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail." canEdit={canDo(role, 'jo.create')} onSaved={reload} values={{ ...j, ac_reg: j.ac_reg && orUnk(j.ac_reg), ac_hours: j.ac_hours && orUnk(j.ac_hours) }} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: withDefaults(v) } })}
           fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...JO_EXTRA]} />
         <ProductionProgress id={j.id} />
         <MaterialUsage joId={j.id} />

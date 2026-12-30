@@ -4,7 +4,7 @@ import { bindDO, bindJO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, type MTPrint, 
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 import { mtRequirementText } from '@/lib/types'
 import { customerLines, poChargesOf } from '@/lib/rules'
-import { orNill } from '@/lib/format'
+import { orNill, orUnk } from '@/lib/format'
 import { quoteNo } from '@/lib/quotation'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, QuotationRevision, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
 import type { DocBuild } from './Docs'
@@ -51,7 +51,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
     case 'jo': {
       const j = await one<JobOrder>('job_orders', id)
       const issuedBy = await personName(j.created_by)
-      const b = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: orNill(j.amendment), part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, acReg: orNill(j.ac_reg), msn: orNill(j.msn), acHours: orNill(j.ac_hours), main: j.main_work, add: orNill(j.additional_work), date: j.jo_date })
+      const b = bindJO({ issuedBy, issuedSig: await personSig(j.created_by), no: j.jo_no, ecd: j.ecd ?? '', customer: j.customer_name, custRo: j.cust_ro, amend: orNill(j.amendment), part: j.part_description, pn: j.pn, sn: j.sn, qty: j.qty_text, acReg: orUnk(j.ac_reg), msn: orNill(j.msn), acHours: orUnk(j.ac_hours), main: j.main_work, add: orNill(j.additional_work), date: j.jo_date })
       return { title: `Job Order ${j.jo_no}`, code: printCode('jo'), fileName: file('AT-009', j.jo_no), pages: PAGES.jo(b) }
     }
     case 'po': {

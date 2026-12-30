@@ -78,6 +78,7 @@
 "Alasan / data yang perlu diperbaiki": "Reason / data to be corrected",
 "Alasan pembatalan": "Cancellation reason",
 "Bila kosong terisi NILL.": "Filled with NILL if left empty.",
+"Bila kosong terisi UNK.": "Filled with UNK if left empty.",
 "Isian tambahan: Shop wajib diisi.": "Additional fields: Shop is required.",
 "Shop wajib diisi, isian lainnya opsional. Tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO.": "Shop is required, the other fields are optional. Not printed on form AT-009. Filled from the component data when available; can be completed later on the JO page.",
 "Dokumen ini ikut tersimpan di Dokumen pendukung Master Part Number setelah pengajuan disimpan.": "These documents are also saved in the Supporting documents of the Master Part Number once the request is saved.",
