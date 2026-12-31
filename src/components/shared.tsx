@@ -64,7 +64,7 @@ export function AuditTrail({ docType, docId, title = 'Riwayat & audit trail' }: 
 
 // ------------------------------------------------------------------ picker master data (pencarian server)
 /** onRequestNew: PN yang belum ada di Master dapat langsung diajukan ke Engineering dari kotak pencarian (seperti tambah customer baru). */
-export function PnPicker({ value, label, onChange, invalid, id, onlyActive = true, onRequestNew }: { value: string | null; label?: string; onChange: (p: PartNumber | null) => void; invalid?: boolean; id?: string; onlyActive?: boolean; onRequestNew?: (pn: string) => void }) {
+export function PnPicker({ value, label, onChange, invalid, id, onlyActive = true, onRequestNew, onFree }: { value: string | null; label?: string; onChange: (p: PartNumber | null) => void; invalid?: boolean; id?: string; onlyActive?: boolean; onRequestNew?: (pn: string) => void; /** RQ (0151): PN boleh diketik bebas tanpa pengajuan ke Engineering */ onFree?: (pn: string) => void }) {
   const cache = useRef(new Map<string, PartNumber>())
   const search = useCallback(async (q: string): Promise<Option[]> => {
     let r = sb().from('part_numbers').select('*').order('pn').limit(30)
@@ -75,7 +75,7 @@ export function PnPicker({ value, label, onChange, invalid, id, onlyActive = tru
     return rows.map((p) => ({ value: p.id, label: p.pn, sub: `${p.description} · ${p.uom} · ${p.category}` }))
   }, [onlyActive])
   return <AsyncCombobox id={id} value={value} label={label} invalid={invalid} search={search} onChange={(o) => onChange(o ? cache.current.get(o.value) ?? null : null)}
-    placeholder="Cari PN / description…" emptyHint={onRequestNew ? 'PN tidak ditemukan. Ketik PN lengkap untuk mengajukannya ke Engineering.' : 'PN tidak ditemukan. PN baru didaftarkan Engineering melalui Master Part Number.'}
+    placeholder="Cari PN / description…" onFree={onFree} emptyHint={onFree ? 'Tidak ada di Master; PN tetap dipakai sesuai ketikan.' : onRequestNew ? 'PN tidak ditemukan. Ketik PN lengkap untuk mengajukannya ke Engineering.' : 'PN tidak ditemukan. PN baru didaftarkan Engineering melalui Master Part Number.'}
     onCreate={onRequestNew} createLabel={(q) => `Ajukan PN baru "${q}" ke Engineering`} />
 }
 export function CustomerPicker({ value, label, onChange, invalid, id, allowCreate = false }: { value: string | null; label?: string; onChange: (c: Customer | null) => void; invalid?: boolean; id?: string; allowCreate?: boolean }) {

@@ -48,7 +48,7 @@ export function ItemImport({ title, fields, rule, pnOptional = false, template, 
     if (p) return { st: 'master', note: [r.description && r.description.trim().toUpperCase() !== p.description.trim().toUpperCase() ? 'Description diambil dari Master.' : '', r.warn ?? ''].filter(Boolean).join(' ') }
     if (rule === 'required') return { st: 'error', note: 'PN belum terdaftar di Master Part Number. Daftarkan lewat Engineering terlebih dahulu.' }
     if (!r.description) return { st: 'error', note: 'PN belum terdaftar di Master: kolom DESCRIPTION wajib diisi.' }
-    return { st: 'new', note: [rule === 'new' ? 'Saat dokumen disimpan, PN diajukan otomatis ke Engineering (PENDING).' : 'Tidak terhubung ke Master; DO barang stok tetap mewajibkan PN terdaftar.', r.warn ?? ''].filter(Boolean).join(' ') }
+    return { st: 'new', note: [rule === 'new' ? 'Saat dokumen disimpan, PN diajukan otomatis ke Engineering (PENDING).' : pnOptional ? 'Dipakai sesuai ketikan, tidak diajukan ke Engineering.' : 'Tidak terhubung ke Master; DO barang stok tetap mewajibkan PN terdaftar.', r.warn ?? ''].filter(Boolean).join(' ') }
   }
   const judged = rows.map((r) => ({ r, ...judge(r) }))
   const ok = judged.filter((x) => x.st !== 'error')

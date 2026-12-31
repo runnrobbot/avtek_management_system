@@ -61,7 +61,8 @@ export default function QuotationDetail() {
   const openWo = () => { setApRef(q.customer_approval_ref); setApDate(q.customer_approval_date ?? today()); setWoOpen(true) }
   const openSign = () => { setSigner(q.customer_signer_name || q.attention); setCsig(q.customer_signature) }
   const tot = quoteTotals([...items, ...quoteNotes(q)], q.tax_rate)
-  const unlinked = items.filter((i) => !i.part_number_id && i.pn.trim())
+  // RQ: PN boleh diketik bebas (0151), jadi tidak ada yang menunggu Engineering
+  const unlinked = q.type === 'RQ' ? [] : items.filter((i) => !i.part_number_id && i.pn.trim())
   const steps: Step[] = [
     { label: 'Draft', state: 'done' },
     { label: 'Dikirim ke customer', state: q.status === 'Draft' ? 'todo' : 'done' },
@@ -72,7 +73,7 @@ export default function QuotationDetail() {
     { key: 'no', header: 'No', cell: (i) => (i.package_detail ? '' : itemNo(items, i)), mobile: 'hide' },
     { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn || '-'}</span> },
     { key: 'desc', header: 'Description', cell: (i) => <>{i.section && <span className="block text-[11.5px] font-semibold text-ink-800">{i.section}</span>}{i.description}</> },
-    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : !i.pn.trim() ? '-' : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
+    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : !i.pn.trim() ? '-' : q.type === 'RQ' ? <Badge>Manual</Badge> : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, q.currency)) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => (i.package_detail ? '' : fmtMoney(i.qty * i.unit_price, q.currency)) },
@@ -134,9 +135,9 @@ export default function QuotationDetail() {
         </Card>
         <CurrencyPanel doc="quotation" id={q.id} currency={q.currency} printCur={q.print_currency} rate={q.fx_rate} printRate={q.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
         <QuoteDocsCard id={q.id} type={q.type} />
-        <Card title="Pengajuan PN ke Engineering">
+        {(q.type === 'SQ' || reqs.length > 0) && <Card title="Pengajuan PN ke Engineering">
           {reqs.length === 0 ? <p className="text-[13px] text-ink-500">Tidak ada.</p> : <ul className="space-y-2 text-[13px]">{reqs.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><DocNo>{r.pn}</DocNo><span>{r.description}</span><Badge>{r.status}</Badge>{r.response_note && <span className="text-ink-500">· {r.response_note}</span>}</li>)}</ul>}
-        </Card>
+        </Card>}
         <Card title="Tanda tangan">
           <div className="grid gap-4 sm:grid-cols-2 text-[13px]">
             <div><p className="mb-1 text-xs font-semibold text-ink-700">Authorized Signature</p>{q.prepared_signature ? <img src={q.prepared_signature} alt="Tanda tangan Sales" className="h-20 max-w-60 object-contain" /> : <p className="text-ink-500">Belum ada tanda tangan digital.</p>}<p className="mt-1">{q.prepared_by_name}{q.prepared_by_title && <span className="text-ink-500"> · {q.prepared_by_title}</span>}</p></div>

@@ -61,7 +61,7 @@ export default function QuotationForm() {
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: (d.q.type === 'RQ' ? rqBullets(d.q.conditions) : d.q.conditions).join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(quoteNotes(d.q))
-    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: !i.part_number_id && !!i.pn.trim(), category: '', manufacturer: '', pn_note: '', detail: !!i.package_detail })))
+    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: d.q.type === 'SQ' && !i.part_number_id && !!i.pn.trim(), category: '', manufacturer: '', pn_note: '', detail: !!i.package_detail })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
   useEffect(() => { if (!id && profile) setH((x) => ({ ...x, prepared_by_name: x.prepared_by_name || profile.full_name, prepared_by_title: x.prepared_by_title || profile.title || '' })) }, [id, profile])
@@ -92,7 +92,7 @@ export default function QuotationForm() {
       const base = { ...blank(), qty: r.qty, tat: r.tat, cond: r.cond, note: r.remarks, section: r.section, cost_price: r.cost_price ?? 0, markup_pct: r.markup_pct ?? 0 }
       const unit_price = r.unit_price ?? (base.cost_price > 0 ? sellPrice(base.cost_price, base.markup_pct) ?? 0 : 0)
       return p ? { ...base, unit_price, part_number_id: p.id, pn: p.pn, description: p.description, uom: r.uom || p.uom }
-        : { ...base, unit_price, isNew: !!r.pn.trim(), pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer }
+        : { ...base, unit_price, isNew: type === 'SQ' && !!r.pn.trim(), pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each', category: r.category, manufacturer: r.manufacturer }
     })
     setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.isNew && !l.pn.trim() && !l.description.trim(), added))
     const nNew = added.filter((l) => l.isNew).length
@@ -114,11 +114,11 @@ export default function QuotationForm() {
     if (type === 'SQ' && !h.subject.trim()) return setErr('Perihal wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
     if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
-    // RQ: PN boleh kosong asal Description terisi (0148); SQ tetap wajib PN
+    // RQ: PN boleh kosong atau diketik bebas asal Description terisi (0148, 0151); SQ tetap wajib PN
     const noPn = type === 'RQ' ? -1 : lines.findIndex((l) => !l.isNew && !l.part_number_id)
     if (noPn >= 0) return setErr(`Baris ${noPn + 1}: pilih PN dari Master, atau klik «PN baru» untuk mengajukannya ke Engineering.`)
     const noDesc = type === 'RQ' ? lines.findIndex((l) => !l.isNew && !l.part_number_id && !l.description.trim()) : -1
-    if (noDesc >= 0) return setErr(`Baris ${noDesc + 1}: Description wajib diisi bila PN dikosongkan.`)
+    if (noDesc >= 0) return setErr(`Baris ${noDesc + 1}: Description wajib diisi bila PN tidak dipilih dari Master.`)
     const bad = lines.findIndex((l) => (!l.part_number_id && ((l.isNew && !l.pn.trim()) || !l.description.trim())) || !(l.qty > 0) || l.unit_price < 0)
     if (bad >= 0) return setErr(`Baris ${bad + 1}: PN, Description, Qty > 0, dan harga ≥ 0 wajib diisi.`)
     if (lines[0].detail) return setErr('Item pertama tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.')
@@ -176,9 +176,9 @@ export default function QuotationForm() {
         <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
           <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
-        <Card title="Item" subtitle={type === 'RQ' ? 'PN tidak wajib: item tanpa PN cukup diisi Description. Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.' : 'Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.'}
-          actions={<><ItemImportButton title={type} rule="new" pnOptional={type === 'RQ'} onAdd={addImported}
-            fields={['pn', 'description', 'qty', 'uom', 'unit_price', ...(type === 'SQ' ? ['cond' as const] : []), 'tat', 'remarks', 'section', 'cost_price', 'markup_pct', 'category', 'manufacturer']} />
+        <Card title="Item" subtitle={type === 'RQ' ? 'Pilih PN dari Master, ketik PN sendiri, atau kosongkan. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.' : 'Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.'}
+          actions={<><ItemImportButton title={type} rule={type === 'RQ' ? 'free' : 'new'} pnOptional={type === 'RQ'} onAdd={addImported}
+            fields={['pn', 'description', 'qty', 'uom', 'unit_price', ...(type === 'SQ' ? ['cond' as const] : []), 'tat', 'remarks', 'section', 'cost_price', 'markup_pct', ...(type === 'SQ' ? ['category' as const, 'manufacturer' as const] : [])]} />
             <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>
@@ -187,7 +187,7 @@ export default function QuotationForm() {
                   <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
                     <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="grid size-6 place-items-center rounded-md bg-ink-800 text-[11px] font-bold text-white">{i + 1}</span>
                       {l.part_number_id ? <span className="text-xs text-ink-500">PN dari Master</span>
-                        : !l.isNew ? <span className="text-xs text-ink-500">{type === 'RQ' ? 'Tanpa PN: cukup isi Description' : 'Pilih PN dari Master, atau ajukan PN baru'}</span>
+                        : !l.isNew ? <span className="text-xs text-ink-500">{type === 'RQ' ? (l.pn.trim() ? 'PN diketik manual, tidak diajukan ke Engineering' : 'Tanpa PN: cukup isi Description') : 'Pilih PN dari Master, atau ajukan PN baru'}</span>
                         : l.pn_status === 'Pending' ? <Badge tone="amber">PN baru · menunggu Engineering</Badge>
                         : l.pn_status === 'Rejected' ? <span className="text-xs text-signal-600"><Badge tone="red">Ditolak Engineering</Badge> {l.eng_note} — pilih PN dari Master atau perbaiki PN</span>
                         : <Badge tone="amber">PN baru — diajukan ke Engineering saat disimpan</Badge>}
@@ -203,13 +203,14 @@ export default function QuotationForm() {
                       <Field label="Catatan untuk Engineering" hint="Opsional, mis. referensi IPC / effectivity." className="sm:col-span-2 lg:col-span-6">{(fid) => <input id={fid} className="input" value={l.pn_note} onChange={(e) => setL(i, { pn_note: e.target.value })} />}</Field>
                       <div className="sm:col-span-6 lg:col-span-12"><PnDocsPicker files={l.docs ?? []} onChange={(docs) => setL(i, { docs })} /></div>
                     </> : <>
-                      <Field label="Part Number" required={type === 'SQ'} hint={type === 'RQ' ? 'Opsional. Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering».' : 'Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering».'} className="sm:col-span-6 lg:col-span-5">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn}
+                      <Field label="Part Number" required={type === 'SQ'} hint={type === 'RQ' ? 'Opsional. Pilih dari daftar Master, atau ketik PN sendiri.' : 'Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering».'} className="sm:col-span-6 lg:col-span-5">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn}
                         onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '' })}
-                        onRequestNew={(q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: l.part_number_id ? '' : l.description, uom: 'Each', pn_status: undefined })} />}</Field>
+                        onFree={type === 'RQ' ? (pn) => setL(i, { part_number_id: null, pn }) : undefined}
+                        onRequestNew={type === 'RQ' ? undefined : (q) => setL(i, { isNew: true, part_number_id: null, pn: q.trim().toUpperCase(), description: l.part_number_id ? '' : l.description, uom: 'Each', pn_status: undefined })} />}</Field>
                       {type === 'RQ' && !l.part_number_id ? <Field label="Description" required className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
                       : <div className="text-[12px] text-ink-600 sm:col-span-2 lg:col-span-3 lg:pt-6">{l.part_number_id ? <b>{l.description}</b> : <span className="text-ink-400">Pilih PN</span>}</div>}
                       <Field label="UOM" hint="Otomatis dari PN; dapat diganti." className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
-                      <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { isNew: true, part_number_id: null, pn: '', description: l.part_number_id ? '' : l.description, uom: 'Each', pn_status: undefined })}>PN baru</Button></div>
+                      {type === 'SQ' && <div className="flex items-end sm:col-span-2 lg:col-span-2"><Button v="ghost" size="sm" icon={Keyboard} onClick={() => setL(i, { isNew: true, part_number_id: null, pn: '', description: l.part_number_id ? '' : l.description, uom: 'Each', pn_status: undefined })}>PN baru</Button></div>}
                     </>}
                     <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
                     <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.detail ? 0 : l.unit_price} disabled={l.detail} onChange={(n) => setL(i, { unit_price: n })} />}</Field>

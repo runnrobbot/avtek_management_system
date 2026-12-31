@@ -3686,5 +3686,11 @@
 "• Warranty period starts from the date of certification (RTS):": "• Warranty period starts from the date of certification (RTS):",
 "• Warranty period will be cover up to: 500 operating hours or 6 calendar months (which ever come first).": "• Warranty period will be cover up to: 500 operating hours or 6 calendar months (which ever come first).",
 "• Warranty will be covered for any fault caused by Avtek Transutama work man ship only.": "• Warranty will be covered for any fault caused by Avtek Transutama work man ship only.",
-"Contoh: NOTE : • Estimate Turn Around Time (TAT) is 15 working days. TERM OF PAYMENT : • ...": "Example: NOTE : • Estimate Turn Around Time (TAT) is 15 working days. TERM OF PAYMENT : • ..."
+"Contoh: NOTE : • Estimate Turn Around Time (TAT) is 15 working days. TERM OF PAYMENT : • ...": "Example: NOTE : • Estimate Turn Around Time (TAT) is 15 working days. TERM OF PAYMENT : • ...",
+"Baris {0}: Description wajib diisi bila PN tidak dipilih dari Master.": "Row {0}: Description is required when the PN is not selected from the Master.",
+"Dipakai sesuai ketikan, tidak diajukan ke Engineering.": "Used as typed, not submitted to Engineering.",
+"Opsional. Pilih dari daftar Master, atau ketik PN sendiri.": "Optional. Select from the Master list, or type the PN yourself.",
+"Pilih PN dari Master, ketik PN sendiri, atau kosongkan. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.": "Select a PN from the Master, type your own, or leave it blank. An unregistered PN only needs a Description and is not submitted to Engineering.",
+"PN diketik manual, tidak diajukan ke Engineering": "PN typed manually, not submitted to Engineering",
+"Tidak ada di Master; PN tetap dipakai sesuai ketikan.": "Not in the Master; the PN is used as typed."
 }

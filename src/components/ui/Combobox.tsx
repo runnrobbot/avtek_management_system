@@ -7,9 +7,11 @@ import { useDebounced } from '@/hooks/useAsync'
 export interface Option<V = string> { value: V; label: string; sub?: string; disabled?: boolean }
 
 /** Combobox dengan pencarian ke server (Supabase). Dapat dipakai dengan keyboard; popover menyesuaikan lebar input. */
-export function AsyncCombobox({ value, label, onChange, search, placeholder = 'Ketik untuk mencari…', emptyHint, invalid, disabled, id, onCreate, createLabel = (q) => `Tambah "${q}"` }: {
+export function AsyncCombobox({ value, label, onChange, search, placeholder = 'Ketik untuk mencari…', emptyHint, invalid, disabled, id, onCreate, onFree, createLabel = (q) => `Tambah "${q}"` }: {
   value: string | null; label?: string; onChange: (o: Option | null) => void; search: (q: string) => Promise<Option[]>
   placeholder?: string; emptyHint?: ReactNode; invalid?: boolean; disabled?: boolean; id?: string
+  /** isian bebas: teks yang diketik langsung dipakai (label = teks isian), daftar hanya sebagai saran */
+  onFree?: (text: string) => void
   /** bila diisi, tampil opsi untuk membuat data baru dari teks yang diketik */
   onCreate?: (q: string) => void; createLabel?: (q: string) => string
 }) {
@@ -25,7 +27,7 @@ export function AsyncCombobox({ value, label, onChange, search, placeholder = 'K
   useEffect(() => {
     if (!open) return
     let alive = true; setLoading(true); setErr(null)
-    search(dq).then((r) => { if (alive) { setOpts(r); setHi(0) } }, (e: Error) => { if (alive) setErr(e.message) }).finally(() => { if (alive) setLoading(false) })
+    search(dq).then((r) => { if (alive) { setOpts(r); setHi(onFree ? -1 : 0) } }, (e: Error) => { if (alive) setErr(e.message) }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [dq, open, search])
   useEffect(() => {
@@ -41,14 +43,14 @@ export function AsyncCombobox({ value, label, onChange, search, placeholder = 'K
       <div className={cx('input flex items-center gap-2 p-0 pr-2', invalid && 'border-signal-500', disabled && 'bg-ink-50')}>
         <input id={id} disabled={disabled} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
           className="min-w-0 flex-1 bg-transparent px-3 py-2 outline-none placeholder:text-ink-400"
-          placeholder={value ? undefined : placeholder} value={open ? q : value ? label ?? '' : ''}
-          onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true) }}
+          placeholder={value ? undefined : placeholder} value={onFree ? label ?? '' : open ? q : value ? label ?? '' : ''}
+          onFocus={() => { if (onFree) setQ(''); setOpen(true) }} onChange={(e) => { setQ(e.target.value); setOpen(true); onFree?.(e.target.value) }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, opts.length - 1)) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)) }
             else if (e.key === 'Enter' && open && opts[hi]) { e.preventDefault(); pick(opts[hi]) }
             else if (e.key === 'Enter' && open && canCreate && !opts.length) { e.preventDefault(); create() }
-            else if (e.key === 'Escape') setOpen(false)
+            else if (e.key === 'Escape' || (onFree && (e.key === 'Tab' || e.key === 'Enter'))) { if (e.key === 'Enter') e.preventDefault(); setOpen(false) }
           }} />
         {loading ? <Loader2 size={15} className="animate-spin text-ink-400" /> : value && !disabled ? <button type="button" onClick={() => onChange(null)} className="text-ink-400 hover:text-ink-700" aria-label="Kosongkan"><X size={15} /></button> : <ChevronsUpDown size={15} className="text-ink-400" />}
       </div>
