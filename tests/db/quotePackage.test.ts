@@ -31,7 +31,7 @@ it('0148: PN item RQ boleh kosong (Description wajib), tidak diajukan ke Enginee
   const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
   const save = (type: string, items: object[]) => t.rpc<string>(sales, 'quotation_save', [null, { type, customer_id: cust, subject: 'X', prepared_by_name: 'S', issuer: { name: 'PT' } }, items])
   await expect(save('RQ', [{ pn: '', description: ' ', qty: 1 }])).rejects.toThrow(/Description wajib/)
-  await expect(save('SQ', [{ pn: '', description: 'JASA', qty: 1 }])).rejects.toThrow(/PN dan Description wajib/)
+  await expect(save('SQ', [{ pn: '', description: 'JASA', qty: 1 }])).rejects.toThrow(/Part Number wajib diisi/)
   const go = (id: string) => t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, ''])
   const a = await save('RQ', [{ pn: '  ', description: 'JASA OVERHAUL', qty: 1, unit_price: 500 }, { description: 'JASA 2', qty: 1, package_detail: true }])
   expect(await t.as(sales, 'select pn, description, pn_status, pn_request_id from public.quotation_items where quotation_id = $1 order by line_no', [a]))
@@ -39,9 +39,8 @@ it('0148: PN item RQ boleh kosong (Description wajib), tidak diajukan ke Enginee
   expect((await t.sql<{ n: number }>('select count(*)::int n from public.pn_requests'))[0].n).toBe(0)
   await go(a); await t.rpc(sales, 'quotation_transition', [a, 'Approved', '', '2099-01-01', 'WO-1'])
   await t.rpc(sales, 'quote_tracking', [a])
-  // SQ: PN belum terdaftar tetap menunggu Engineering
-  const b = await save('SQ', [{ pn: 'BARU-1', description: 'SEAL', qty: 1 }])
-  await expect(go(b)).rejects.toThrow(/belum disetujui.*BARU-1/)
+  // SQ (0152): PN diketik bebas juga tidak menunggu Engineering
+  await go(await save('SQ', [{ pn: 'BARU-1', description: 'SEAL', qty: 1 }]))
 })
 
 it('0149: Notes item RQ/SQ dengan UOM, Qty, Unit Price; daftar teks lama tetap diterima; ikut arsip revisi', async () => {
@@ -62,15 +61,15 @@ it('0149: Notes item RQ/SQ dengan UOM, Qty, Unit Price; daftar teks lama tetap d
   await set([]); expect(await get()).toEqual({ n: [], r: [] })
 })
 
-it('0151: PN RQ diketik bebas: tanpa pengajuan ke Engineering, dapat dikirim; PN yang ada di Master tertaut dengan Description ketikan', async () => {
+it.each(['RQ', 'SQ'])('0151/0152: PN %s diketik bebas: tanpa pengajuan ke Engineering, dapat dikirim; PN yang ada di Master tertaut dengan Description ketikan', async (type) => {
   const t = await TestDb.create()
   const [mm, sales] = await Promise.all((['maintenance_manager', 'sales'] as const).map((r) => t.user(r)))
   const pn = (await t.one<{ id: string }>(mm, `insert into public.part_numbers (pn, description, uom, category) values ('UNIT-1', 'BARANG MASTER', 'EA', 'ROTABLE') returning id`)).id
   const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
-  const id = await t.rpc<string>(sales, 'quotation_save', [null, { type: 'RQ', customer_id: cust, prepared_by_name: 'S' }, [{ pn: ' MANUAL-1 ', description: 'BEBAS', qty: 1 }, { pn: 'unit-1', description: 'KETIKAN', qty: 1 }, { part_number_id: pn, qty: 1 }, { part_number_id: pn, description: 'TERSIMPAN', qty: 1 }]])
+  const id = await t.rpc<string>(sales, 'quotation_save', [null, { type, subject: 'X', customer_id: cust, prepared_by_name: 'S' }, [{ pn: ' MANUAL-1 ', description: 'BEBAS', qty: 1 }, { pn: 'unit-1', description: 'KETIKAN', qty: 1 }, { part_number_id: pn, qty: 1 }, { part_number_id: pn, description: 'TERSIMPAN', qty: 1 }]])
   expect(await t.as(sales, 'select pn, description, part_number_id p, pn_status s, pn_request_id r from public.quotation_items where quotation_id = $1 order by line_no', [id]))
     .toEqual([{ pn: 'MANUAL-1', description: 'BEBAS', p: null, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'KETIKAN', p: pn, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'BARANG MASTER', p: pn, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'TERSIMPAN', p: pn, s: 'OK', r: null }])
   expect((await t.sql<{ n: number }>('select count(*)::int n from public.pn_requests'))[0].n).toBe(0)
-  await expect(t.rpc(sales, 'quotation_save', [id, { type: 'RQ', customer_id: cust, prepared_by_name: 'S' }, [{ pn: 'MANUAL-1', description: '', qty: 1 }]])).rejects.toThrow(/Description wajib/)
+  await expect(t.rpc(sales, 'quotation_save', [id, { type, subject: 'X', customer_id: cust, prepared_by_name: 'S' }, [{ pn: 'MANUAL-1', description: '', qty: 1 }]])).rejects.toThrow(/Description wajib/)
   await t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, '']); await t.rpc(sales, 'quotation_transition', [id, 'Approved', '', '2099-01-01', 'WO-1'])
 })

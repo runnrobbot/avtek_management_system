@@ -3692,5 +3692,10 @@
 "Opsional. Pilih dari daftar Master, atau ketik PN sendiri.": "Optional. Select from the Master list, or type the PN yourself.",
 "Pilih PN dari Master, ketik PN sendiri, atau kosongkan. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.": "Select a PN from the Master, type your own, or leave it blank. An unregistered PN only needs a Description and is not submitted to Engineering.",
 "PN diketik manual, tidak diajukan ke Engineering": "PN typed manually, not submitted to Engineering",
-"Tidak ada di Master; PN tetap dipakai sesuai ketikan.": "Not in the Master; the PN is used as typed."
+"Tidak ada di Master; PN tetap dipakai sesuai ketikan.": "Not in the Master; the PN is used as typed.",
+"Baris {0}: Part Number wajib diisi.": "Row {0}: Part Number is required.",
+"Baris {0}: Qty > 0 dan harga ≥ 0 wajib diisi.": "Row {0}: Qty > 0 and price ≥ 0 are required.",
+"Pilih dari daftar Master, atau ketik PN sendiri.": "Select from the Master list, or type the PN yourself.",
+"Pilih PN dari Master, atau ketik PN sendiri": "Select a PN from the Master, or type your own",
+"Pilih PN dari Master, atau ketik PN sendiri. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.": "Select a PN from the Master, or type your own. An unregistered PN only needs a Description and is not submitted to Engineering."
 }
