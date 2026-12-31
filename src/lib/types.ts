@@ -89,12 +89,12 @@ export interface JobOrder {
   /** Isian form & tambahan. */ ac_reg: string; msn: string; ac_hours: string; capability: string; manual_ref: string; shop_name: string; scope: string; mh_plan: number | null; mh_actual: number | null; progress: string; pic_sales: string; pic_shop: string
 }
 /** Jenis JO (dikonfirmasi): CS Civil Caplist · MC Militer Caplist/No Cap · CN Civil No Cap · INT Internal. */
-export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HS' | 'HM'
+export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HS' | 'HM' | 'HH'
 export const JO_TYPES: { value: JoType; label: string }[] = [
   { value: 'CS', label: 'JO.Civil Caplist' }, { value: 'MC', label: 'JO.Militer Caplist/No Cap' }, { value: 'CN', label: 'JO.Civil No Cap' }, { value: 'INT', label: 'JO.Int (Internal)' },
-  { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' },
+  { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' }, { value: 'HH', label: 'JO.Civil Caplist Hide' },
 ]
-export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM']
+export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM', 'HH']
 /** Per tahap produksi: man-hours plan/actual dan progress 0–100%. */
 export interface StageMh { plan?: number; actual?: number; pct?: number }
 /** Jenis komponen untuk progress berbobot (0090): bobot % per tahap, total 100; diatur Maintenance Manager. */
@@ -267,7 +267,7 @@ export interface StockAdjustment {
 export interface StockAdjustmentItem { id: string; adjustment_id: string; line_no: number; lot_id: string; part_number_id: string; pn: string; description: string; lot_label: string; qty: number; qty_lot_before: number }
 
 export interface PickList {
-  id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string | null; rn_id?: string | null; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
+  id: string; no: string; kind: 'ISSUE' | 'RETURN'; pl_date: string; mt_id: string | null; rn_id?: string | null; /** material hangar tanpa stok (0146) */ hangar?: boolean; jo_id: string | null; ref_issue_id: string | null; name: string; wo: string; take_at: string
   return_at: string; categories: string[]; received_by_name: string; on_duty_name: string; status: 'Issued' | 'Pending Verification' | 'Verified'
   verified_condition: 'Available' | 'Hold' | null; note: string; created_at: string; verified_at: string | null; created_by?: string
 }

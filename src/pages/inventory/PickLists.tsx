@@ -27,7 +27,7 @@ function PlList() {
   const cols: Column<Row>[] = [
     { key: 'no', header: 'No', sortKey: 'no', mobile: 'title', cell: (p) => <DocNo>{p.no}</DocNo> },
     { key: 'date', header: 'Tanggal', sortKey: 'pl_date', cell: (p) => fmtDate(p.pl_date) },
-    { key: 'mt', header: 'MT / RN', cell: (p) => <span className="font-mono text-[12px]">{p.material_tickets?.no ?? (p.receiving_notices ? `RN ${p.receiving_notices.no}` : '-')}</span> },
+    { key: 'mt', header: 'MT / RN', cell: (p) => <span className="font-mono text-[12px]">{p.material_tickets?.no ?? (p.receiving_notices ? `RN ${p.receiving_notices.no}` : p.hangar ? 'Material hangar' : '-')}</span> },
     { key: 'jo', header: 'J.O', cell: (p) => p.job_orders?.jo_no ?? '-' },
     { key: 'name', header: kind === 'ISSUE' ? 'Diambil oleh' : 'Dikembalikan oleh', cell: (p) => p.name },
     { key: 'duty', header: 'Person on duty', cell: (p) => p.on_duty_name || '-' },
@@ -84,7 +84,7 @@ function PlDetail() {
   return (
     <>
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{p.kind === 'ISSUE' ? 'Pick List' : 'Material Return'} {p.no}<StatusBadge value={p.status} /></span>}
-        crumbs={[{ label: 'Inventory' }, { label: 'Pick List', to: '/picklists' }, { label: p.no }]} subtitle={`${mt ? `MT ${mt.no}` : rn ? `Lanjutan RN RO ${rn.no} (stok sementara)` : ''}${jo ? ` · JO ${jo.jo_no}` : ''}`}
+        crumbs={[{ label: 'Inventory' }, { label: 'Pick List', to: '/picklists' }, { label: p.no }]} subtitle={`${mt ? `MT ${mt.no}` : rn ? `Lanjutan RN RO ${rn.no} (stok sementara)` : p.hangar ? 'Material hangar' : ''}${jo ? ` · JO ${jo.jo_no}` : ''}`}
         actions={<>
           <Button v="ghost" icon={ArrowLeft} onClick={() => nav('/picklists')}>Daftar</Button>
           <PrintButton kind="pl" id={p.id} />
@@ -92,7 +92,7 @@ function PlDetail() {
             fields={[{ key: 'name', label: 'Name', required: true }, { key: 'wo', label: 'WO' }, ...(p.kind === 'ISSUE' ? [{ key: 'take_at', label: 'Take at' }] : [{ key: 'return_at', label: 'Return at' }]),
               { key: 'received_by_name', label: 'Received by' }, { key: 'on_duty_name', label: 'On duty' }, { key: 'note', label: 'Catatan', type: 'textarea' }]}
             itemFields={[{ key: 'remarks', label: 'Remaks' }]} items={items.map((i) => ({ id: i.id, label: `${i.line_no}. ${i.pn}`, values: i as unknown as Record<string, unknown> }))} />
-          {p.kind === 'ISSUE' && !p.rn_id && canDo(role, 'pl.return') && anyReturnable && <Button icon={Undo2} onClick={() => { setRet(Object.fromEntries(items.map((i) => [i.id, { qty: 0, remarks: '' }]))); setRetNote('') }}>Kembalikan material berlebih</Button>}
+          {p.kind === 'ISSUE' && !p.rn_id && !p.hangar && canDo(role, 'pl.return') && anyReturnable && <Button icon={Undo2} onClick={() => { setRet(Object.fromEntries(items.map((i) => [i.id, { qty: 0, remarks: '' }]))); setRetNote('') }}>Kembalikan material berlebih</Button>}
           {p.kind === 'RETURN' && p.status === 'Pending Verification' && canDo(role, 'pl.verify') && <><Button v="secondary" onClick={() => { setVerify('Hold'); setVNote('') }}>Verifikasi → Hold</Button><Button v="success" icon={ShieldCheck} onClick={() => { setVerify('Available'); setVNote('') }}>Verifikasi → Available</Button></>}
         </>} />
       <PageBody>

@@ -20,6 +20,8 @@ import { AttachmentsPanel, AuditTrail, CustomerPicker, DocNo } from '@/component
 import { CorrectionButton } from '@/components/CorrectionPanel'
 import { ProductionProgress } from '@/components/ProductionProgress'
 import { ExtraFieldsPanel, type ExtraField } from '@/components/ExtraFieldsPanel'
+import { JoOptionsButton, useJoOptions } from '@/components/JoOptions'
+import { HangarMaterial } from '@/components/HangarMaterial'
 import { RelatedPdr } from '@/components/RelatedPdr'
 import { ComboInput } from '@/components/ui/ComboInput'
 import { PrintButton } from '@/print/PrintPreview'
@@ -88,18 +90,18 @@ type RnHead = Pick<ReceivingNotice, 'id' | 'no' | 'rn_date' | 'supplier' | 'cust
 type RnLine = Pick<RnItem, 'id' | 'line_no' | 'part_number_id' | 'pn' | 'description' | 'sn' | 'qty' | 'uom' | 'inspection_status' | 'pn_status'> & { part_numbers: { cap_civil: boolean; cap_military: boolean } | null }
 type RnComp = Pick<UsComponent, 'id' | 'rn_item_id' | 'description' | 'pn' | 'sn' | 'customer_name' | 'customer_wo' | 'scope' | 'jo_id' | 'status' | 'manufacturer' | 'capability' | 'manual_ref' | 'shop' | 'mh_plan' | 'mh_actual'>
 /** ADD. ISIAN FIELD JO (tidak dicetak). */
-const JO_EXTRA: ExtraField[] = [
+const joExtra = (labels: ReturnType<typeof useJoOptions>['labels']): ExtraField[] => [
   { key: 'pic_sales', label: 'PIC Sales', hint: 'Tampil di daftar US Component & Production Monitoring.' }, { key: 'pic_shop', label: 'PIC Shop', hint: 'Tampil di daftar US Component & Production Monitoring.' },
-  { key: 'capability', label: 'Capability', type: 'select', options: ['Cap Civil', 'Cap Military', 'No Cap'], hint: 'Terisi otomatis dari Master PN sesuai jenis JO; isi manual bila PN belum ditandai.' }, { key: 'manual_ref', label: 'Manual', hint: 'mis. CMM 32-40-08 Rev. 15' },
-  // Shop: pilihan baku (Firman 19 Des), tetap dapat diketik bila ada kategori baru
-  { key: 'shop_name', label: 'Shop', type: 'combo', required: true, options: ['PROPELLER', 'ACCESSORIES', 'INSTRUMENT', 'AVIONIC', 'WHEEL', 'BRAKE'], hint: 'Pilih dari daftar atau ketik bila kategori belum ada.' }, { key: 'scope', label: 'Scope' },
+  { key: 'capability', label: 'Capability', type: 'combo', options: labels('capability'), hint: 'Terisi otomatis dari Master PN sesuai jenis JO; pilih dari daftar atau ketik bila PN belum ditandai.' },
+  // Capability & Shop: daftar jo_options, dikelola PPIC Workshop / MM (0146), tetap dapat diketik
+  { key: 'shop_name', label: 'Shop', type: 'combo', required: true, options: labels('shop'), hint: 'Pilih dari daftar atau ketik bila kategori belum ada.' }, { key: 'scope', label: 'Scope' },
   { key: 'mh_plan', label: 'Mhrs Plan', type: 'number' }, { key: 'mh_actual', label: 'Mhrs Actual', type: 'number' },
 ]
 /** Isian yang dikosongkan: 10. A/C Reg dan 12. A/C Hrs tersimpan "UNK", 11. MSN tersimpan "NILL" (Firman, 30 Des). */
 const withDefaults = <T extends Record<string, string>>(v: T): T => ({ ...v, ac_reg: orUnk(v.ac_reg), msn: orNill(v.msn), ac_hours: orUnk(v.ac_hours) })
 /** Capability otomatis: JO sipil (CS/CN) → Cap Civil, JO militer (MC) → Cap Military, bila PN ditandai di Master PN. */
 const autoCap = (t: JoType | '', pn: { cap_civil: boolean; cap_military: boolean } | null | undefined) =>
-  !pn || !t ? '' : (t === 'CS' || t === 'CN' || t === 'HS') ? (pn.cap_civil ? 'Cap Civil' : '') : (t === 'MC' || t === 'HM') ? (pn.cap_military ? 'Cap Military' : '') : ''
+  !pn || !t ? '' : (t === 'CS' || t === 'CN' || t === 'HS' || t === 'HH') ? (pn.cap_civil ? 'Cap Civil' : '') : (t === 'MC' || t === 'HM') ? (pn.cap_military ? 'Cap Military' : '') : ''
 
 /* JO diterbitkan dari RN (penerimaan barang/pesawat customer). Data yang sama diambil otomatis dari RN:
    customer, part, P/N, S/N, qty, Customer RO/WO, dan scope komponen. */
@@ -119,10 +121,12 @@ function JoForm() {
   const [shop, setShop] = useState<'Workshop' | 'Hangar'>(role === 'ppic_hangar' ? 'Hangar' : 'Workshop')
   const [loc, setLoc] = useState('')
   const isHangar = shop === 'Hangar'
+  const isH = f.jo_type === 'HH'   // JO.H (0146): tanpa kode lokasi; RN dan A/C Reg opsional
+  const options = useJoOptions(); const extra = joExtra(options.labels)
   const types = JO_TYPES.filter((t) => JO_HANGAR_TYPES.includes(t.value) === isHangar)
   const [err, setErr] = useState<string | null>(null)
   const [ac, setAc] = useState({ ac_reg: '', msn: '', ac_hours: '' })
-  const [ex, setEx] = useState<Record<string, string>>({ pic_sales: '', pic_shop: '', capability: '', manual_ref: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '' })
+  const [ex, setEx] = useState<Record<string, string>>({ pic_sales: '', pic_shop: '', capability: '', shop_name: '', scope: '', mh_plan: '', mh_actual: '' })
   // item & komponen RN terpilih
   const rnData = useAsync(async () => {
     if (!rnId) return null
@@ -138,8 +142,8 @@ function JoForm() {
   const item = lines.find((i) => i.id === itemId) ?? null
   const comp = item ? rnData.data?.comps.find((c) => c.rn_item_id === item.id) ?? null : null
   const compFree = comp && !comp.jo_id && comp.status !== 'Delivered' ? comp : null
-  // RN wajib untuk semua jenis JO, kecuali JO Internal (0088): tanpa RN, customer dipilih dari Master Customer
-  const rnRequired = f.jo_type !== 'INT'
+  // RN wajib untuk semua jenis JO, kecuali JO Internal (0088) dan JO.H (0146): tanpa RN, customer dipilih dari Master Customer
+  const rnRequired = f.jo_type !== 'INT' && !isH
   const [cust, setCust] = useState<Customer | null>(null)
   const pickCustomer = !rnRequired && !rnId
   const customerName = comp?.customer_name || rn?.supplier || (pickCustomer ? cust?.name : '') || ''
@@ -163,7 +167,7 @@ function JoForm() {
     if (!item) return
     setPart({ part_description: comp?.description || item.description, pn: comp?.pn || item.pn, sn: comp?.sn || item.sn })
     setF((x) => ({ ...x, qty_text: `${fmtQty(item.qty)} ${item.uom}`, main_work: x.main_work || comp?.scope || '' }))
-    if (comp) setEx((x) => ({ ...x, manual_ref: x.manual_ref || comp.manual_ref, shop_name: x.shop_name || comp.shop, scope: x.scope || comp.scope,
+    if (comp) setEx((x) => ({ ...x, shop_name: x.shop_name || comp.shop, scope: x.scope || comp.scope,
       mh_plan: x.mh_plan || (comp.mh_plan ? String(comp.mh_plan) : ''), mh_actual: x.mh_actual || (comp.mh_actual ? String(comp.mh_actual) : '') }))
   }, [rn, item, comp])
   // Capability otomatis bila PN & jenis JO diketahui; pilihan manual PPIC tidak ditimpa
@@ -178,22 +182,22 @@ function JoForm() {
     setErr(null)
     if (!f.jo_type) return setErr('Pilih jenis JO terlebih dahulu.')
     if (rnRequired && !rnId) return setErr(role === 'ppic_hangar' ? 'JO Hangar wajib merujuk RN saat pesawat/komponen masuk hangar.' : 'JO wajib merujuk RN (RN US saat barang/pesawat customer diterima).')
-    if (pickCustomer && !cust) return setErr('JO Internal tanpa RN: pilih customer dari Master Customer.')
+    if (pickCustomer && !cust) return setErr('JO tanpa RN: pilih customer dari Master Customer.')
     if (rnId && lines.length > 1 && !itemId) return setErr('Pilih item / komponen RN yang dikerjakan JO ini.')
     const held = item ?? (lines.length === 1 ? lines[0] : null)
     if (held && inspected(held) && pnHold(held)) return setErr(`${pnHold(held)} (${held.pn}). Job Order dapat diterbitkan setelah PN terdaftar di Master.`)
     if (item && !okItem(item)) return setErr('Item RN belum lolos inspeksi Store (harus Accepted).')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
-    if (isHangar && !/^[A-Za-z0-9]{3}$/.test(loc.trim())) return setErr('Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).')
-    if (isHangar && !ac.ac_reg.trim()) return setErr('Register pesawat JO Hangar wajib diisi (mis. PK-ABC).')
+    if (isHangar && !isH && !/^[A-Za-z0-9]{3}$/.test(loc.trim())) return setErr('Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).')
+    if (isHangar && !isH && !ac.ac_reg.trim()) return setErr('Register pesawat JO Hangar wajib diisi (mis. PK-ABC).')
     if (!f.main_work.trim()) return setErr('Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     if (!ex.shop_name.trim()) return setErr('Isian tambahan: Shop wajib diisi.')
     const acv = withDefaults(ac)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
-      const extra = Object.fromEntries(Object.entries({ msn: acv.msn, ac_hours: acv.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
-      if (Object.keys(extra).length) await rpc('jo_set_extra', { p_id: id, p: extra }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
+      const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: isH ? '' : loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
+      const extraVals = Object.fromEntries(Object.entries({ msn: acv.msn, ac_hours: acv.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
+      if (Object.keys(extraVals).length) await rpc('jo_set_extra', { p_id: id, p: extraVals }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
     } catch (e) { setErr((e as Error).message) }
   })
@@ -202,9 +206,9 @@ function JoForm() {
       <PageHeader title="Terbitkan Job Order (AT-009)" crumbs={[{ label: 'US Component' }, { label: 'Job Order', to: '/jo' }, { label: 'Baru' }]} actions={<Button v="secondary" icon={ArrowLeft} onClick={() => nav(-1)}>Kembali</Button>} />
       <PageBody>
         {!canDo(role, 'jo.create') && <Alert kind="warn">JO diterbitkan oleh PPIC Workshop / PPIC Hangar.</Alert>}
-        <Card title="Referensi RN" subtitle="Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN. JO Internal boleh tanpa RN.">
+        <Card title="Referensi RN" subtitle="Pilih RN penerimaan barang/pesawat customer. Customer, part, P/N, S/N, qty, dan Customer RO/WO terisi otomatis dari RN. JO Internal dan JO.Civil Caplist Hide boleh tanpa RN.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="RN (Receiving Notice)" required={rnRequired} hint={rns.error ? rns.error.message : rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen/pesawat customer diterima.') : 'Opsional untuk JO Internal.'}>{(id) =>
+            <Field label="RN (Receiving Notice)" required={rnRequired} hint={rns.error ? rns.error.message : rnRequired ? (role === 'ppic_hangar' ? 'Wajib: RN yang dibuat Store saat pesawat/komponen masuk hangar.' : 'Wajib: RN US saat komponen/pesawat customer diterima.') : 'Opsional untuk jenis JO ini.'}>{(id) =>
               <select id={id} className="input" value={rnId} onChange={(e) => pickRn(e.target.value)}><option value="">{rns.loading ? 'Memuat RN…' : rnRequired ? 'Pilih RN…' : 'Tanpa RN'}</option>{rns.data?.map((r) => <option key={r.id} value={r.id}>{r.no} · {fmtDate(r.rn_date)} · {r.supplier}</option>)}</select>}</Field>
             {rnId && <Field label="Item / komponen RN" required={lines.length > 1} hint="Item yang sudah memiliki JO tidak ditampilkan.">{(id) =>
               <select id={id} className="input" value={itemId} onChange={(e) => setItemId(e.target.value)} disabled={!rnData.data}><option value="">{rnData.loading ? 'Memuat item…' : 'Pilih item…'}</option>
@@ -222,12 +226,12 @@ function JoForm() {
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Jalur JO" hint="Hanya di sistem, tidak tercetak.">{(id) => <select id={id} className="input" value={shop} onChange={(e) => { setShop(e.target.value as 'Workshop' | 'Hangar'); setF({ ...f, jo_type: '' }) }}><option value="Workshop">Workshop</option><option value="Hangar">Hangar</option></select>}</Field>
-            <Field label="1. Jenis JO" required hint={isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
+            <Field label="1. Jenis JO" required hint={isH ? 'Nomor otomatis: JO.H0001/DD/MM/YY' : isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
-            {isHangar && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
+            {isHangar && !isH && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
             {pickCustomer
-              ? <Field label="3. Customer" required hint="JO Internal tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
+              ? <Field label="3. Customer" required hint="JO tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
               : <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>}
             <Field label="Part / pesawat" className="sm:col-span-2">{(id) => <input id={id} className="input" value={part.part_description} disabled={!!compFree} onChange={(e) => setPart({ ...part, part_description: e.target.value })} placeholder="mis. Brake Assy / CN-235" />}</Field>
             <Field label="P/N">{(id) => <input id={id} className="input font-mono" value={part.pn} disabled={!!compFree} onChange={(e) => setPart({ ...part, pn: e.target.value })} />}</Field>
@@ -235,15 +239,15 @@ function JoForm() {
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder="1 EA" />}</Field>
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NILL" />}</Field>
-            <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi UNK.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
+            <Field label="A/C Reg." required={isHangar && !isH} hint={isHangar && !isH ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi UNK.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
             <Field label="A/C Hours" hint="Bila kosong terisi UNK.">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
             <Field label="Additional request" className="sm:col-span-2 lg:col-span-4">{(id) => <input id={id} className="input" value={f.additional_work} onChange={(e) => setF({ ...f, additional_work: e.target.value })} placeholder="NILL" />}</Field>
           </div>
         </Card>
-        <Card title="Isian tambahan" subtitle="Shop wajib diisi, isian lainnya opsional. Tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO.">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{JO_EXTRA.map((x) => <Field key={x.key} label={x.label} required={x.required} hint={x.hint} className={x.type === 'textarea' ? 'sm:col-span-2 lg:col-span-4' : undefined}>{(id) =>
+        <Card title="Isian tambahan" subtitle="Shop wajib diisi, isian lainnya opsional. Tidak tercetak pada form AT-009. Terisi dari data komponen bila ada; dapat dilengkapi kemudian di halaman JO." actions={<JoOptionsButton options={options} />}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{extra.map((x) => <Field key={x.key} label={x.label} required={x.required} hint={x.hint} className={x.type === 'textarea' ? 'sm:col-span-2 lg:col-span-4' : undefined}>{(id) =>
             x.type === 'select' ? <select id={id} className="input" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })}><option value="">—</option>{x.options!.map((o) => <option key={o}>{o}</option>)}</select>
             : x.type === 'combo' ? <ComboInput id={id} value={ex[x.key]} onChange={(v) => setEx({ ...ex, [x.key]: v })} options={x.options ?? []} label={`Pilih ${x.label}`} />
             : x.type === 'textarea' ? <textarea id={id} className="input min-h-16" value={ex[x.key]} onChange={(e) => setEx({ ...ex, [x.key]: e.target.value })} />
@@ -263,6 +267,7 @@ function JoDetail() {
     const rn = j.rn_id ? await must<Pick<ReceivingNotice, 'id' | 'no'>>(sb().from('receiving_notices').select('id, no').eq('id', j.rn_id).single()).catch(() => null) : null
     return { j, rn }
   }, [id, role])
+  const options = useJoOptions()
   const [close, setClose] = useState(false); const [doneDate, setDoneDate] = useState(today())
   const [ecdOpen, setEcdOpen] = useState(false); const [ecd, setEcd] = useState('')
   if (loading && !data) return <Spinner />
@@ -284,13 +289,14 @@ function JoDetail() {
             <KV k="1. JO No." v={j.jo_no} mono /><KV k="Jenis JO" v={joTypeLabel(j.jo_type)} /><KV k="2. ECD" v={fmtDate(j.ecd)} /><KV k="3. Customer" v={j.customer_name} /><KV k="4. S/N" v={j.sn} /><KV k="Qty" v={j.qty_text} />
             <KV k="Customer RO/WO" v={j.cust_ro} /><KV k="Amendment" v={orNill(j.amendment)} /><KV k="Part" v={j.part_description} /><KV k="P/N" v={j.pn} mono />
             <KV k="Main work" v={j.main_work} /><KV k="Additional request" v={orNill(j.additional_work)} /><KV k="Date" v={fmtDate(j.jo_date)} />
-            <KV k="Jalur" v={j.shop} />{j.wo && <KV k="W.O (data lama)" v={j.wo} />}{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
+            <KV k="Jalur" v={j.shop} />{j.wo && <KV k="W.O (data lama)" v={j.wo} />}{j.manual_ref && <KV k="Manual (data lama)" v={j.manual_ref} />}{j.location_code && <KV k="Kode lokasi" v={j.location_code} mono />}
             <KV k="RN" v={rn ? (canRead(role, 'rn') ? <Link className="font-mono text-brand-600 hover:underline" to={`/receiving/${rn.id}`}>{rn.no}</Link> : <span className="font-mono">{rn.no}</span>) : '-'} />
             {j.us_component_id && <KV k="US Component" v={<Link className="text-brand-600 hover:underline" to={`/us/${j.us_component_id}`}>Lihat komponen</Link>} />}
           </KVGrid>
         </Card>
         <ExtraFieldsPanel subtitle="A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail." canEdit={canDo(role, 'jo.create')} onSaved={reload} values={{ ...j, ac_reg: j.ac_reg && orUnk(j.ac_reg), ac_hours: j.ac_hours && orUnk(j.ac_hours) }} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: withDefaults(v) } })}
-          fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...JO_EXTRA]} />
+          fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...joExtra(options.labels)]} actions={<JoOptionsButton options={options} />} />
+        {j.shop === 'Hangar' && <HangarMaterial jo={j} />}
         <ProductionProgress id={j.id} />
         <MaterialUsage joId={j.id} />
         <RelatedPdr by="jo" id={j.id} />

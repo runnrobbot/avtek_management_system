@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ListPlus, Pencil } from 'lucide-react'
 import { useAction } from '@/hooks/useAsync'
 import { rpc } from '@/services/db'
@@ -17,8 +17,8 @@ export interface ExtraField {
   options?: string[]
   required?: boolean
 }
-export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.', fields, values, canEdit, save, onSaved, currency = 'IDR' }: {
-  title?: string; subtitle?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string
+export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsional dan tidak tercetak pada form. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail.', fields, values, canEdit, save, onSaved, currency = 'IDR', actions }: {
+  title?: string; subtitle?: string; fields: ExtraField[]; values: object; canEdit: boolean; currency?: string; actions?: ReactNode
   save: (v: Record<string, string>) => { fn: string; args: Record<string, unknown> }; onSaved: () => void
 }) {
   const toast = useToast(); const act = useAction()
@@ -54,7 +54,7 @@ export function ExtraFieldsPanel({ title = 'Isian tambahan', subtitle = 'Opsiona
   return (
     <>
       <Card title={<span className="inline-flex items-center gap-2"><ListPlus size={15} />{title}</span>} subtitle={subtitle}
-        actions={canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={() => { setV(init()); setErr(null); setOpen(true) }}>Ubah</Button>}>
+        actions={<>{actions}{canEdit && <Button size="sm" v="secondary" icon={Pencil} onClick={() => { setV(init()); setErr(null); setOpen(true) }}>Ubah</Button>}</>}>
         <KVGrid>{fields.map((f) => <KV key={f.key} k={f.label} v={show(f)} />)}</KVGrid>
       </Card>
       <Modal open={open} onClose={() => setOpen(false)} title={title} size="lg"

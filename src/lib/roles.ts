@@ -35,7 +35,7 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price'
 
 export const ACT = {
   'pn.manage': ['engineering'], 'pn.request.resolve': ['engineering'], 'customer.manage': ['maintenance_manager'], 'vendor.manage': ['maintenance_manager'],
-  'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'],
+  'quotation.manage': ['sales'], 'jo.create': ['ppic_workshop', 'ppic_hangar'], 'jo.options': ['ppic_workshop'], 'hangar.material': ['ppic_hangar'],
   'pn.request.create': ['ppic_workshop', 'ppic_hangar', 'production', 'store'], 'mt.check': ['store'], 'mt.approve': ['maintenance_manager'], 'mt.close': ['store', 'maintenance_manager'],
   'po.create': ['purchasing'], 'ro.create': ['purchasing'], 'rn.create': ['store'], 'rn.inspect': ['store'], 'so.create': ['store'],
   'pl.issue': ['store', 'production'], 'pl.rn': ['store'], 'pl.return': ['production', 'store'], 'pl.verify': ['store'], 'do.create': ['store'],

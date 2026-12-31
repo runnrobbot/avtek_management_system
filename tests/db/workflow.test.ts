@@ -269,7 +269,7 @@ describe('RQ tanpa Perihal & Jalur pekerjaan', () => {
 describe('JO Hangar', () => {
   it('wajib RN, jenis Sipil / Militer, kode lokasi, dan register pesawat; ECD opsional', async () => {
     await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', location_code: 'HLP', ac_reg: 'PK-ABC', main_work: 'Inspection' }]), /JO wajib merujuk RN/)
-    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', location_code: 'HLP', ac_reg: 'PK-ABC', rn_id: id.rnUs, main_work: 'Inspection' }]), /Cap Civil atau Cap Military/)   // Hangar: jenis Sipil / Militer
+    await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'CS', location_code: 'HLP', ac_reg: 'PK-ABC', rn_id: id.rnUs, main_work: 'Inspection' }]), /Jenis JO Hangar wajib dipilih/)   // Hangar: jenis Sipil / Militer
     await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', ac_reg: 'PK-ABC', rn_id: id.rnUs, main_work: 'Inspection' }]), /Kode lokasi/)
     await fails(t.rpc(u.ppic_hangar, 'jo_create', [{ jo_type: 'HS', location_code: 'HLP', rn_id: id.rnUs, main_work: 'Inspection' }]), /Register pesawat/)
     // 0106: RN id.rnUs sudah di-issue JO (komponennya ber-JO) → tidak dapat di-issue JO lagi
@@ -976,7 +976,7 @@ describe('Isian tambahan (ADD. ISIAN FIELD, tidak dicetak)', () => {
       .toEqual({ location: 'Gudang A', location_rack: 'R-03', condition: 'U/S', expiry_date: '2027-01-31', project_name: 'Prop Sinar' })
   })
   it('JO: A/C Reg, MSN, A/C Hours, Caplist, Manual, Shop, Scope, Mhrs, Progress oleh PPIC', async () => {
-    await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { capability: 'X' }]), /tidak valid/)
+    await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { capability: 'X'.repeat(61) }]), /maksimal 60/)
     await fails(t.rpc(u.ppic_workshop, 'jo_set_extra', [id.jo, { mh_plan: -1 }]), /negatif/)
     await t.as(u.engineering, `update public.part_numbers set cap_civil = true where pn = '2606672-4'`)
     expect(await t.one(u.ppic_workshop, `select cap_civil, cap_military from public.part_numbers where pn = '2606672-4'`)).toEqual({ cap_civil: true, cap_military: false })
