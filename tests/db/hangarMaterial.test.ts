@@ -9,23 +9,25 @@ it('0146: JO.H, material hangar tanpa RN lewat Pick List tanpa mengubah stok, da
   const base = { main_work: 'Inspection', customer_id: cust, jo_date: '2026-12-31' }
 
   // JO.H: tanpa RN, kode lokasi, dan A/C Reg; urutan sendiri. JO-HR tetap dengan aturannya.
-  const jo = await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Hangar' }])
-  const jo2 = await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Hangar' }])
+  const jo = await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Workshop' }])
+  const jo2 = await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Workshop' }])
   const no = async (id: string) => (await t.one<{ jo_no: string }>(hangar, 'select jo_no from public.job_orders where id = $1', [id])).jo_no
   expect([await no(jo), await no(jo2)]).toEqual(['JO.H0001/31/12/26', 'JO.H0002/31/12/26'])
   await expect(t.rpc(hangar, 'jo_create', [{ ...base, jo_type: 'HS', shop: 'Hangar' }])).rejects.toThrow(/Kode lokasi/)
   await expect(t.rpc(hangar, 'jo_create', [{ ...base, jo_type: 'HS', shop: 'Hangar', location_code: 'CGK', ac_reg: 'PK-ABC' }])).rejects.toThrow(/wajib merujuk RN/)
-  await expect(t.rpc(ws, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Workshop' }])).rejects.toThrow(/Jenis JO wajib/)
+  await expect(t.rpc(ws, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Hangar' }])).rejects.toThrow(/Jenis JO Hangar wajib/)   // jalur Workshop sejak 0153
   await t.rpc(mm, 'admin_set_counter', ['JO-H:2026', 40])
-  expect(await no(await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Hangar' }]))).toBe('JO.H0041/31/12/26')
+  expect(await no(await t.rpc<string>(hangar, 'jo_create', [{ ...base, jo_type: 'HH', shop: 'Workshop' }]))).toBe('JO.H0041/31/12/26')
 
   // terima langsung → saldo → Pick List
   const recv = (u: string, j = jo, it: object = { part_number_id: pn, qty: 10, batch_lot: 'B1' }) => t.rpc(u, 'hangar_receive', [j, null, [it]])
-  for (const u of [store, prod, ws, sales]) await expect(recv(u)).rejects.toThrow(/tidak berwenang/)
+  for (const u of [store, prod, sales]) await expect(recv(u)).rejects.toThrow(/tidak berwenang/)
   await expect(recv(hangar, jo, { part_number_id: pn, qty: 0 })).rejects.toThrow(/lebih dari 0/)
   await expect(recv(hangar, jo, { qty: 1 })).rejects.toThrow(/Master Part Number/)
   const wjo = await t.rpc<string>(ws, 'jo_create', [{ ...base, jo_type: 'INT', shop: 'Workshop' }])
   await expect(recv(hangar, wjo)).rejects.toThrow(/bukan JO Hangar/)
+  const { id: hs } = (await t.sql<{ id: string }>(`insert into public.job_orders (jo_no, customer_id, customer_name, main_work, shop, jo_type, created_by) select 'JO-HR.TEST', customer_id, customer_name, 'x', 'Hangar', 'HS', created_by from public.job_orders where id = '${wjo}' returning id`))[0]
+  await expect(recv(ws, hs)).rejects.toThrow(/tidak berwenang/); await recv(hangar, hs); await recv(ws, jo2)   // JO Hangar: PPIC Hangar; JO.H: juga PPIC Workshop
   await recv(hangar)
   const mat = () => t.one<{ id: string; qty: string; taken: string; balance: string }>(hangar, 'select id, qty::float8 qty, taken::float8 taken, balance::float8 balance from public.v_hangar_material where jo_id = $1 order by created_at limit 1', [jo])
   const m = await mat(); expect(m).toMatchObject({ qty: 10, taken: 0, balance: 10 })

@@ -14,7 +14,7 @@ const DOCS = [
   ['MT', 'Material Ticket (AT-011R2)', 'Repair MT.0001/MM/YY/<SERI> · Support MT.SUP.0001/MM/YY/<SERI> · Inspection …/HGR · Sales …/SQ · RO …/RO'], ['PO', 'Purchase Order (AT-069)', 'PO.0001/MM/YY'], ['RO', 'Repair Order (AT-107)', 'RO.0001/MM/YY'],
   ['RN-SS', 'Receiving Notice dari PO (AT-008-R2)', 'RN.0001/MM/YY/SS'], ['RN-RO', 'Receiving Notice dari RO (AT-008-R2)', 'RN.0001/MM/YY/RO'], ['RN-US', 'Receiving Notice US (AT-008-R2)', 'RN.0001/MM/YY/US'], ['PDR', 'Production Defect Report (AT-059R1)', 'PDR.0001/MM/YY'],
   ['JOW-CS', 'JO Workshop Civil Caplist (AT-009)', 'JO.0001/DD/MM/YY'], ['JOW-MC', 'JO Workshop Militer Caplist/No Cap (AT-009)', 'JO.M0001/DD/MM/YY'],
-  ['JOW-CN', 'JO Workshop Civil No Cap (AT-009)', 'JO.N0001/DD/MM/YY'], ['JOW-INT', 'JO Workshop Internal (AT-009)', 'JO.I0001/DD/MM/YY'], ['JO-HR', 'Job Order Hangar (AT-009)', 'JO-HR.0001/<LOKASI>/<REG>/MM/YY'], ['JO-H', 'JO Hangar Civil Caplist Hide (AT-009)', 'JO.H0001/DD/MM/YY'],
+  ['JOW-CN', 'JO Workshop Civil No Cap (AT-009)', 'JO.N0001/DD/MM/YY'], ['JOW-INT', 'JO Workshop Internal (AT-009)', 'JO.I0001/DD/MM/YY'], ['JO-HR', 'Job Order Hangar (AT-009)', 'JO-HR.0001/<LOKASI>/<REG>/MM/YY'], ['JO-H', 'JO Workshop Civil Caplist Hide (AT-009)', 'JO.H0001/DD/MM/YY'],
   ['PL', 'Pick List / Return (AT-074)', 'PL.0001/MM/YY · return PL.R.0001/MM/YY'], ['DO', 'Delivery Order (AT-031)', 'DO.0001/MM/YY'], ['RQ', 'Repair Quotation', 'RQ.0001/MM/YY'], ['SQ', 'Sales Quotation', 'SQ.0001/MM/YY'], ['SO', 'Saldo awal', 'SO.0001/MM/YY'], ['ADJ', 'Koreksi stok', 'ADJ.0001/MM/YY'],
 ] as const
 

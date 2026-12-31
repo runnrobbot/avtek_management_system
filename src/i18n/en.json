@@ -3697,5 +3697,12 @@
 "Baris {0}: Qty > 0 dan harga ≥ 0 wajib diisi.": "Row {0}: Qty > 0 and price ≥ 0 are required.",
 "Pilih dari daftar Master, atau ketik PN sendiri.": "Select from the Master list, or type the PN yourself.",
 "Pilih PN dari Master, atau ketik PN sendiri": "Select a PN from the Master, or type your own",
-"Pilih PN dari Master, atau ketik PN sendiri. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.": "Select a PN from the Master, or type your own. An unregistered PN only needs a Description and is not submitted to Engineering."
+"Pilih PN dari Master, atau ketik PN sendiri. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.": "Select a PN from the Master, or type your own. An unregistered PN only needs a Description and is not submitted to Engineering.",
+"Jenis JO wajib dipilih (Civil Caplist, Militer Caplist/No Cap, Civil No Cap, Internal, atau JO.Civil Caplist Hide).": "JO type is required (Civil Caplist, Military Caplist/No Cap, Civil No Cap, Internal, or JO.Civil Caplist Hide).",
+"JO {0} bukan JO Hangar maupun JO.Civil Caplist Hide. Material workshop diterima lewat RN.": "JO {0} is neither a Hangar JO nor JO.Civil Caplist Hide. Workshop material is received through an RN.",
+"JO Workshop Civil Caplist Hide (AT-009)": "JO Workshop Civil Caplist Hide (AT-009)",
+"Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 · JO.H0001 /DD/MM/YY": "Automatic number per type: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 · JO.H0001 /DD/MM/YY",
+"UOM \"{0}\" tidak ada di daftar UOM. Pilih dari daftar (mis. Each, Kit, Liter) atau tambahkan lewat Daftar UOM (Engineering / Maintenance Manager).": "UOM \"{0}\" is not in the UOM list. Choose from the list (e.g. Each, Kit, Liter) or add it in the UOM List (Engineering / Maintenance Manager).",
+"UOM {0} sudah ada di daftar.": "UOM {0} is already in the list.",
+"UOM {0} sudah ada di daftar tetapi nonaktif. Pengaktifan dilakukan Maintenance Manager.": "UOM {0} is already in the list but inactive. The Maintenance Manager activates it."
 }

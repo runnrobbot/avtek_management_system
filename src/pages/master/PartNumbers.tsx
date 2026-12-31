@@ -71,7 +71,7 @@ export default function PartNumbers() {
   const searchCols = ['pn', 'description', 'alt_pn', 'manufacturer']; const eq = { category: cat, active: active === '' ? undefined : active === 'true' }
   const t = useServerTable<PartNumber>({ table: 'part_numbers', searchCols, eq, defaultSort: { col: 'pn', asc: true } })
   const photoOf = usePnPhotoPaths((t.rows ?? []).map((p) => p.photo_path))
-  const can = canDo(role, 'pn.manage'); const canUom = role === 'maintenance_manager'; const [uomOpen, setUomOpen] = useState(false)
+  const can = canDo(role, 'pn.manage'); const canUom = canDo(role, 'pn.manage'); const [uomOpen, setUomOpen] = useState(false)
   const cols: Column<PartNumber>[] = [
     { key: 'pn', header: 'Part Number', sortKey: 'pn', mobile: 'title', cell: (p) => <span className="flex items-center gap-3"><PnThumb url={photoOf(p.photo_path)} pn={p.pn} /><span className="font-mono font-medium">{p.pn}</span></span> },
     { key: 'desc', header: 'Description', sortKey: 'description', cell: (p) => p.description },

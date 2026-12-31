@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
 import { loadUoms, normUom, useUoms } from '@/lib/uom'
 import { rpc } from '@/services/db'
 import { Badge, Button, Field } from '@/components/ui/primitives'
@@ -26,9 +27,9 @@ export function UomSelect({ id, value, onChange, invalid }: { id?: string; value
   )
 }
 
-/** Kelola daftar UOM (Maintenance Manager): tambah, aktif / nonaktif. */
+/** Kelola daftar UOM: Engineering dan Maintenance Manager menambah; aktif / nonaktif hanya Maintenance Manager (0153). */
 export function UomManager({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const toast = useToast(); const { all } = useUoms()
+  const toast = useToast(); const { all } = useUoms(); const { role } = useAuth(); const mm = role === 'maintenance_manager'
   const [name, setName] = useState(''); const [busy, setBusy] = useState(false)
   const save = async (n: string, active: boolean) => {
     setBusy(true)
@@ -46,7 +47,7 @@ export function UomManager({ open, onClose }: { open: boolean; onClose: () => vo
         {all.map((u) => (
           <li key={u.name} className="flex items-center justify-between px-3 py-2 text-[13px]">
             <span className="flex items-center gap-2">{u.name}{!u.active && <Badge>Inactive</Badge>}</span>
-            <Button size="sm" v="ghost" disabled={busy} onClick={() => void save(u.name, !u.active)}>{u.active ? 'Nonaktifkan' : 'Aktifkan'}</Button>
+            {mm && <Button size="sm" v="ghost" disabled={busy} onClick={() => void save(u.name, !u.active)}>{u.active ? 'Nonaktifkan' : 'Aktifkan'}</Button>}
           </li>
         ))}
       </ul>

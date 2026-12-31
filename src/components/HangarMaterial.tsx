@@ -22,7 +22,7 @@ interface Line { pnId: string | null; pn: string; description: string; mtItem: s
 const blank = (): Line => ({ pnId: null, pn: '', description: '', mtItem: null, qty: 1, uom: '', sn: '', batch: '', remarks: '' })
 type MtLine = Pick<MtItem, 'id' | 'part_number_id' | 'pn' | 'description' | 'uom' | 'qty_request'> & { material_tickets: { no: string } }
 
-/** Material JO Hangar (0146): diterima langsung tanpa RN, keluar lewat Pick List. Monitoring saja, tidak mengubah stok Store. */
+/** Material JO Hangar dan JO.H (0146, 0153): diterima langsung tanpa RN, keluar lewat Pick List. Monitoring saja, tidak mengubah stok Store. */
 export function HangarMaterial({ jo }: { jo: JobOrder }) {
   const { role, pages } = useAuth(); const toast = useToast(); const act = useAction()
   const { data, error, loading, reload } = useAsync(async () => {
@@ -37,7 +37,7 @@ export function HangarMaterial({ jo }: { jo: JobOrder }) {
   const [recv, setRecv] = useState<Line[] | null>(null); const [date, setDate] = useState(today())
   const [take, setTake] = useState<{ name: string; categories: string[]; qty: Record<string, number> } | null>(null)
   const [cancel, setCancel] = useState<Row | null>(null); const [err, setErr] = useState<string | null>(null)
-  const can = canDo(role, 'hangar.material') && jo.status === 'Open'
+  const can = canDo(role, jo.jo_type === 'HH' ? 'jo.create' : 'hangar.material') && jo.status === 'Open'
   const rows = data?.rows ?? []; const open = rows.filter((r) => r.balance > 0)
   const mtNo = (id: string | null) => data?.mts.find((m) => m.id === id)?.material_tickets.no ?? ''
   // sisa permintaan MT yang belum diterima di hangar

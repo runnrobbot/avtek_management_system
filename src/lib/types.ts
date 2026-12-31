@@ -94,9 +94,10 @@ export interface JobOrder {
 export type JoType = 'CS' | 'MC' | 'CN' | 'INT' | 'HS' | 'HM' | 'HH'
 export const JO_TYPES: { value: JoType; label: string }[] = [
   { value: 'CS', label: 'JO.Civil Caplist' }, { value: 'MC', label: 'JO.Militer Caplist/No Cap' }, { value: 'CN', label: 'JO.Civil No Cap' }, { value: 'INT', label: 'JO.Int (Internal)' },
-  { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' }, { value: 'HH', label: 'JO.Civil Caplist Hide' },
+  { value: 'HH', label: 'JO.Civil Caplist Hide' },   // JO.H, jalur Workshop (0153)
+  { value: 'HS', label: 'JO Hangar Cap Civil' }, { value: 'HM', label: 'JO Hangar Cap Military' },
 ]
-export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM', 'HH']
+export const JO_HANGAR_TYPES: JoType[] = ['HS', 'HM']
 /** Per tahap produksi: man-hours plan/actual dan progress 0–100%. */
 export interface StageMh { plan?: number; actual?: number; pct?: number }
 /** Jenis komponen untuk progress berbobot (0090): bobot % per tahap, total 100; diatur Maintenance Manager. */

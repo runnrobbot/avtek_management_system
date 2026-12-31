@@ -1569,8 +1569,9 @@ describe('Master UOM & stok per PN + UOM (0074)', () => {
     id[PN] = (await t.one<{ id: string }>(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ($1, 'Sealant', 'ea', 'CONSUMABLE') returning id`, [PN])).id
     expect(await t.one(u.engineering, 'select uom from public.part_numbers where id = $1', [id[PN]])).toEqual({ uom: 'Each' })
     await fails(t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-X', 'X', 'BOX', 'CONSUMABLE')`), /UOM "BOX" tidak ada di daftar/)
-    await fails(t.rpc(u.engineering, 'uom_save', ['Box', true, null]), /tidak berwenang/)
-    await t.rpc(u.maintenance_manager, 'uom_save', ['Box', true, null])
+    await fails(t.rpc(u.store, 'uom_save', ['Box', true, null]), /tidak berwenang/)
+    await t.rpc(u.engineering, 'uom_save', ['Box', true, null])   // Engineering menambah (0153), tidak menonaktifkan
+    await fails(t.rpc(u.engineering, 'uom_save', ['BOX', false, null]), /sudah ada/)
     await t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-X', 'X', 'box', 'CONSUMABLE')`)
     await t.rpc(u.maintenance_manager, 'uom_save', ['BOX', false, null])   // nonaktif: tidak dapat dipilih lagi untuk PN baru
     await fails(t.as(u.engineering, `insert into public.part_numbers (pn, description, uom, category) values ('UOM-Y', 'Y', 'Box', 'CONSUMABLE')`), /tidak ada di daftar/)

@@ -117,11 +117,11 @@ function JoForm() {
   const [rnId, setRnId] = useState(''); const [itemId, setItemId] = useState('')
   const [part, setPart] = useState({ part_description: '', pn: '', sn: '' })
   const [f, setF] = useState({ jo_type: '' as JoType | '', jo_date: today(), ecd: '', main_work: '', additional_work: '', cust_ro: '', amendment: '', qty_text: '' })   // isian W.O dihapus (duplikat Customer RO/WO; Firman 18 Des)
-  // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.[M|N|I]0001/DD/MM/YY per jenis · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
+  // Jalur JO (hanya di sistem, tidak dicetak): Workshop → JO.[M|N|I|H]0001/DD/MM/YY per jenis · Hangar → JO-HR.0001/<LOKASI>/<REG>/MM/YY
   const [shop, setShop] = useState<'Workshop' | 'Hangar'>(role === 'ppic_hangar' ? 'Hangar' : 'Workshop')
   const [loc, setLoc] = useState('')
   const isHangar = shop === 'Hangar'
-  const isH = f.jo_type === 'HH'   // JO.H (0146): tanpa kode lokasi; RN dan A/C Reg opsional
+  const isH = f.jo_type === 'HH'   // JO.H (0146), jalur Workshop (0153): RN opsional
   const options = useJoOptions(); const extra = joExtra(options.labels)
   const types = JO_TYPES.filter((t) => JO_HANGAR_TYPES.includes(t.value) === isHangar)
   const [err, setErr] = useState<string | null>(null)
@@ -188,14 +188,14 @@ function JoForm() {
     if (held && inspected(held) && pnHold(held)) return setErr(`${pnHold(held)} (${held.pn}). Job Order dapat diterbitkan setelah PN terdaftar di Master.`)
     if (item && !okItem(item)) return setErr('Item RN belum lolos inspeksi Store (harus Accepted).')
     if (comp && comp.jo_id) return setErr('Komponen ini sudah memiliki JO. Pilih item lain atau buka JO yang sudah ada.')
-    if (isHangar && !isH && !/^[A-Za-z0-9]{3}$/.test(loc.trim())) return setErr('Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).')
-    if (isHangar && !isH && !ac.ac_reg.trim()) return setErr('Register pesawat JO Hangar wajib diisi (mis. PK-ABC).')
+    if (isHangar && !/^[A-Za-z0-9]{3}$/.test(loc.trim())) return setErr('Kode lokasi JO Hangar wajib 3 karakter (mis. CGK).')
+    if (isHangar && !ac.ac_reg.trim()) return setErr('Register pesawat JO Hangar wajib diisi (mis. PK-ABC).')
     if (!f.main_work.trim()) return setErr('Main work wajib diisi.')
     if (words(f.main_work) > MAX_WORDS) return setErr(`Main work maksimal ${MAX_WORDS} kata (saat ini ${words(f.main_work)}).`)
     if (!ex.shop_name.trim()) return setErr('Isian tambahan: Shop wajib diisi.')
     const acv = withDefaults(ac)
     try {
-      const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: isH ? '' : loc, ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
+      const id = await rpc<string>('jo_create', { p: { ...f, amendment: orNill(f.amendment), additional_work: orNill(f.additional_work), ecd: f.ecd || null, ...part, shop, location_code: isHangar ? loc : '', ac_reg: acv.ac_reg, us_component_id: compFree?.id ?? null, rn_id: rnId || null, customer_id: pickCustomer ? cust?.id ?? null : null } })
       const extraVals = Object.fromEntries(Object.entries({ msn: acv.msn, ac_hours: acv.ac_hours, ...ex }).filter(([, v]) => v.trim() !== ''))
       if (Object.keys(extraVals).length) await rpc('jo_set_extra', { p_id: id, p: extraVals }).catch((e: Error) => toast('error', `JO terbit, tetapi isian tambahan belum tersimpan: ${e.message}`))
       toast('success', 'JO diterbitkan dengan nomor otomatis.'); nav(`/jo/${id}`)
@@ -226,10 +226,10 @@ function JoForm() {
         <Card title="Data JO" subtitle={compFree ? 'Part, P/N, dan S/N mengikuti komponen pada RN.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Jalur JO" hint="Hanya di sistem, tidak tercetak.">{(id) => <select id={id} className="input" value={shop} onChange={(e) => { setShop(e.target.value as 'Workshop' | 'Hangar'); setF({ ...f, jo_type: '' }) }}><option value="Workshop">Workshop</option><option value="Hangar">Hangar</option></select>}</Field>
-            <Field label="1. Jenis JO" required hint={isH ? 'Nomor otomatis: JO.H0001/DD/MM/YY' : isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 /DD/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
+            <Field label="1. Jenis JO" required hint={isH ? 'Nomor otomatis: JO.H0001/DD/MM/YY' : isHangar ? 'Nomor otomatis: JO-HR.0001/<LOKASI>/<REG>/MM/YY' : 'Nomor otomatis per jenis: JO.0001 · JO.M0001 · JO.N0001 · JO.I0001 · JO.H0001 /DD/MM/YY'}>{(id) => <select id={id} className="input" value={f.jo_type} onChange={(e) => setF({ ...f, jo_type: e.target.value as JoType })}><option value="">Pilih jenis…</option>{types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Date">{(id) => <input id={id} type="date" className="input" value={f.jo_date} onChange={(e) => setF({ ...f, jo_date: e.target.value })} />}</Field>
             <Field label="2. ECD" hint="Opsional; dapat diubah kemudian di halaman JO.">{(id) => <input id={id} type="date" className="input" value={f.ecd} onChange={(e) => setF({ ...f, ecd: e.target.value })} />}</Field>
-            {isHangar && !isH && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
+            {isHangar && <Field label="Kode lokasi" required hint="3 karakter, diisi manual, mis. CGK / HLP.">{(id) => <input id={id} className="input font-mono" maxLength={3} value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="CGK" />}</Field>}
             {pickCustomer
               ? <Field label="3. Customer" required hint="JO tanpa RN: pilih dari Master Customer.">{(id) => <CustomerPicker id={id} value={cust?.id ?? null} label={cust?.name} onChange={setCust} />}</Field>
               : <Field label="3. Customer">{(id) => <input id={id} className="input" readOnly value={customerName} placeholder="Dari RN / Master Customer" />}</Field>}
@@ -239,7 +239,7 @@ function JoForm() {
             <Field label="Qty">{(id) => <input id={id} className="input" value={f.qty_text} onChange={(e) => setF({ ...f, qty_text: e.target.value })} placeholder="1 EA" />}</Field>
             <Field label="Customer RO/WO">{(id) => <input id={id} className="input" value={f.cust_ro} onChange={(e) => setF({ ...f, cust_ro: e.target.value })} />}</Field>
             <Field label="Amendment">{(id) => <input id={id} className="input" value={f.amendment} onChange={(e) => setF({ ...f, amendment: e.target.value })} placeholder="NILL" />}</Field>
-            <Field label="A/C Reg." required={isHangar && !isH} hint={isHangar && !isH ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi UNK.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
+            <Field label="A/C Reg." required={isHangar} hint={isHangar ? 'Sipil mis. PK-ABC; militer mis. HR3604360.' : 'Bila kosong terisi UNK.'}>{(id) => <input id={id} className="input font-mono" value={ac.ac_reg} onChange={(e) => setAc({ ...ac, ac_reg: e.target.value })} placeholder="mis. PK-ABC" />}</Field>
             <Field label="MSN" hint="Bila kosong terisi NILL.">{(id) => <input id={id} className="input font-mono" value={ac.msn} onChange={(e) => setAc({ ...ac, msn: e.target.value })} />}</Field>
             <Field label="A/C Hours" hint="Bila kosong terisi UNK.">{(id) => <input id={id} className="input" value={ac.ac_hours} onChange={(e) => setAc({ ...ac, ac_hours: e.target.value })} placeholder="mis. 1500 FH" />}</Field>
             <Field label="Main work" required className="sm:col-span-2 lg:col-span-4" hint={`${words(f.main_work)} / ${MAX_WORDS} kata`} error={words(f.main_work) > MAX_WORDS ? `Maksimal ${MAX_WORDS} kata.` : undefined}>{(id) => <textarea id={id} className="input min-h-28" value={f.main_work} onChange={(e) => setF({ ...f, main_work: limitWords(e.target.value) })} placeholder="mis. Repair / Overhaul / Inspection" />}</Field>
@@ -296,7 +296,7 @@ function JoDetail() {
         </Card>
         <ExtraFieldsPanel subtitle="A/C Reg., MSN, dan A/C Hours tercetak pada form AT-009; isian lainnya tidak tercetak. Dapat dilengkapi kapan saja; perubahan tercatat di audit trail." canEdit={canDo(role, 'jo.create')} onSaved={reload} values={{ ...j, ac_reg: j.ac_reg && orUnk(j.ac_reg), ac_hours: j.ac_hours && orUnk(j.ac_hours) }} save={(v) => ({ fn: 'jo_set_extra', args: { p_id: j.id, p: withDefaults(v) } })}
           fields={[{ key: 'ac_reg', label: 'A/C Reg.' }, { key: 'msn', label: 'MSN' }, { key: 'ac_hours', label: 'A/C Hours' }, ...joExtra(options.labels)]} actions={<JoOptionsButton options={options} />} />
-        {j.shop === 'Hangar' && <HangarMaterial jo={j} />}
+        {(j.shop === 'Hangar' || j.jo_type === 'HH') && <HangarMaterial jo={j} />}
         <ProductionProgress id={j.id} />
         <MaterialUsage joId={j.id} />
         <RelatedPdr by="jo" id={j.id} />
