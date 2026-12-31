@@ -9,8 +9,9 @@ import { must, rpc, uploadPnDocs } from '@/services/db'
 import { canDo } from '@/lib/roles'
 import { cx, fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
-import { MAT_CATEGORIES, type Customer, type Issuer, type MatCategory, type PnRequest, type Quotation, type QuotationItem, type QuoteNote } from '@/lib/types'
-import { CONDITION_TEMPLATES, DEFAULT_ISSUER, quoteNo, quoteNotes } from '@/lib/quotation'
+import { MAT_CATEGORIES, type Customer, type MatCategory, type PnRequest, type Quotation, type QuotationItem, type QuoteNote } from '@/lib/types'
+import { CONDITION_TEMPLATES, quoteNo, quoteNotes } from '@/lib/quotation'
+import { COMPANY_FIELDS, loadCompany } from '@/lib/company'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, Spinner } from '@/components/ui/primitives'
@@ -47,7 +48,7 @@ export default function QuotationForm() {
   const [type, setType] = useState<'RQ' | 'SQ'>(t0 === 'sq' ? 'SQ' : 'RQ')
   const [cust, setCust] = useState<{ id: string; name: string } | null>(null)
   const [h, setH] = useState({ no: '', quote_date: '', subject: '', reference: '', valid_until: '', attention: '', payment_terms: '', currency: 'IDR' as string, tax_rate: 0, conditions: '', prepared_by_name: '', prepared_by_title: '' })
-  const [issuer, setIssuer] = useState<Issuer>(DEFAULT_ISSUER)
+  const company = useAsync(loadCompany, [], { live: false })   // hanya ditampilkan; diubah MM di Administrasi > Company Address (0150)
   const [cv, setCv] = useState<CurrencyState>(emptyCurrency)
   const [wp, setWp] = useState<WorkPackage>({})
   const [intro, setIntro] = useState(DEFAULT_INTRO)
@@ -59,7 +60,7 @@ export default function QuotationForm() {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
-    setIssuer({ ...DEFAULT_ISSUER, ...(d.q.issuer ?? {}) }); setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(quoteNotes(d.q))
+    setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(quoteNotes(d.q))
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: !i.part_number_id && !!i.pn.trim(), category: '', manufacturer: '', pn_note: '', detail: !!i.package_detail })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
@@ -111,7 +112,6 @@ export default function QuotationForm() {
     setErr(null)
     if (!cust) return setErr('Pilih customer dari Master Customer.')
     if (type === 'SQ' && !h.subject.trim()) return setErr('Perihal wajib diisi.')
-    if (!issuer.name.trim()) return setErr('Nama perusahaan (PT) penerbit wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
     if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
     // RQ: PN boleh kosong asal Description terisi (0148); SQ tetap wajib PN
@@ -128,7 +128,7 @@ export default function QuotationForm() {
     try {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
-        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, issuer, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: profile?.signature ?? null, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
+        p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: profile?.signature ?? null, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
         p_items: lines.map((l) => ({ ...(l.isNew ? { category: l.category || null, manufacturer: l.manufacturer, pn_note: l.pn_note } : {}), part_number_id: l.isNew ? null : l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.detail ? 0 : l.unit_price, package_detail: !!l.detail, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section, cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
       })
       const cp = currencyPayload(cv, h.currency)
@@ -147,14 +147,12 @@ export default function QuotationForm() {
       <PageBody>
         {!canDo(role, 'quotation.manage') && <Alert kind="warn">Quotation hanya dapat dibuat oleh Sales.</Alert>}
         {!!existing.data?.q.rev && <Alert kind="info" title={`Menyusun revisi ${quoteNo(existing.data.q)}`}>Nomor quotation tetap; cetakan memakai akhiran R{existing.data.q.rev}. Isi sebelum revisi tersimpan sebagai arsip dan dapat dilihat/dicetak dari halaman detail.</Alert>}
-        <Card title="Nomor & perusahaan penerbit" subtitle="Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form.">
+        <Card title="Nomor & perusahaan penerbit" subtitle="Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form. Data perusahaan hanya ditampilkan; perubahan dilakukan Maintenance Manager di halaman Company Address.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label={type === 'SQ' ? 'Quote # (nomor SQ)' : 'Quote # (nomor RQ)'} hint={`Kosongkan untuk nomor otomatis (${type}.0001/MM/YY).`}>{(fid) => <input id={fid} className="input font-mono" placeholder="Otomatis" value={h.no} onChange={(e) => setH({ ...h, no: e.target.value })} />}</Field>
             <Field label="Date">{(fid) => <input id={fid} type="date" className="input" value={h.quote_date} onChange={(e) => setH({ ...h, quote_date: e.target.value })} />}</Field>
-            <Field label="Nama perusahaan (PT)" required className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.name} onChange={(e) => setIssuer({ ...issuer, name: e.target.value })} />}</Field>
-            <Field label="Alamat perusahaan" className="sm:col-span-2">{(fid) => <input id={fid} className="input" value={issuer.address} onChange={(e) => setIssuer({ ...issuer, address: e.target.value })} />}</Field>
-            <Field label="Telp">{(fid) => <input id={fid} className="input" value={issuer.phone} onChange={(e) => setIssuer({ ...issuer, phone: e.target.value })} />}</Field>
-            <Field label="Email">{(fid) => <input id={fid} type="email" className="input" value={issuer.email} onChange={(e) => setIssuer({ ...issuer, email: e.target.value })} />}</Field>
+            {COMPANY_FIELDS.map((f) => <Field key={f.key} label={f.label} className={f.wide ? 'sm:col-span-2' : undefined}>{(fid) => <input id={fid} className="input" disabled value={company.data?.[f.key] ?? ''} />}</Field>)}
+            {company.error && <div className="sm:col-span-2 lg:col-span-4"><ErrorState error={company.error} retry={company.reload} /></div>}
           </div>
         </Card>
         <Card title="Header">

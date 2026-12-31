@@ -3652,5 +3652,18 @@
 "Notes item {0}: Qty wajib diisi bila Unit Price diisi.": "Item note {0}: Qty is required when Unit Price is filled.",
 "Notes item {0}: teks notes wajib diisi.": "Item note {0}: the note text is required.",
 "Notes item {0}: teks wajib diisi, dan Qty wajib diisi bila Unit price diisi.": "Item note {0}: the text is required, and Qty is required when Unit price is filled.",
-"Tiap notes dicetak satu baris di tabel item, di bawah item terakhir. UOM, Qty, dan Unit price opsional; bila harga diisi, notes ikut dijumlahkan ke Sub Total.": "Each note is printed as one row in the item table, below the last item. UOM, Qty and Unit price are optional; when a price is filled, the note is added to the Sub Total."
+"Tiap notes dicetak satu baris di tabel item, di bawah item terakhir. UOM, Qty, dan Unit price opsional; bila harga diisi, notes ikut dijumlahkan ke Sub Total.": "Each note is printed as one row in the item table, below the last item. UOM, Qty and Unit price are optional; when a price is filled, the note is added to the Sub Total.",
+"Blok PT dan nomor dokumen yang tercetak di kiri/kanan atas form. Data perusahaan hanya ditampilkan; perubahan dilakukan Maintenance Manager di halaman Company Address.": "Company block and document number printed at the top left/right of the form. Company data is display only; the Maintenance Manager changes it on the Company Address page.",
+"Company Address": "Company Address",
+"Company Address wajib diisi.": "Company Address is required.",
+"Company Name": "Company Name",
+"Company Name wajib diisi.": "Company Name is required.",
+"Data perusahaan": "Company data",
+"Data perusahaan disimpan.": "Company data saved.",
+"Data perusahaan tidak ditemukan.": "Company data not found.",
+"Data perusahaan yang tercetak di kiri atas Repair Quotation (RQ) dan Sales Quotation (SQ).": "Company data printed at the top left of the Repair Quotation (RQ) and Sales Quotation (SQ).",
+"Phone": "Phone",
+"Quotation berstatus Draft langsung mengikuti perubahan. Quotation yang sudah dikirim ke customer dan arsip revisi tetap memakai data lama.": "Draft quotations follow the change immediately. Quotations already sent to the customer and archived revisions keep the old data.",
+"Tampil di form RQ dan SQ tanpa dapat diubah di sana.": "Shown on the RQ and SQ forms, where it cannot be edited.",
+"Terakhir diubah {0} oleh {1}.": "Last changed {0} by {1}."
 }
