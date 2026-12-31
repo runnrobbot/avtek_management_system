@@ -175,7 +175,7 @@ export default function QuotationForm() {
             {WORK_PACKAGE_FIELDS.map((f) => <Field key={f.key} label={f.label}>{(fid) => <input id={fid} className="input" value={wp[f.key] ?? ''} onChange={(e) => setWp({ ...wp, [f.key]: e.target.value })} />}</Field>)}
           </div>
         </Card>}
-        <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak seperti diketik; baris berhuruf kapital semua dicetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
+        <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
           <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
         <Card title="Item" subtitle={type === 'RQ' ? 'PN tidak wajib: item tanpa PN cukup diisi Description. Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.' : 'Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.'}

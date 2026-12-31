@@ -170,6 +170,8 @@ export const introLines = (s?: string) => {
   const ls = (s ?? '').replace(/\s+$/, '').split(/\r?\n/).map((x) => x.replace(/\s+$/, ''))
   return ls.length === 1 && !ls[0] ? [] : ls.map((x) => (/[A-Z]/.test(x) && !/[a-z]/.test(x) && x.replace(/[^A-Z]/g, '').length >= 3 ? BOLD + x : x))
 }
+/** Subject / narasi di atas tabel item (RQ/SQ): semua baris dicetak tebal, termasuk yang diketik manual (Firman 31 Des). */
+const subjectLines = (s?: string) => introLines(s).map((x) => (!x || x.startsWith(BOLD) ? x : BOLD + x))
 /** Standard Conditions + narasi penutup (dipisah satu baris kosong). */
 const condLines = (p: { conditions: string[]; closing?: string }) => { const cl = introLines(p.closing); return [...formatConditions(p.conditions), ...(cl.length ? ['', ...cl] : [])] }
 const woLines = (p: { customerWo?: string; customerWoDate?: string }, fmt: Parameters<typeof fdate>[1]) =>
@@ -183,7 +185,7 @@ export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, B62: 'Date : ' + fdate(p.date, 'd-mmm-yy'), C62: '', H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
-  const intro = introLines(p.intro); if (intro.length) c.B21 = ''
+  const intro = subjectLines(p.intro); if (intro.length) c.B21 = ''
   const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, J: [i.tat, i.note?.trim()].filter(Boolean).join('\n') }),
     price)
@@ -204,7 +206,7 @@ export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
   c.J23 = 'Lead Time'; c.K23 = 'Remarks'
-  const intro = introLines(p.intro); if (intro.length) c.B22 = ''
+  const intro = subjectLines(p.intro); if (intro.length) c.B22 = ''
   const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, J: i.lead ?? '', K: i.note?.trim() ?? '' }),
     price)

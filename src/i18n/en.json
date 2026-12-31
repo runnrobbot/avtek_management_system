@@ -2004,7 +2004,7 @@
 "Tanggal WO / approval customer wajib diisi.": "Customer WO / approval date is required.",
 "Tanggal WO dari": "WO date from",
 "Tanggal WO sampai": "WO date to",
-"Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak seperti diketik; baris berhuruf kapital semua dicetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.": "Free text above the item table, e.g. an offer introduction, aircraft data, or an overhaul work description. Printed as typed; all-caps lines are printed bold. If left empty, the template default sentence is printed.",
+"Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.": "Free text above the item table, e.g. an introduction, aircraft data, or a description of the overhaul work. Printed in bold. If left empty, the default template sentence is printed.",
 "Tertaut lewat": "Linked via",
 "Tgl WO": "WO date",
 "Ubah WO Customer": "Edit Customer WO",

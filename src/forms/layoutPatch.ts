@@ -23,6 +23,17 @@ function sqLeadRemarks(L: any) {
 /* SQ: blok hitam pekat di kanan dan bawah kotak total (warna isi sel template) dihapus (Firman 24 Des). */
 const sqNoBlack = (L: any) => ({ ...L, styles: Object.fromEntries(Object.entries<any>(L.styles).map(([k, s]) => [k, s.fill === '#000000' ? { ...s, fill: undefined } : s])) })
 
+/* RQ: kolom TAT / Remarks (J) pada baris item diberi garis per baris seperti kolom lain; di template satu kotak panjang tanpa garis (Firman 31 Des). */
+function rqTatRows(L: any) {
+  const styles = { ...L.styles }
+  const cells = L.cells.map((c: any) => {
+    const row = c.r + L.area.r1; if (c.a !== 'J' + row || row < 24 || row > 53) return c
+    const id = c.s + '_row'; styles[id] = { ...styles[c.s], bl: 'thin', bt: 'thin', bb: 'thin' }
+    return { ...c, s: id }
+  })
+  return { ...L, cells, styles }
+}
+
 /* RN: salah ketik template "Identifiaction/Unserviceable Tag" (J29) → "Identification/Unserviceable Tag" (Firman 19 Des). */
 const rnFix = (L: any) => ({ ...L, cells: L.cells.map((c: any) => (c.a === 'J29' && c.t === 'Identifiaction/Unserviceable Tag' ? { ...c, t: 'Identification/Unserviceable Tag' } : c)) })
 
@@ -93,4 +104,4 @@ function doTearDown(L: any) {
   return { ...L, cells: [...L.cells.filter((c: any) => !drop.includes(c.a)), ...moved] }
 }
 
-export const LAYOUTS: Record<string, any> = { ...RAW, DO: doTearDown(RAW.DO), JO: joR1(RAW.JO), SQ: sqNoBlack(sqLeadRemarks(RAW.SQ)), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }
+export const LAYOUTS: Record<string, any> = { ...RAW, DO: doTearDown(RAW.DO), JO: joR1(RAW.JO), RQ: rqTatRows(RAW.RQ), SQ: sqNoBlack(sqLeadRemarks(RAW.SQ)), RN: rnFix(RAW.RN), RO: roTotals5(roComments(RAW.RO)) }

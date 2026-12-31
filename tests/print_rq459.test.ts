@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { BOLD, GridForm, pageZoom, paginateGrow, rowHeights } from '@/forms/GridForm'
 import { LAYOUTS } from '@/forms/layouts'
+import { LAYOUTS as PATCHED } from '@/forms/layoutPatch'
 import { bindRQ, bindSQ, formatConditions, RQ_SPEC, SQ_SPEC, workPackageLines, type RQPrint } from '@/forms/dto'
 import { CONDITION_TEMPLATES } from '@/lib/quotation'
 
@@ -89,5 +90,16 @@ describe('Notes item RQ/SQ (0114)', () => {
     expect(sq.items).toHaveLength(4); expect(sq.items[3]).toMatchObject({ E: '2', F: 'LOT' }); expect(num(sq.cells.I28)).toBe(101)
     for (const h of [html(RQ_SPEC, rq), html(SQ_SPEC, sq)]) { expect(h).toContain('<b>Ongkir</b>'); expect(h).not.toMatch(/colSpan="5"[^>]*><b>Ongkir/i) }
     expect(bindRQ({ ...rq459(), itemNotes: [note(' ')] }).bound.items).toEqual(bindRQ(rq459()).bound.items)
+  })
+})
+
+describe('Cetakan RQ/SQ (Firman 31 Des)', () => {
+  it('Subject / Narasi yang diketik tercetak tebal di semua baris; narasi penutup tidak berubah', () => {
+    const p = { ...rq459(), intro: 'Dear Sir,\n\nour offer', closing: 'Terima kasih' }
+    const rq = bindRQ(p).bound, sq = bindSQ({ ...p, items: [] }).bound
+    for (const b of [rq, sq]) { expect(b.overlays!.intro).toEqual([BOLD + 'Dear Sir,', '', BOLD + 'our offer']); expect(b.overlays!.conditions.at(-1)).toBe('Terima kasih') }
+  })
+  it('RQ: kolom TAT / Remarks bergaris di tiap baris item', () => {
+    const L = PATCHED.RQ; for (let r = 24; r <= 53; r++) expect(L.styles[L.cells.find((c: { a: string }) => c.a === 'J' + r).s]).toMatchObject({ bl: 'thin', br: 'medium', bt: 'thin', bb: 'thin' })
   })
 })
