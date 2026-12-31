@@ -9,7 +9,7 @@ import { canDo } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty, today } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import type { PartNumber, PnRequest, Quotation, QuotationItem, QuotationRevision, QuotationStatus } from '@/lib/types'
-import { quoteNo } from '@/lib/quotation'
+import { quoteNo, quoteNotes } from '@/lib/quotation'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Alert, Badge, Button, Card, ErrorState, Field, KV, KVGrid, Spinner, StatusBadge } from '@/components/ui/primitives'
 import { DataTable, type Column } from '@/components/ui/DataTable'
@@ -19,7 +19,7 @@ import { AttachmentsPanel, AuditTrail, DocNo, PnPicker } from '@/components/shar
 import { PrintButton } from '@/print/PrintPreview'
 import { SignaturePad } from '@/components/ui/SignaturePad'
 import { CurrencyPanel } from '@/components/PrintCurrencyFields'
-import { ItemNotesView } from '@/components/ItemNotesField'
+import { QuoteNotesView } from '@/components/QuoteNotes'
 import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
 import { QuoteDocsCard, QuoteTrackingButton } from '@/components/QuoteTracking'
 
@@ -60,8 +60,8 @@ export default function QuotationDetail() {
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setWoOpen(false); setLink(null); setSignOpen(false); setFin(null); reload() } catch (e) { toast('error', (e as Error).message) } })
   const openWo = () => { setApRef(q.customer_approval_ref); setApDate(q.customer_approval_date ?? today()); setWoOpen(true) }
   const openSign = () => { setSigner(q.customer_signer_name || q.attention); setCsig(q.customer_signature) }
-  const tot = quoteTotals(items, q.tax_rate)
-  const unlinked = items.filter((i) => !i.part_number_id)
+  const tot = quoteTotals([...items, ...quoteNotes(q)], q.tax_rate)
+  const unlinked = items.filter((i) => !i.part_number_id && i.pn.trim())
   const steps: Step[] = [
     { label: 'Draft', state: 'done' },
     { label: 'Dikirim ke customer', state: q.status === 'Draft' ? 'todo' : 'done' },
@@ -70,9 +70,9 @@ export default function QuotationDetail() {
   ]
   const itemCols: Column<QuotationItem>[] = [
     { key: 'no', header: 'No', cell: (i) => (i.package_detail ? '' : itemNo(items, i)), mobile: 'hide' },
-    { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn}</span> },
+    { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn || '-'}</span> },
     { key: 'desc', header: 'Description', cell: (i) => <>{i.section && <span className="block text-[11.5px] font-semibold text-ink-800">{i.section}</span>}{i.description}</> },
-    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
+    { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : !i.pn.trim() ? '-' : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, q.currency)) },
     { key: 'amt', header: 'Amount', align: 'right', cell: (i) => (i.package_detail ? '' : fmtMoney(i.qty * i.unit_price, q.currency)) },
@@ -125,7 +125,7 @@ export default function QuotationDetail() {
         {q.conditions.length > 0 && <Card title={`Standard Conditions (${q.conditions.length} baris)`}><ul className="space-y-0.5 text-[12.5px] text-ink-700">{q.conditions.map((c, k) => <li key={k} className={/[A-Z]/.test(c) && !/[a-z]/.test(c) ? 'pt-1 font-semibold text-ink-900' : /^\s*[a-z][.)]\s/.test(c) ? 'pl-4' : ''}>{c}</li>)}</ul></Card>}
         <Card title="Item" pad={false}>
           <DataTable columns={itemCols} rows={items} />
-          <ItemNotesView notes={q.item_notes ?? []} />
+          <QuoteNotesView notes={quoteNotes(q)} currency={q.currency} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
             <div className="flex justify-between"><dt>Sub Total</dt><dd className="tabular">{fmtMoney(tot.sub, q.currency)}</dd></div>
             <div className="flex justify-between"><dt>Vat ({q.tax_rate}%)</dt><dd className="tabular">{fmtMoney(tot.tax, q.currency)}</dd></div>
@@ -148,7 +148,7 @@ export default function QuotationDetail() {
             { key: 'no', header: 'Versi', mobile: 'title', cell: (r) => <span className="font-mono">{quoteNo({ no: r.header.no, rev: r.rev })}</span> },
             { key: 'date', header: 'Tanggal', cell: (r) => fmtDate(r.header.quote_date) },
             { key: 'st', header: 'Status saat itu', cell: (r) => <StatusBadge value={r.header.status} /> },
-            { key: 'tot', header: 'Grand Total', align: 'right', cell: (r) => fmtMoney(quoteTotals(r.items, r.header.tax_rate).grand, r.header.currency) },
+            { key: 'tot', header: 'Grand Total', align: 'right', cell: (r) => fmtMoney(quoteTotals([...r.items, ...quoteNotes(r.header)], r.header.tax_rate).grand, r.header.currency) },
             { key: 'note', header: 'Alasan revisi', cell: (r) => <span className="text-ink-600">{r.note} · {r.created_by_name} · {fmtDate(r.created_at)}</span> },
             { key: 'act', header: '', align: 'right', cell: (r) => <span className="inline-flex gap-1"><Button size="sm" v="ghost" icon={Eye} onClick={() => setView(r)}>Lihat</Button><PrintButton kind={q.type === 'RQ' ? 'rq' : 'sq'} id={`${q.id}@${r.rev}`} label="Cetak" /></span> },
           ] as Column<QuotationRevision>[]} />
@@ -170,8 +170,8 @@ export default function QuotationDetail() {
             { key: 'p', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, view.header.currency)) },
             { key: 'a', header: 'Amount', align: 'right', cell: (i) => (i.package_detail ? '' : fmtMoney(i.qty * i.unit_price, view.header.currency)) },
           ] as Column<QuotationItem>[]} />
-          <ItemNotesView notes={view.header.item_notes ?? []} />
-          <p className="text-right font-semibold">Grand Total {fmtMoney(quoteTotals(view.items, view.header.tax_rate).grand, view.header.currency)}</p>
+          <QuoteNotesView notes={quoteNotes(view.header)} currency={view.header.currency} />
+          <p className="text-right font-semibold">Grand Total {fmtMoney(quoteTotals([...view.items, ...quoteNotes(view.header)], view.header.tax_rate).grand, view.header.currency)}</p>
         </div>}
       </Modal>
       <ConfirmDialog open={!!dlg} title={dlg?.title ?? ''} tone={dlg?.tone} busy={act.busy} note={{ label: 'Catatan / alasan', required: dlg?.needNote }}

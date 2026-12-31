@@ -73,14 +73,15 @@ export interface ItemRow {
 }
 
 /** Baris data di bawah judul → item. QTY (ALT.PN) > 0 menambah satu baris pada PN alternate. Baris tanpa PN & qty dilewati; error = baris ditolak (ditampilkan di preview). */
-export function planItems(rows: string[][], headRow: number, idx: Record<ItemField, number>): ItemRow[] {
+export function planItems(rows: string[][], headRow: number, idx: Record<ItemField, number>, pnOptional = false): ItemRow[] {
   const out: ItemRow[] = []; const uoms = knownUoms()
   rows.slice(headRow + 1).forEach((r, k) => {
     const g = (f: ItemField) => (idx[f] !== undefined && idx[f] >= 0 ? (r[idx[f]] ?? '').trim() : '')
     if (!g('pn') && !g('qty') && !g('alt_qty') && !g('description')) return
     const errs: string[] = []; const warns: string[] = []
     const qty = qtyOf(g('qty')), altQty = qtyOf(g('alt_qty')); const onlyAlt = qty === 0 && !!altQty
-    if (!g('pn')) errs.push('Part Number kosong')
+    if (!g('pn') && !pnOptional) errs.push('Part Number kosong')
+    if (!g('pn') && pnOptional && !g('description')) errs.push('Description wajib diisi bila PN dikosongkan')
     if (altQty === null) errs.push(`Qty ALT.PN tidak valid (${g('alt_qty')})`)
     if (!onlyAlt && (qty === null || !(qty > 0))) errs.push(`Qty tidak valid (${g('qty') || 'kosong'})`)
     const u = g('uom'); const uom = u ? matchUom(uoms, u) ?? u : ''
@@ -109,10 +110,10 @@ export function planItems(rows: string[][], headRow: number, idx: Record<ItemFie
 }
 
 /** Template Excel untuk kolom form tertentu: baris 1 judul kolom, baris 2 contoh, sheet kedua petunjuk. */
-export function itemTemplate(fields: readonly ItemField[], title: string): SheetSpec[] {
+export function itemTemplate(fields: readonly ItemField[], title: string, pnOptional = false): SheetSpec[] {
   return [
     { name: 'Item', rows: [fields.map((f) => ITEM_COLS[f].header), fields.map((f) => ITEM_COLS[f].example)], headerRow: 0, freeze: 1, widths: fields.map((f) => (f === 'description' || f === 'remarks' ? 36 : f === 'pn' ? 22 : 16)) },
-    { name: 'Petunjuk', rows: [[`Import item ${title}`], [], ['Kolom', 'Keterangan'], ...fields.map((f) => [ITEM_COLS[f].header, ITEM_COLS[f].help]),
+    { name: 'Petunjuk', rows: [[`Import item ${title}`], [], ['Kolom', 'Keterangan'], ...fields.map((f) => [ITEM_COLS[f].header, f === 'pn' && pnOptional ? 'Opsional; boleh dikosongkan bila DESCRIPTION terisi. Dicocokkan ke Master Part Number.' : ITEM_COLS[f].help]),
       [], ['Catatan', 'Hapus baris contoh sebelum mengimpor. Judul kolom boleh berada di 20 baris teratas; urutan kolom bebas; kolom yang tidak dikenal diabaikan.']],
       headerRow: 2, titleRow: 0, widths: [22, 90] },
   ]

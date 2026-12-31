@@ -3638,5 +3638,19 @@
 "Terisi otomatis dari Master PN sesuai jenis JO; pilih dari daftar atau ketik bila PN belum ditandai.": "Filled in from Master PN based on the JO type; pick from the list or type it if the PN is not marked.",
   "Item pertama selalu item utama.": "The first item is always a main item.",
   "Item pertama tidak dapat menjadi rincian paket (rincian mengikuti harga item di atasnya).": "The first item cannot be a package detail (details follow the price of the item above).",
-  "Item pertama tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.": "The first item cannot be a package detail: details follow the price of the item above."
+  "Item pertama tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.": "The first item cannot be a package detail: details follow the price of the item above.",
+"Baris {0}: Description wajib diisi bila PN dikosongkan.": "Line {0}: Description is required when the PN is left empty.",
+"Description wajib diisi bila PN dikosongkan": "Description is required when the PN is left empty",
+"Opsional. Ketik PN; bila belum ada di Master pilih «Ajukan PN baru … ke Engineering».": "Optional. Type the PN; if it is not in the Master yet, choose «Request new PN … to Engineering».",
+"PART NUMBER boleh dikosongkan bila DESCRIPTION terisi.": "PART NUMBER may be left empty when DESCRIPTION is filled.",
+"Opsional; boleh dikosongkan bila DESCRIPTION terisi. Dicocokkan ke Master Part Number.": "Optional; may be left empty when DESCRIPTION is filled. Matched to the Master Part Number.",
+"PN tidak wajib: item tanpa PN cukup diisi Description. Pilih PN dari Master. Bila belum terdaftar, ketik PN lalu pilih «Ajukan PN baru … ke Engineering» (atau klik «PN baru»); saat disimpan PN otomatis masuk ke Pengajuan PN Engineering. Quotation dapat dikirim ke customer setelah Engineering mendaftarkan semua PN baru.": "PN is optional: an item without a PN only needs a Description. Choose a PN from Master. If it is not registered, type the PN and choose «Request new PN … from Engineering» (or click «New PN»); on save the PN goes to Engineering's New PN Requests. The quotation can be sent to the customer once Engineering has registered all new PNs.",
+"Tanpa PN": "No PN",
+"Tanpa PN: cukup isi Description": "No PN: just fill in the Description",
+"Notes {0}": "Notes {0}",
+"Notes item {0}: Qty dan Unit Price tidak boleh negatif.": "Item note {0}: Qty and Unit Price cannot be negative.",
+"Notes item {0}: Qty wajib diisi bila Unit Price diisi.": "Item note {0}: Qty is required when Unit Price is filled.",
+"Notes item {0}: teks notes wajib diisi.": "Item note {0}: the note text is required.",
+"Notes item {0}: teks wajib diisi, dan Qty wajib diisi bila Unit price diisi.": "Item note {0}: the text is required, and Qty is required when Unit price is filled.",
+"Tiap notes dicetak satu baris di tabel item, di bawah item terakhir. UOM, Qty, dan Unit price opsional; bila harga diisi, notes ikut dijumlahkan ke Sub Total.": "Each note is printed as one row in the item table, below the last item. UOM, Qty and Unit price are optional; when a price is filled, the note is added to the Sub Total."
 }

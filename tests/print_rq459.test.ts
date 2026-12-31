@@ -77,14 +77,17 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
 
 describe('Notes item RQ/SQ (0114)', () => {
   const html = (spec: typeof RQ_SPEC, b: ReturnType<typeof bindRQ>['bound']) => paginateGrow(spec, b, pageZoom(spec.key, false)).map((part) => renderToStaticMarkup(createElement(GridForm, { spec, bound: b, part }))).join('')
-  it('satu baris kosong lalu tiap notes satu baris tebal gabungan C:G; judul kelompok dan total tetap', () => {
-    const itemNotes = ['  Harga belum termasuk ongkir ', ' ', 'Notes kedua']
-    const rq = bindRQ({ ...rq459(), itemNotes }).bound
-    expect(rq.items.slice(-3)).toEqual([{}, { C: BOLD + 'Harga belum termasuk ongkir', _wide: 'C:G' }, { C: BOLD + 'Notes kedua', _wide: 'C:G' }])
-    expect(rq.items[0].C).toBe(BOLD + 'Inspection & Maintenance PI 4Y+1Y'); expect(rq.cells).toEqual(bindRQ(rq459()).bound.cells)
-    const sq = bindSQ({ ...rq459(), items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1, lead: '7 Days' }], itemNotes }).bound
-    expect(sq.items).toHaveLength(4)
-    for (const h of [html(RQ_SPEC, rq), html(SQ_SPEC, sq)]) expect(h).toMatch(/<td colSpan="5"[^>]*><b>Notes kedua<\/b><\/td>/i)
-    expect(bindRQ({ ...rq459(), itemNotes: [' '] }).bound.items).toEqual(bindRQ(rq459()).bound.items)
+  it('0149: satu baris kosong, lalu tiap notes satu baris tanpa digabung; Qty, UOM, harga di kolomnya dan ikut Sub Total', () => {
+    const note = (text: string, qty = 0, uom = '', unitPrice = 0) => ({ text, qty, uom, unitPrice })
+    const itemNotes = [note('  Harga belum termasuk ongkir '), note(' '), note('Ongkir', 2, 'LOT', 50)]
+    const base = bindRQ({ ...rq459(), cur: 'IDR' }).bound; const rq = bindRQ({ ...rq459(), cur: 'IDR', itemNotes }).bound
+    expect(rq.items.slice(-3)).toEqual([{}, { C: BOLD + 'Harga belum termasuk ongkir' }, { C: BOLD + 'Ongkir', F: '2', G: 'LOT', H: expect.stringMatching(/50$/), I: expect.stringMatching(/100$/) }])
+    const num = (x: string) => Number(x.replace(/\D/g, '')); expect(num(rq.cells.I55) - num(base.cells.I55)).toBe(100)
+    // notes teks saja tidak mengubah total
+    expect(bindRQ({ ...rq459(), itemNotes: itemNotes.slice(0, 2) }).bound.cells).toEqual(bindRQ(rq459()).bound.cells)
+    const sq = bindSQ({ ...rq459(), cur: 'IDR', items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1, lead: '7 Days' }], itemNotes }).bound
+    expect(sq.items).toHaveLength(4); expect(sq.items[3]).toMatchObject({ E: '2', F: 'LOT' }); expect(num(sq.cells.I28)).toBe(101)
+    for (const h of [html(RQ_SPEC, rq), html(SQ_SPEC, sq)]) { expect(h).toContain('<b>Ongkir</b>'); expect(h).not.toMatch(/colSpan="5"[^>]*><b>Ongkir/i) }
+    expect(bindRQ({ ...rq459(), itemNotes: [note(' ')] }).bound.items).toEqual(bindRQ(rq459()).bound.items)
   })
 })

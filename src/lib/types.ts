@@ -27,6 +27,8 @@ export type QuotationStatus = 'Draft' | 'Submitted' | 'Approved' | 'Rejected' | 
 /** Master Vendor / Supplier (field sama dengan Master Customer). */
 export interface Vendor { id: string; code: string; name: string; address: string; contact: string; country: string; city: string; province: string; phone: string; email: string; active: boolean; created_at: string }
 export interface CustomerSnapshot { name: string; code: string; category: CivMil | null; address: string; country?: string; city?: string; province?: string; contact: string; phone: string; email: string }
+/** Notes item RQ/SQ; qty / uom / harga 0 atau kosong = tidak diisi. */
+export interface QuoteNote { text: string; qty: number; uom: string; unit_price: number }
 export interface Quotation {
   id: string; no: string; type: 'RQ' | 'SQ'; quote_date: string; customer_id: string; customer_snapshot: CustomerSnapshot; civ_mil: CivMil | null; subject: string
   shop: ShopLine | null; reference: string; valid_until: string | null; attention: string; payment_terms: string; prepared_by_name: string; conditions: string[]
@@ -36,7 +38,7 @@ export interface Quotation {
   issuer: Issuer; prepared_by_title: string; prepared_signature: string | null; customer_signer_name: string; customer_signature: string | null
   /** Nomor revisi (0 = asli); tercetak sebagai akhiran " R1", " R2", ... pada Quote #. */ rev: number
   /** Narasi penutup di bawah Standard Conditions. */ closing: string
-  /** Notes item (0114), satu baris cetak per notes. */ item_notes?: string[]
+  /** Notes item (0114), teks saja; pakai quoteNotes() dari lib/quotation. */ item_notes?: string[]; /** Notes item dengan UOM, Qty, Unit Price (0149) */ item_note_rows?: QuoteNote[]
   /** Selesai (tidak di-follow up lagi): diisi manual oleh Sales atau otomatis saat DO pertama terbit. Status tetap Approved. */
   closed_at: string | null; closed_note: string; closed_by_name: string
 }

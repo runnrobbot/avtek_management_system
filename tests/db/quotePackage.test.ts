@@ -24,3 +24,40 @@ it('0147: harga paket RQ / SQ: rincian selalu 0, item pertama bukan rincian, iku
     expect((await t.one<{ items: { package_detail: boolean }[] }>(sales, 'select items from public.quotation_revisions where quotation_id = $1', [id])).items.map((x) => x.package_detail)).toEqual([false, true])
   }
 })
+
+it('0148: PN item RQ boleh kosong (Description wajib), tidak diajukan ke Engineering, dan dapat dikirim ke customer; SQ tetap wajib PN', async () => {
+  const t = await TestDb.create()
+  const [mm, sales] = await Promise.all((['maintenance_manager', 'sales'] as const).map((r) => t.user(r)))
+  const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
+  const save = (type: string, items: object[]) => t.rpc<string>(sales, 'quotation_save', [null, { type, customer_id: cust, subject: 'X', prepared_by_name: 'S', issuer: { name: 'PT' } }, items])
+  await expect(save('RQ', [{ pn: '', description: ' ', qty: 1 }])).rejects.toThrow(/Description wajib/)
+  await expect(save('SQ', [{ pn: '', description: 'JASA', qty: 1 }])).rejects.toThrow(/PN dan Description wajib/)
+  const go = (id: string) => t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, ''])
+  const a = await save('RQ', [{ pn: '  ', description: 'JASA OVERHAUL', qty: 1, unit_price: 500 }, { description: 'JASA 2', qty: 1, package_detail: true }])
+  expect(await t.as(sales, 'select pn, description, pn_status, pn_request_id from public.quotation_items where quotation_id = $1 order by line_no', [a]))
+    .toEqual([{ pn: '', description: 'JASA OVERHAUL', pn_status: 'OK', pn_request_id: null }, { pn: '', description: 'JASA 2', pn_status: 'OK', pn_request_id: null }])
+  expect((await t.sql<{ n: number }>('select count(*)::int n from public.pn_requests'))[0].n).toBe(0)
+  await go(a); await t.rpc(sales, 'quotation_transition', [a, 'Approved', '', '2099-01-01', 'WO-1'])
+  await t.rpc(sales, 'quote_tracking', [a])
+  // PN yang diisi tetapi belum terdaftar tetap menunggu Engineering
+  const b = await save('RQ', [{ pn: '', description: 'JASA', qty: 1 }, { pn: 'BARU-1', description: 'SEAL', qty: 1 }])
+  await expect(go(b)).rejects.toThrow(/belum disetujui.*BARU-1/)
+})
+
+it('0149: Notes item RQ/SQ dengan UOM, Qty, Unit Price; daftar teks lama tetap diterima; ikut arsip revisi', async () => {
+  const t = await TestDb.create()
+  const [mm, sales] = await Promise.all((['maintenance_manager', 'sales'] as const).map((r) => t.user(r)))
+  const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
+  const id = await t.rpc<string>(sales, 'quotation_save', [null, { type: 'RQ', customer_id: cust, prepared_by_name: 'S', issuer: { name: 'PT' } }, [{ pn: '', description: 'JASA', qty: 1 }]])
+  const set = (n: unknown) => t.rpc(sales, 'quotation_set_item_notes', [id, n]); const get = () => t.one<{ n: string[]; r: object[] }>(sales, 'select item_notes n, item_note_rows r from public.quotations where id = $1', [id])
+  await set([{ text: ' Ongkir ', qty: 2, uom: 'LOT', unit_price: 50 }, { text: '' }, { text: 'Catatan' }])
+  const rows = [{ text: 'Ongkir', qty: 2, uom: 'LOT', unit_price: 50 }, { text: 'Catatan', qty: 0, uom: '', unit_price: 0 }]
+  expect(await get()).toEqual({ n: ['Ongkir', 'Catatan'], r: rows })
+  await expect(set([{ text: 'X', unit_price: 5 }])).rejects.toThrow(/Qty wajib/); await expect(set([{ text: ' ', qty: 1 }])).rejects.toThrow(/teks notes wajib/)
+  await expect(set([{ text: 'X', qty: -1 }])).rejects.toThrow(/tidak boleh negatif/)
+  await t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, '']); await expect(set(['Lain'])).rejects.toThrow(/berstatus Draft/)
+  await t.rpc(sales, 'quotation_transition', [id, 'Draft', 'revisi', null, ''])
+  expect((await t.one<{ r: object[] }>(sales, `select header -> 'item_note_rows' r from public.quotation_revisions where quotation_id = $1`, [id])).r).toEqual(rows)
+  await set(['Teks lama']); expect(await get()).toEqual({ n: ['Teks lama'], r: [{ text: 'Teks lama', qty: 0, uom: '', unit_price: 0 }] })
+  await set([]); expect(await get()).toEqual({ n: [], r: [] })
+})

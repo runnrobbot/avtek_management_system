@@ -1,4 +1,4 @@
-import type { Issuer, Quotation } from './types'
+import type { Issuer, Quotation, QuoteNote } from './types'
 /** Nomor quotation beserta akhiran revisi (RQ.0001/12/26 R1). */
 export const quoteNo = (q: Pick<Quotation, 'no'> & { rev?: number | null }) => (q.rev ? `${q.no} R${q.rev}` : q.no)
 /** Nilai awal blok PT pada form RQ/SQ (dari sampel RQ.431 & SQ.151); dapat diubah per quotation. */
@@ -34,3 +34,8 @@ export const CONDITION_TEMPLATES: Record<'RQ' | 'SQ', { name: string; lines: str
     'c) Warranty will be covered for any fault caused by Avtek Transutama work man ship only.',
   ] }, { name: 'Standar RQ (repair)', lines: ['This Quotation is subject to Basic Repair Cost (Labour) and Replacement Parts.', 'Warranty claim 3 month or 100 Hours, whichever comes first.', 'This Quotation exclude wooden packaging, shipment, and insurance.', 'Certification: DGCA certificate.', 'Inspection charge/ RAI cost Rp. 3.500.000'] }],
 }
+
+export const blankNote = (): QuoteNote => ({ text: '', qty: 0, uom: '', unit_price: 0 })
+/** Notes item sebuah quotation; quotation / arsip sebelum 0149 hanya menyimpan teks. */
+export const quoteNotes = (q: { item_note_rows?: QuoteNote[]; item_notes?: string[] }): QuoteNote[] =>
+  q.item_note_rows?.length ? q.item_note_rows.map((n) => ({ ...n, qty: Number(n.qty), unit_price: Number(n.unit_price) })) : (q.item_notes ?? []).map((text) => ({ ...blankNote(), text }))

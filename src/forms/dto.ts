@@ -157,11 +157,13 @@ export interface RQPrint { no: string; date: string; issuer: PrintIssuer; custom
   /** Subject / narasi bebas di atas tabel item (kosong = kalimat bawaan template). */ intro?: string
   /** No. WO Customer / kontrak dan tanggalnya, tercetak di bawah "Approved by Customer". */ customerWo?: string; customerWoDate?: string
   /** Narasi penutup, tercetak di bawah Standard Conditions seperti diketik. */ closing?: string
-  /** Notes item (0114): tiap notes satu baris tebal di bawah item terakhir. */ itemNotes?: string[] }
-/** Notes item RQ/SQ (Firman 23 Des, sama dengan RO/PO): satu baris kosong, lalu tiap notes satu baris tebal digabung Description s.d. kolom sebelum Unit Price (C:G). */
-const noteRows = (notes?: string[]): Record<string, string>[] => {
-  const n = (notes ?? []).map((s) => s.trim()).filter(Boolean)
-  return n.length ? [{}, ...n.map((s) => ({ C: BOLD + s, _wide: 'C:G' }))] : []
+  /** Notes item (0114, 0149): tiap notes satu baris di bawah item terakhir; Qty, UOM, harga opsional. */ itemNotes?: QuoteNotePrint[] }
+export interface QuoteNotePrint { text: string; qty: number; uom: string; unitPrice: number }
+/** Notes item RQ/SQ (Firman 31 Des, 0149): satu baris kosong, lalu tiap notes satu baris tanpa penggabungan kolom: teks tebal di Description,
+    Qty / UOM / harga di kolomnya masing-masing (kosong bila tidak diisi). */
+const noteRows = (notes: QuoteNotePrint[] | undefined, qtyCol: string, uomCol: string, price: (i: QuoteNotePrint) => { H: string; I: string }): Record<string, string>[] => {
+  const n = (notes ?? []).filter((x) => x.text.trim())
+  return n.length ? [{}, ...n.map((x) => ({ C: BOLD + x.text.trim(), ...(x.qty > 0 ? { [qtyCol]: String(x.qty) } : {}), ...(x.uom.trim() ? { [uomCol]: x.uom.trim() } : {}), ...(x.unitPrice > 0 ? price(x) : {}) }))] : []
 }
 /** Narasi bebas: dicetak seperti diketik; judul berhuruf kapital semua dicetak tebal. */
 export const introLines = (s?: string) => {
@@ -177,14 +179,15 @@ export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51'
   // "Date :" (B62, kolom No. yang sempit) dan tanggal (C62) saling menimpa → satu teks di B62:D62
   merge: { B62: 'B62:D62' } }
 export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
-  const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
+  const t = rqTotals({ items: [...p.items, ...(p.itemNotes ?? [])], taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, B62: 'Date : ' + fdate(p.date, 'd-mmm-yy'), C62: '', H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
   const intro = introLines(p.intro); if (intro.length) c.B21 = ''
+  const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, J: [i.tat, i.note?.trim()].filter(Boolean).join('\n') }),
-    (i) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) }))
-  rows.push(...noteRows(p.itemNotes))
+    price)
+  rows.push(...noteRows(p.itemNotes, 'F', 'G', price))
   return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: condLines(p), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
@@ -197,14 +200,15 @@ export interface SQPrint extends Omit<RQPrint, 'items'> { items: { desc: string;
 // Tabel item SQ: Lead Time (J) dan Remarks (K) kolom terpisah bersebelahan (layout dipecah di layoutPatch.ts); fit = header dikecilkan bila tidak muat
 export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23'], scale: { K23: 0.75 }, data: ['C14:C20', 'J15:J20', 'B24:K27', 'B29:B32', 'I28:I30', 'C42'], itemSpan: ['H', 'I'], items: { first: 24, last: 27, mode: 'grow', styleRow: 25 }, head: [23, 23], logo: 'Picture 3', overlays: { intro: { from: 'B22', to: 'K22', font: 13, grow: true }, conditions: { from: 'B29', to: 'G32', font: 10, grow: true }, custwo: { from: 'I44', to: 'K45', font: 13, align: 'center' } }, images: { preparedSig: { from: 'C37', to: 'C41' }, customerSig: { from: 'I37', to: 'K41' } } }
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
-  const t = rqTotals({ items: p.items, taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
+  const t = rqTotals({ items: [...p.items, ...(p.itemNotes ?? [])], taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
   p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
   c.J23 = 'Lead Time'; c.K23 = 'Remarks'
   const intro = introLines(p.intro); if (intro.length) c.B22 = ''
+  const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, J: i.lead ?? '', K: i.note?.trim() ?? '' }),
-    (i) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) }))
-  rows.push(...noteRows(p.itemNotes))
+    price)
+  rows.push(...noteRows(p.itemNotes, 'E', 'F', price))
   return { bound: { cells: c, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 

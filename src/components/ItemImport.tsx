@@ -16,11 +16,11 @@ import { Modal } from '@/components/ui/overlay'
  *  new = boleh, menjadi PN baru yang diajukan ke Engineering (Description wajib) · free = boleh sebagai teks bebas (Description wajib) · required = ditolak. */
 export type ItemImportRule = 'new' | 'free' | 'required'
 export interface ImportedItem { row: ItemRow; pn: PartNumber | null }
-type Status = 'master' | 'new' | 'error'
-const STATUS: Record<Status, { tone: 'green' | 'amber' | 'red' }> = { master: { tone: 'green' }, new: { tone: 'amber' }, error: { tone: 'red' } }
+type Status = 'master' | 'new' | 'nopn' | 'error'
+const STATUS: Record<Status, { tone: 'green' | 'amber' | 'red' }> = { master: { tone: 'green' }, new: { tone: 'amber' }, nopn: { tone: 'green' }, error: { tone: 'red' } }
 const PREVIEW_MAX = 300
 
-interface Props { title: string; fields: readonly ItemField[]; rule: ItemImportRule; /** Template pengganti (bawaan: kolom dari fields). */ template?: () => SheetSpec[]; onAdd: (items: ImportedItem[]) => void }
+interface Props { title: string; fields: readonly ItemField[]; rule: ItemImportRule; /** RQ (0148): baris tanpa PN diterima bila Description terisi. */ pnOptional?: boolean; /** Template pengganti (bawaan: kolom dari fields). */ template?: () => SheetSpec[]; onAdd: (items: ImportedItem[]) => void }
 
 /** Tombol "Import Excel" + modal: baca file, cocokkan ke Master Part Number, lalu tambahkan baris ke form. Isian baris tetap dapat diubah setelahnya. */
 export function ItemImportButton(props: Props & { disabled?: boolean }) {
@@ -31,17 +31,18 @@ export function ItemImportButton(props: Props & { disabled?: boolean }) {
   </>
 }
 
-export function ItemImport({ title, fields, rule, template, onAdd, onClose }: Props & { onClose: () => void }) {
+export function ItemImport({ title, fields, rule, pnOptional = false, template, onAdd, onClose }: Props & { onClose: () => void }) {
   useUoms()   // daftar UOM untuk mencocokkan kolom UOM
   const picker = useRef<HTMLInputElement>(null)
   const [book, setBook] = useState<SheetTable[] | null>(null); const [sheet, setSheet] = useState(''); const [file, setFile] = useState<File | null>(null)
   const [master, setMaster] = useState<Map<string, PartNumber>>(new Map()); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [filter, setFilter] = useState<Status | ''>('')
 
   const sel = useMemo(() => { const s = book?.find((x) => x.name === sheet); return s ? findItemSheet([s], fields) : null }, [book, sheet, fields])
-  const rows = useMemo(() => (sel ? planItems(sel.sheet.rows, sel.row, sel.idx) : []), [sel])
-  const label = { master: 'Terdaftar di Master', new: rule === 'new' ? 'PN baru (diajukan ke Engineering)' : 'Belum terdaftar', error: 'Ditolak' }
+  const rows = useMemo(() => (sel ? planItems(sel.sheet.rows, sel.row, sel.idx, pnOptional) : []), [sel, pnOptional])
+  const label = { master: 'Terdaftar di Master', new: rule === 'new' ? 'PN baru (diajukan ke Engineering)' : 'Belum terdaftar', nopn: 'Tanpa PN', error: 'Ditolak' }
   const judge = (r: ItemRow): { st: Status; note: string } => {
     if (r.error) return { st: 'error', note: r.error }
+    if (!r.pn) return { st: 'nopn', note: r.warn ?? '' }
     const p = master.get(pnKey(r.pn))
     if (p && !p.active) return { st: 'error', note: `PN ${p.pn} berstatus Inactive di Master.` }
     if (p) return { st: 'master', note: [r.description && r.description.trim().toUpperCase() !== p.description.trim().toUpperCase() ? 'Description diambil dari Master.' : '', r.warn ?? ''].filter(Boolean).join(' ') }
@@ -85,10 +86,11 @@ export function ItemImport({ title, fields, rule, template, onAdd, onClose }: Pr
           <li>Unduh template, atau pakai file sendiri (.xlsx/.csv) yang memuat kolom PART NUMBER dan QTY. Kolom lain bila ada: {fields.filter((f) => f !== 'pn' && f !== 'qty').map((f) => ITEM_COLS[f].header).join(', ')}.</li>
           <li>Setiap PN dicocokkan ke Master Part Number: PN terdaftar memakai Description dari Master, dan UOM Master bila kolom UOM kosong. {rule === 'new' ? 'PN yang belum terdaftar menjadi PN baru (Description wajib) dan diajukan ke Engineering saat dokumen disimpan.' : rule === 'free' ? 'PN yang belum terdaftar tetap dapat dipakai sebagai teks bebas (Description wajib).' : 'PN yang belum terdaftar ditolak.'}</li>
           {fields.includes('alt_qty') && <li>Satu baris boleh berisi QTY dan QTY (ALT.PN); qty PN alternate menjadi baris tersendiri pada PN alternate.</li>}
+          {pnOptional && <li>PART NUMBER boleh dikosongkan bila DESCRIPTION terisi.</li>}
           <li>Baris ditambahkan ke daftar item (baris kosong diganti); semua isian tetap dapat diubah, dan tombol Tambah baris tetap dapat dipakai.</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
-          <Button v="secondary" icon={Download} onClick={() => downloadXlsx(`Template import item ${title.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, template?.() ?? itemTemplate(fields, title))}>Unduh template</Button>
+          <Button v="secondary" icon={Download} onClick={() => downloadXlsx(`Template import item ${title.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, template?.() ?? itemTemplate(fields, title, pnOptional))}>Unduh template</Button>
           <input ref={picker} type="file" className="hidden" accept=".xlsx,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
           <Button icon={FileSpreadsheet} busy={busy && !book} onClick={() => picker.current?.click()}>Pilih file</Button>
           {file && <span className="truncate text-ink-500">{file.name}</span>}<FilePreviewButton file={file} />
@@ -99,7 +101,7 @@ export function ItemImport({ title, fields, rule, template, onAdd, onClose }: Pr
         {rows.length > 0 && <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink-700">{`Preview ${rows.length} baris:`}</span>
-            {(['master', 'new', 'error'] as const).filter((s) => count(s) > 0).map((s) => (
+            {(['master', 'new', 'nopn', 'error'] as const).filter((s) => count(s) > 0).map((s) => (
               <button key={s} type="button" onClick={() => setFilter(filter === s ? '' : s)} className={cx('rounded-full', filter === s && 'ring-2 ring-brand-400')}><Badge tone={STATUS[s].tone}>{label[s]}<span className="tabular">{count(s)}</span></Badge></button>))}
           </div>
           {count('error') > 0 && <Alert kind="warn">{`${count('error')} baris ditolak dan tidak ditambahkan. Perbaiki file lalu impor ulang, atau tambahkan barisnya secara manual.`}</Alert>}
@@ -110,7 +112,7 @@ export function ItemImport({ title, fields, rule, template, onAdd, onClose }: Pr
                 <tr key={`${r.line}${r.alt ? 'a' : ''}`} className={st === 'error' ? 'bg-signal-50/60' : undefined}>
                   <td className="px-2 py-1 tabular text-ink-500">{r.line}</td><td className="px-2 py-1"><Badge tone={STATUS[st].tone}>{label[st]}</Badge></td>
                   <td className="px-2 py-1 font-mono">{p?.pn ?? r.pn}</td><td className="max-w-56 truncate px-2 py-1" title={p?.description ?? r.description}>{p?.description ?? r.description}</td>
-                  <td className="px-2 py-1 text-right tabular">{fmtQty(r.qty)}</td><td className="px-2 py-1">{r.uom || p?.uom || (st === 'new' ? 'Each' : '-')}</td>
+                  <td className="px-2 py-1 text-right tabular">{fmtQty(r.qty)}</td><td className="px-2 py-1">{r.uom || p?.uom || (st === 'new' || st === 'nopn' ? 'Each' : '-')}</td>
                   {extra.map((f) => { const v = (r as unknown as Record<string, unknown>)[f === 'expiry' ? 'expiry' : f]; return <td key={f} className="max-w-40 truncate px-2 py-1">{v === null || v === undefined || v === '' ? '-' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</td> })}
                   <td className={cx('px-2 py-1', st === 'error' ? 'text-signal-700' : 'text-ink-500')}>{note}</td>
                 </tr>) })}</tbody>
