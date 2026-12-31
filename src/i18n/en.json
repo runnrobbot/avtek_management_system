@@ -3635,5 +3635,8 @@
 "Terima": "Receive",
 "Terima material": "Receive material",
 "Terima material hangar": "Receive hangar material",
-"Terisi otomatis dari Master PN sesuai jenis JO; pilih dari daftar atau ketik bila PN belum ditandai.": "Filled in from Master PN based on the JO type; pick from the list or type it if the PN is not marked."
+"Terisi otomatis dari Master PN sesuai jenis JO; pilih dari daftar atau ketik bila PN belum ditandai.": "Filled in from Master PN based on the JO type; pick from the list or type it if the PN is not marked.",
+  "Item pertama selalu item utama.": "The first item is always a main item.",
+  "Item pertama tidak dapat menjadi rincian paket (rincian mengikuti harga item di atasnya).": "The first item cannot be a package detail (details follow the price of the item above).",
+  "Item pertama tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.": "The first item cannot be a package detail: details follow the price of the item above."
 }

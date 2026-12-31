@@ -34,6 +34,20 @@ describe('Konversi mata uang cetak', () => {
     const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'USD', items: [{ desc: 'A', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 1611.23 }], commentLines: [], discount: 0, vatRate: 0 })
     expect(r.bound.cells.I41.startsWith('USD')).toBe(true)
   })
+  it('RQ/SQ harga paket (0147): rincian tanpa nomor, Unit Price + Total digabung setinggi paket (termasuk baris judul), total hanya item utama', () => {
+    const base = { no: 'Q.1', date: '2026-12-31', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'IDR', conditions: [], taxRate: 11 }
+    const it = (desc: string, unitPrice: number, detail = false, section = '') => ({ desc, pn: 'P', qty: 2, uom: 'EA', unitPrice, tat: '', lead: '', cond: '', detail, section })
+    const items = [it('OVERHAUL', 500), it('SUB 1', 0, true), it('SUB 2', 0, true, 'JUDUL'), it('LAIN', 100)]
+    for (const [spec, r] of [[RQ_SPEC, bindRQ({ ...base, items })], [SQ_SPEC, bindSQ({ ...base, items })]] as const) {
+      const rows = r.bound.items
+      expect(rows.map((x) => x.B ?? '-')).toEqual(['1', '', '-', '', '2'])
+      expect(rows.map((x) => x._pkg ?? '')).toEqual(['0', '0', '0', '0', ''])
+      expect(rows[0].C).toBe(BOLD + 'OVERHAUL'); expect(rows[1].C).toBe('SUB 1')
+      const n4 = (x: typeof rows) => renderToStaticMarkup(createElement(GridForm, { spec, bound: r.bound, itemsChunk: x })).match(/rowspan="4"/gi)?.length ?? 0
+      expect(n4(rows) - n4(rows.map((x) => ({ ...x, _pkg: '' })))).toBe(2)
+    }
+    expect(bindRQ({ ...base, items }).bound.cells.I55).toMatch(/1[.,]200/)
+  })
   it('RO harga paket (0100, contoh RO.034.11.2026): rincian tanpa nomor, harga item utama digabung setinggi paket; total 5 baris', () => {
     const it = (desc: string, price: number, detail = false) => ({ desc, pn: 'P', sn: '', qty: 1, uom: 'EA', remarks: 'PLATTING', price, detail })
     const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.034', date: '2026-11-23', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'IDR',

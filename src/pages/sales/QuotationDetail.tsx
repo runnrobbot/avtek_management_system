@@ -24,21 +24,28 @@ import { WORK_PACKAGE_FIELDS } from '@/forms/dto'
 import { QuoteDocsCard, QuoteTrackingButton } from '@/components/QuoteTracking'
 
 async function load(id: string) {
-  const q = await must<Quotation>(sb().from('quotations').select('*').eq('id', id).single())
-  const [items, reqs] = await Promise.all([
+  // semua dimuat bersamaan; arsip revisi dimuat terpisah agar tidak menahan tampilan halaman
+  const [q, items, reqs] = await Promise.all([
+    must<Quotation>(sb().from('quotations').select('*').eq('id', id).single()),
     must<QuotationItem[]>(sb().from('quotation_items').select('*').eq('quotation_id', id).order('line_no')),
     must<PnRequest[]>(sb().from('pn_requests').select('*').eq('quotation_id', id)),
   ])
   // pengajuan PN yang dipakai bersama (dibuat dari MT / quotation lain untuk PN yang sama)
   const shared = items.flatMap((i) => (i.pn_request_id && !reqs.some((r) => r.id === i.pn_request_id) ? [i.pn_request_id] : []))
   if (shared.length) reqs.push(...await must<PnRequest[]>(sb().from('pn_requests').select('*').in('id', shared)))
-  const revs = await must<QuotationRevision[]>(sb().from('quotation_revisions').select('*').eq('quotation_id', id).order('rev', { ascending: false })).catch(() => [] as QuotationRevision[])
-  return { q, items, reqs, revs }
+  return { q, items, reqs }
 }
+const loadRevs = (id: string) => must<QuotationRevision[]>(sb().from('quotation_revisions').select('*').eq('quotation_id', id).order('rev', { ascending: false })).catch(() => [] as QuotationRevision[])
+/** Hanya perubahan pada tabel ini yang memuat ulang halaman, bukan setiap perubahan data di seluruh aplikasi. */
+const LIVE = ['quotations', 'quotation_items', 'pn_requests']
+
+/** Nomor item seperti di cetakan: rincian paket tidak dihitung. */
+const itemNo = (items: QuotationItem[], i: QuotationItem) => items.filter((x) => !x.package_detail && x.line_no <= i.line_no).length
 
 export default function QuotationDetail() {
   const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
-  const { data, error, loading, reload } = useAsync(() => load(id), [id])
+  const { data, error, loading, reload } = useAsync(() => load(id), [id], { live: LIVE })
+  const rv = useAsync(() => loadRevs(id), [id, data?.q.rev ?? 0], { live: false })
   const [dlg, setDlg] = useState<null | { to: QuotationStatus; title: string; needNote: boolean; tone: 'primary' | 'danger' | 'success' }>(null)
   const [approve, setApprove] = useState(false); const [apDate, setApDate] = useState(today()); const [apRef, setApRef] = useState('')
   const [woOpen, setWoOpen] = useState(false)
@@ -47,7 +54,7 @@ export default function QuotationDetail() {
   const [fin, setFin] = useState<'close' | 'reopen' | null>(null); const [view, setView] = useState<QuotationRevision | null>(null)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('Quotation tidak ditemukan.')} retry={reload} /></PageBody>
-  const { q, items, reqs, revs } = data
+  const { q, items, reqs } = data; const revs = rv.data ?? []
   const qno = quoteNo(q); const closed = !!q.closed_at
   const sales = canDo(role, 'quotation.manage')
   const run = (fn: () => Promise<unknown>, ok: string) => act.run(async () => { try { await fn(); toast('success', ok); setDlg(null); setApprove(false); setWoOpen(false); setLink(null); setSignOpen(false); setFin(null); reload() } catch (e) { toast('error', (e as Error).message) } })
@@ -62,13 +69,13 @@ export default function QuotationDetail() {
     { label: 'Selesai', state: closed ? 'done' : q.status === 'Approved' ? 'now' : 'todo', sub: closed ? q.closed_note : undefined } as Step,
   ]
   const itemCols: Column<QuotationItem>[] = [
-    { key: 'no', header: 'No', cell: (i) => i.line_no, mobile: 'hide' },
+    { key: 'no', header: 'No', cell: (i) => (i.package_detail ? '' : itemNo(items, i)), mobile: 'hide' },
     { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn}</span> },
     { key: 'desc', header: 'Description', cell: (i) => <>{i.section && <span className="block text-[11.5px] font-semibold text-ink-800">{i.section}</span>}{i.description}</> },
     { key: 'm', header: 'Master PN', cell: (i) => i.part_number_id ? <Badge tone="green">Terdaftar</Badge> : i.pn_status === 'Pending' ? <Badge tone="amber">Menunggu Engineering</Badge> : i.pn_status === 'Rejected' ? <Badge tone="red">Ditolak Engineering</Badge> : <span className="inline-flex flex-wrap items-center gap-1"><Badge tone="amber">Belum terdaftar</Badge>{sales && q.status === 'Approved' && <Button size="sm" v="ghost" icon={Link2} onClick={() => { setLink(i); setLinkPn(null) }}>Tautkan</Button>}</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, q.currency) },
-    { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, q.currency) },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, q.currency)) },
+    { key: 'amt', header: 'Amount', align: 'right', cell: (i) => (i.package_detail ? '' : fmtMoney(i.qty * i.unit_price, q.currency)) },
     ...(q.type === 'SQ' ? [{ key: 'cond', header: 'Cond', cell: (i: QuotationItem) => i.cond || '-' }] : []),
     { key: 'tat', header: q.type === 'SQ' ? 'Lead Time' : 'TAT', cell: (i) => i.tat || '-' },
     ...(items.some((i) => i.note) ? [{ key: 'rem', header: 'Remarks', cell: (i: QuotationItem) => i.note || '-' }] : []),
@@ -160,8 +167,8 @@ export default function QuotationDetail() {
             { key: 'pn', header: 'PN', mobile: 'title', cell: (i) => <span className="font-mono">{i.pn}</span> },
             { key: 'd', header: 'Description', cell: (i) => i.description },
             { key: 'q', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
-            { key: 'p', header: 'Unit price', align: 'right', cell: (i) => fmtMoney(i.unit_price, view.header.currency) },
-            { key: 'a', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, view.header.currency) },
+            { key: 'p', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, view.header.currency)) },
+            { key: 'a', header: 'Amount', align: 'right', cell: (i) => (i.package_detail ? '' : fmtMoney(i.qty * i.unit_price, view.header.currency)) },
           ] as Column<QuotationItem>[]} />
           <ItemNotesView notes={view.header.item_notes ?? []} />
           <p className="text-right font-semibold">Grand Total {fmtMoney(quoteTotals(view.items, view.header.tax_rate).grand, view.header.currency)}</p>

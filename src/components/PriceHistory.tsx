@@ -19,7 +19,7 @@ export function PriceHistory({ pn, partNumberId, excludeQuotationId, onUse }: {
   const load = async () => {
     setBusy(true); setErr(null)
     try {
-      let q = sb().from('quotation_items').select('id, pn, qty, uom, unit_price, quotation_id, quotations!inner(no, type, quote_date, status, currency, customer_snapshot)')
+      let q = sb().from('quotation_items').select('id, pn, qty, uom, unit_price, quotation_id, quotations!inner(no, type, quote_date, status, currency, customer_snapshot)').eq('package_detail', false)
       q = partNumberId ? q.eq('part_number_id', partNumberId) : q.ilike('pn', key.replace(/[\\%_]/g, '\\$&'))
       if (excludeQuotationId) q = q.neq('quotation_id', excludeQuotationId)
       const data = await must<Row[]>(q.limit(50))
