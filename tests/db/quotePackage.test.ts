@@ -30,7 +30,7 @@ it('0148: PN item RQ boleh kosong (Description wajib), tidak diajukan ke Enginee
   const [mm, sales] = await Promise.all((['maintenance_manager', 'sales'] as const).map((r) => t.user(r)))
   const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
   const save = (type: string, items: object[]) => t.rpc<string>(sales, 'quotation_save', [null, { type, customer_id: cust, subject: 'X', prepared_by_name: 'S', issuer: { name: 'PT' } }, items])
-  await expect(save('RQ', [{ pn: '', description: ' ', qty: 1 }])).rejects.toThrow(/Description wajib/)
+  await expect(save('RQ', [{ pn: '', description: ' ', qty: 1 }])).rejects.toThrow(/masih kosong/)
   await expect(save('SQ', [{ pn: '', description: 'JASA', qty: 1 }])).rejects.toThrow(/Part Number wajib diisi/)
   const go = (id: string) => t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, ''])
   const a = await save('RQ', [{ pn: '  ', description: 'JASA OVERHAUL', qty: 1, unit_price: 500 }, { description: 'JASA 2', qty: 1, package_detail: true }])
@@ -70,6 +70,19 @@ it.each(['RQ', 'SQ'])('0151/0152: PN %s diketik bebas: tanpa pengajuan ke Engine
   expect(await t.as(sales, 'select pn, description, part_number_id p, pn_status s, pn_request_id r from public.quotation_items where quotation_id = $1 order by line_no', [id]))
     .toEqual([{ pn: 'MANUAL-1', description: 'BEBAS', p: null, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'KETIKAN', p: pn, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'BARANG MASTER', p: pn, s: 'OK', r: null }, { pn: 'UNIT-1', description: 'TERSIMPAN', p: pn, s: 'OK', r: null }])
   expect((await t.sql<{ n: number }>('select count(*)::int n from public.pn_requests'))[0].n).toBe(0)
-  await expect(t.rpc(sales, 'quotation_save', [id, { type, subject: 'X', customer_id: cust, prepared_by_name: 'S' }, [{ pn: 'MANUAL-1', description: '', qty: 1 }]])).rejects.toThrow(/Description wajib/)
+  await t.rpc(sales, 'quotation_save', [id, { type, subject: 'X', customer_id: cust, prepared_by_name: 'S' }, [{ pn: 'MANUAL-1', description: '', qty: 1 }]])   // Description tidak wajib (0154)
   await t.rpc(sales, 'quotation_transition', [id, 'Submitted', '', null, '']); await t.rpc(sales, 'quotation_transition', [id, 'Approved', '', '2099-01-01', 'WO-1'])
+})
+
+it('0154: item per header: batas header tersimpan, juga tanpa judul; aplikasi lama tetap berjalan', async () => {
+  const t = await TestDb.create()
+  const [mm, sales] = await Promise.all((['maintenance_manager', 'sales'] as const).map((r) => t.user(r)))
+  const cust = (await t.one<{ id: string }>(mm, `insert into public.customers (name, address, category) values ('CUSTOMER A', 'Jakarta', 'Civil') returning id`)).id
+  const save = (items: object[]) => t.rpc<string>(sales, 'quotation_save', [null, { type: 'RQ', customer_id: cust, prepared_by_name: 'S' }, items.map((x) => ({ qty: 1, ...x }))])
+  const rows = async (id: string) => (await t.as<{ h: boolean; d: boolean; p: number }>(sales, 'select header_start h, package_detail d, unit_price::float8 p from public.quotation_items where quotation_id = $1 order by line_no', [id])).map((r) => [r.h, r.d, r.p])
+  expect(await rows(await save([{ pn: 'A', section: 'WHEEL', unit_price: 5, header_start: true }, { pn: 'B', unit_price: 3, header_start: false }, { pn: 'C', unit_price: 9, header_start: true }, { pn: 'D', unit_price: 7, package_detail: true, header_start: false }])))
+    .toEqual([[true, false, 5], [false, false, 3], [true, false, 9], [false, true, 0]])
+  expect(await rows(await save([{ pn: 'A' }, { pn: 'B' }, { pn: 'C', package_detail: true }]))).toEqual([[true, false, 0], [true, false, 0], [false, true, 0]])
+  await save([{ section: 'JASA OVERHAUL', unit_price: 5 }])   // judul saja cukup
+  await expect(save([{ pn: 'A' }, { qty: 1 }])).rejects.toThrow(/Baris 2 masih kosong/)
 })

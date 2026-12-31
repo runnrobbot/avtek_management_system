@@ -24,7 +24,7 @@ export const ITEM_COLS: Record<ItemField, { header: string; aliases: string[]; h
   cond: { header: 'COND', aliases: ['CONDITION CODE', 'KONDISI JUAL'], help: 'Opsional (SQ), mis. NE, OH, SV.', example: 'NE' },
   tat: { header: 'LEAD TIME', aliases: ['TAT', 'LEADTIME', 'LEAD TIME / TAT'], help: 'Opsional (SQ: Lead Time; RQ: TAT).', example: '2 WEEKS' },
   remarks: { header: 'REMARKS', aliases: ['REMARK', 'NOTE', 'NOTES', 'KETERANGAN', 'CATATAN'], help: 'Opsional.', example: '' },
-  section: { header: 'JUDUL KELOMPOK', aliases: ['SECTION', 'GROUP', 'KELOMPOK'], help: 'Opsional; dicetak tebal di atas baris tersebut.', example: '' },
+  section: { header: 'JUDUL KELOMPOK', aliases: ['SECTION', 'GROUP', 'KELOMPOK'], help: 'Opsional; judul header baru, dicetak tebal di atas baris tersebut. Baris di bawahnya yang kolom ini kosong menjadi row header yang sama.', example: '' },
   cost_price: { header: 'HARGA MODAL', aliases: ['COST', 'COST PRICE', 'MODAL'], help: 'Opsional (IDR, internal).', example: '' },
   markup_pct: { header: 'MARKUP %', aliases: ['MARKUP', 'MARGIN', 'MARGIN %'], help: 'Opsional; dipakai bila Unit Price kosong dan Harga Modal diisi.', example: '' },
   category: { header: 'KATEGORI', aliases: ['CATEGORY', 'TYPE', 'MATERIAL CATEGORY'], help: 'Opsional, untuk PN baru (EXP / ROT / CON / TOOLS atau nama kategori).', example: '' },
@@ -113,7 +113,7 @@ export function planItems(rows: string[][], headRow: number, idx: Record<ItemFie
 export function itemTemplate(fields: readonly ItemField[], title: string, pnOptional = false): SheetSpec[] {
   return [
     { name: 'Item', rows: [fields.map((f) => ITEM_COLS[f].header), fields.map((f) => ITEM_COLS[f].example)], headerRow: 0, freeze: 1, widths: fields.map((f) => (f === 'description' || f === 'remarks' ? 36 : f === 'pn' ? 22 : 16)) },
-    { name: 'Petunjuk', rows: [[`Import item ${title}`], [], ['Kolom', 'Keterangan'], ...fields.map((f) => [ITEM_COLS[f].header, f === 'pn' && pnOptional ? 'Opsional; boleh dikosongkan bila DESCRIPTION terisi. Dicocokkan ke Master Part Number.' : ITEM_COLS[f].help]),
+    { name: 'Petunjuk', rows: [[`Import item ${title}`], [], ['Kolom', 'Keterangan'], ...fields.map((f) => [ITEM_COLS[f].header, f === 'pn' && pnOptional ? 'Opsional; boleh dikosongkan bila DESCRIPTION terisi. Dicocokkan ke Master Part Number.' : f === 'description' && fields.includes('section') ? 'Opsional; PN terdaftar memakai Description dari Master.' : ITEM_COLS[f].help]),
       [], ['Catatan', 'Hapus baris contoh sebelum mengimpor. Judul kolom boleh berada di 20 baris teratas; urutan kolom bebas; kolom yang tidak dikenal diabaikan.']],
       headerRow: 2, titleRow: 0, widths: [22, 90] },
   ]

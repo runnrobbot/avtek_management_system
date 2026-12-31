@@ -46,7 +46,7 @@ export interface Quotation {
 export interface QuotationRevision { id: string; quotation_id: string; rev: number; header: Quotation; items: QuotationItem[]; note: string; created_by_name: string; created_at: string }
 /** Perusahaan penerbit quotation (blok PT di kiri atas form RQ/SQ). */
 export interface Issuer { name: string; address: string; phone: string; email: string }
-export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string; /** rincian paket (0147): harga ikut item utama di atasnya */ package_detail?: boolean
+export interface QuotationItem { id: string; quotation_id: string; line_no: number; part_number_id: string | null; pn: string; description: string; qty: number; uom: string; unit_price: number; tat: string; cond: string; note: string; section: string; /** rincian paket (0147): harga ikut item utama di atasnya */ package_detail?: boolean; /** baris pertama sebuah header (0154) */ header_start?: boolean
   /** Harga modal (IDR/unit) & markup % — internal Sales, tidak dicetak. */ cost_price?: number | null; markup_pct?: number | null
   /** PN baru diajukan ke Engineering saat disimpan: Pending sampai didaftarkan, Rejected bila ditolak. */ pn_request_id?: string | null; pn_status?: 'OK' | 'Pending' | 'Rejected' }
 export interface PnRequest {

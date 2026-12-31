@@ -7,7 +7,7 @@ import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
 import { canDo } from '@/lib/roles'
-import { cx, fmtMoney } from '@/lib/format'
+import { fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import { type Customer, type Quotation, type QuotationItem, type QuoteNote } from '@/lib/types'
 import { CONDITION_TEMPLATES, quoteNo, quoteNotes, rqBullets } from '@/lib/quotation'
@@ -22,13 +22,26 @@ import { CustomerPicker, PnPicker } from '@/components/shared'
 import { PrintCurrencyFields, currencyError, currencyPayload, currencyState, emptyCurrency, type CurrencyState } from '@/components/PrintCurrencyFields'
 import { UomInput } from '@/components/Uom'
 import { QuoteNotesField } from '@/components/QuoteNotes'
-import { ItemImportButton, mergeImported, type ImportedItem } from '@/components/ItemImport'
+import { ItemImportButton, type ImportedItem } from '@/components/ItemImport'
 import { CURRENCIES } from '@/lib/currency'
 import { NumberInput } from '@/components/ui/NumberInput'
 
 /** part_number_id null = PN diketik sendiri (RQ 0151, SQ 0152) atau kosong (hanya RQ, 0148). */
-interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; /** rincian paket (0147): harga ikut item di atasnya */ detail?: boolean }
+interface Line { part_number_id: string | null; pn: string; description: string; uom: string; qty: number; unit_price: number; tat: string; cond: string; note: string; section: string; cost_price: number; markup_pct: number; /** baris pertama sebuah header (0154); section = judul header */ start?: boolean; /** hanya di baris start: harga paket, satu harga di row pertama untuk seluruh header (0147) */ pkg?: boolean }
 const blank = (): Line => ({ part_number_id: null, pn: '', description: '', uom: 'Each', qty: 1, unit_price: 0, tat: '', cond: '', note: '', section: '', cost_price: 0, markup_pct: 0 })
+const blankHeader = (): Line => ({ ...blank(), start: true })
+/** Indeks baris pertama header yang memuat baris i. */
+const headOf = (ls: Line[], i: number) => { while (i > 0 && !ls[i].start) i--; return i }
+/** Hapus baris; bila yang dihapus baris pertama header, judul dan ceklis paket pindah ke row berikutnya di header itu. */
+const dropLines = (ls: Line[], drop: (l: Line, i: number) => boolean) => {
+  const out: Line[] = []; let carry: Pick<Line, 'section' | 'pkg'> | null = null
+  ls.forEach((l, i) => {
+    if (l.start) carry = null
+    if (drop(l, i)) { if (l.start) carry = { section: l.section, pkg: l.pkg }; return }
+    out.push(carry ? { ...l, ...carry, start: true } : l); carry = null
+  })
+  return out
+}
 /** Kalimat pembuka bawaan template RQ.431 / SQ.151. */
 const DEFAULT_INTRO = 'In response to your Request For Quote (RFQ), our offering is as follow:'
 
@@ -50,7 +63,7 @@ export default function QuotationForm() {
   const [wp, setWp] = useState<WorkPackage>({})
   const [intro, setIntro] = useState(DEFAULT_INTRO)
   const [closing, setClosing] = useState('')
-  const [lines, setLines] = useState<Line[]>([blank()])
+  const [lines, setLines] = useState<Line[]>([blankHeader()])
   const [notes, setNotes] = useState<QuoteNote[]>([])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
@@ -58,7 +71,7 @@ export default function QuotationForm() {
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
     setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: (d.q.type === 'RQ' ? rqBullets(d.q.conditions) : d.q.conditions).join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(quoteNotes(d.q))
-    setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), detail: !!i.package_detail })))
+    setLines(d.items.map((i, k) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), start: k === 0 || !!i.header_start, pkg: !!d.items[k + 1]?.package_detail })))
   }, [existing.data])
   // Quotation baru: Prepared By mengikuti akun yang login (nama & jabatan dari Profil), tetap dapat diubah
   useEffect(() => { if (!id && profile) setH((x) => ({ ...x, prepared_by_name: x.prepared_by_name || profile.full_name, prepared_by_title: x.prepared_by_title || profile.title || '' })) }, [id, profile])
@@ -76,22 +89,28 @@ export default function QuotationForm() {
     return Math.round(idr * 100) / 100
   }
   const setCost = (i: number, p: Partial<Pick<Line, 'cost_price' | 'markup_pct'>>) => {
-    const l = { ...lines[i], ...p }; const sp = l.cost_price > 0 && !l.detail ? sellPrice(l.cost_price, l.markup_pct) : null
+    const l = { ...lines[i], ...p }; const sp = l.cost_price > 0 ? sellPrice(l.cost_price, l.markup_pct) : null
     setL(i, sp == null ? p : { ...p, unit_price: sp })
   }
-  /** Rincian paket: harga 0 (ikut item di atasnya). Saat dibatalkan, harga dihitung lagi dari harga modal bila ada. */
-  const setDetail = (i: number, on: boolean) => { const l = lines[i]; setL(i, { detail: on, unit_price: on || !(l.cost_price > 0) ? 0 : sellPrice(l.cost_price, l.markup_pct) ?? 0 }) }
-  /** Item pertama selalu item utama, juga setelah baris di atasnya dihapus. */
-  const removeLine = (i: number) => setLines(lines.filter((_, k) => k !== i).map((l, k) => (k === 0 && l.detail ? { ...l, detail: false } : l)))
+  /** Row selain yang pertama pada header paket: harganya ikut row pertama. */
+  const isDetail = (i: number) => !lines[i].start && !!lines[headOf(lines, i)].pkg
+  const priceOf = (i: number) => (isDetail(i) ? 0 : lines[i].unit_price || 0)
+  const heads = lines.flatMap((l, i) => (l.start ? [i] : []))
+  const endOf = (g: number) => heads[g + 1] ?? lines.length
+  const addRow = (g: number) => setLines([...lines.slice(0, endOf(g)), blank(), ...lines.slice(endOf(g))])
+  const at = (i: number) => { const h0 = headOf(lines, i); return `Header ${heads.indexOf(h0) + 1}, row ${i - h0 + 1}` }
   // Import Excel: PN terdaftar → dari Master; belum terdaftar → dipakai sesuai ketikan. Unit price kosong + harga modal → dihitung dari markup.
   const addImported = (its: ImportedItem[]) => {
-    const added = its.map(({ row: r, pn: p }): Line => {
-      const base = { ...blank(), qty: r.qty, tat: r.tat, cond: r.cond, note: r.remarks, section: r.section, cost_price: r.cost_price ?? 0, markup_pct: r.markup_pct ?? 0 }
+    // JUDUL KELOMPOK di Excel memulai header baru; baris di bawahnya (kosong / judul sama) menjadi row header itu
+    const added = its.map(({ row: r, pn: p }, k): Line => {
+      const title = r.section.trim(); const prev = its.slice(0, k).reverse().find((x) => x.row.section.trim())?.row.section.trim() ?? ''
+      const start = k === 0 || (!!title && title !== prev)
+      const base = { ...blank(), start, qty: r.qty, tat: r.tat, cond: r.cond, note: r.remarks, section: start ? title : '', cost_price: r.cost_price ?? 0, markup_pct: r.markup_pct ?? 0 }
       const unit_price = r.unit_price ?? (base.cost_price > 0 ? sellPrice(base.cost_price, base.markup_pct) ?? 0 : 0)
       return p ? { ...base, unit_price, part_number_id: p.id, pn: p.pn, description: p.description, uom: r.uom || p.uom }
         : { ...base, unit_price, pn: r.pn.trim().toUpperCase(), description: r.description, uom: r.uom || 'Each' }
     })
-    setLines((x) => mergeImported(x, (l) => !l.part_number_id && !l.pn.trim() && !l.description.trim(), added))
+    setLines((x) => [...dropLines(x, (l) => !l.part_number_id && !l.pn.trim() && !l.description.trim() && !l.section.trim() && !l.unit_price), ...added])
     toast('success', `${added.length} item ditambahkan dari Excel.`)
   }
   const loadCost = (i: number) => act.run(async () => {
@@ -103,21 +122,20 @@ export default function QuotationForm() {
       setCost(i, { cost_price: v }); toast('success', `Harga modal ${l.pn}: ${fmtMoney(v, 'IDR')}${c?.avg_cost ? ' (rata-rata stok)' : ' (terakhir)'}`)
     } catch (e) { toast('error', (e as Error).message) }
   })
-  const tot = quoteTotals([...lines, ...notes].map((l) => ({ qty: l.qty || 0, unit_price: l.unit_price || 0 })), h.tax_rate)
+  const tot = quoteTotals([...lines.map((l, i) => ({ qty: l.qty || 0, unit_price: priceOf(i) })), ...notes.map((l) => ({ qty: l.qty || 0, unit_price: l.unit_price || 0 }))], h.tax_rate)
   const save = () => act.run(async () => {
     setErr(null)
     if (!cust) return setErr('Pilih customer dari Master Customer.')
     if (type === 'SQ' && !h.subject.trim()) return setErr('Perihal wajib diisi.')
     if (!h.prepared_by_name.trim()) return setErr('Prepared By wajib diisi.')
     if (currencyError(cv, h.currency)) return setErr(currencyError(cv, h.currency))
-    // PN dipilih dari Master atau diketik bebas asal Description terisi (0151, 0152); hanya RQ yang boleh tanpa PN (0148)
+    // PN dipilih dari Master atau diketik bebas (0151, 0152); hanya RQ yang boleh tanpa PN (0148); Description tidak wajib (0154)
     const noPn = type === 'SQ' ? lines.findIndex((l) => !l.pn.trim()) : -1
-    if (noPn >= 0) return setErr(`Baris ${noPn + 1}: Part Number wajib diisi.`)
-    const noDesc = lines.findIndex((l) => !l.part_number_id && !l.description.trim())
-    if (noDesc >= 0) return setErr(`Baris ${noDesc + 1}: Description wajib diisi bila PN tidak dipilih dari Master.`)
-    const bad = lines.findIndex((l) => !(l.qty > 0) || l.unit_price < 0)
-    if (bad >= 0) return setErr(`Baris ${bad + 1}: Qty > 0 dan harga ≥ 0 wajib diisi.`)
-    if (lines[0].detail) return setErr('Item pertama tidak dapat menjadi rincian paket: rincian mengikuti harga item di atasnya.')
+    if (noPn >= 0) return setErr(`${at(noPn)}: Part Number wajib diisi.`)
+    const empty = lines.findIndex((l) => !l.pn.trim() && !l.description.trim() && !l.section.trim())
+    if (empty >= 0) return setErr(`${at(empty)} masih kosong. Isi Part Number, Description, atau judul header, atau hapus row-nya.`)
+    const bad = lines.findIndex((l, i) => !(l.qty > 0) || priceOf(i) < 0)
+    if (bad >= 0) return setErr(`${at(bad)}: Qty > 0 dan harga ≥ 0 wajib diisi.`)
     const usedNotes = notes.filter((n) => n.text.trim() || n.uom.trim() || n.qty || n.unit_price)
     const badNote = usedNotes.findIndex((n) => !n.text.trim() || n.qty < 0 || n.unit_price < 0 || (n.unit_price > 0 && !(n.qty > 0)))
     if (badNote >= 0) return setErr(`Notes item ${badNote + 1}: teks wajib diisi, dan Qty wajib diisi bila Unit price diisi.`)
@@ -125,7 +143,7 @@ export default function QuotationForm() {
       const qid = await rpc<string>('quotation_save', {
         p_id: id ?? null,
         p: { type, no: h.no.trim() || null, quote_date: h.quote_date || null, prepared_by_name: h.prepared_by_name, prepared_by_title: h.prepared_by_title, prepared_signature: profile?.signature ?? null, customer_id: cust.id, subject: type === 'SQ' ? h.subject : '',  reference: h.reference, valid_until: h.valid_until || null, attention: h.attention, payment_terms: h.payment_terms, currency: h.currency, tax_rate: h.tax_rate, conditions: h.conditions.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim()), work_package: type === 'RQ' ? wp : {}, intro, closing },
-        p_items: lines.map((l) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: l.detail ? 0 : l.unit_price, package_detail: !!l.detail, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.section, cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
+        p_items: lines.map((l, i) => ({ part_number_id: l.part_number_id, pn: l.pn, description: l.description, uom: l.uom, qty: l.qty, unit_price: priceOf(i), package_detail: isDetail(i), header_start: !!l.start, tat: l.tat, cond: type === 'SQ' ? l.cond : '', note: l.note, section: l.start ? l.section : '', cost_price: l.cost_price > 0 ? l.cost_price : null, markup_pct: l.cost_price > 0 ? l.markup_pct : null })),
       })
       const cp = currencyPayload(cv, h.currency)
       if (cp.print_currency || cp.fx_rate || existing.data?.q.print_currency) await rpc('doc_set_currency', { p_doc: 'quotation', p_id: qid, p: cp })
@@ -170,44 +188,50 @@ export default function QuotationForm() {
         <Card title="Subject / Narasi" subtitle="Teks bebas di atas tabel item, mis. pengantar penawaran, data pesawat, atau uraian pekerjaan overhaul. Tercetak tebal. Bila dikosongkan, tercetak kalimat bawaan template.">
           <Field label="Subject / Narasi">{(fid) => <textarea id={fid} className="input min-h-24" value={intro} onChange={(e) => setIntro(e.target.value)} placeholder={DEFAULT_INTRO} />}</Field>
         </Card>
-        <Card title="Item" subtitle={type === 'RQ' ? 'Pilih PN dari Master, ketik PN sendiri, atau kosongkan. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.' : 'Pilih PN dari Master, atau ketik PN sendiri. PN yang tidak terdaftar cukup diisi Description dan tidak diajukan ke Engineering.'}
+        <Card title="Item" subtitle={type === 'RQ' ? 'Tiap header berisi satu atau lebih row part. PN dipilih dari Master, diketik sendiri, atau dikosongkan; PN yang tidak terdaftar tidak diajukan ke Engineering.' : 'Tiap header berisi satu atau lebih row part. PN dipilih dari Master atau diketik sendiri; PN yang tidak terdaftar tidak diajukan ke Engineering.'}
           actions={<><ItemImportButton title={type} rule="typed" pnOptional={type === 'RQ'} onAdd={addImported}
             fields={['pn', 'description', 'qty', 'uom', 'unit_price', ...(type === 'SQ' ? ['cond' as const] : []), 'tat', 'remarks', 'section', 'cost_price', 'markup_pct']} />
-            <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blank()])}>Tambah baris</Button></>}>
+            <Button size="sm" v="secondary" icon={Plus} onClick={() => setLines([...lines, blankHeader()])}>Tambah header</Button></>}>
           <div className="space-y-3">
             <AnimatePresence initial={false}>
-              {lines.map((l, i) => (
-                <motion.div key={i} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  <div className="grid gap-3 rounded-xl border border-ink-200 p-3 sm:grid-cols-6 lg:grid-cols-12">
-                    <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="grid size-6 place-items-center rounded-md bg-ink-800 text-[11px] font-bold text-white">{i + 1}</span>
+              {heads.map((s0, g) => (
+                <motion.div key={g} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                  <section aria-label={`Header ${g + 1}`} className="space-y-3 rounded-xl border border-ink-300 bg-ink-50 p-3">
+                    <div className="flex items-end gap-3"><span className="mb-1.5 grid size-7 shrink-0 place-items-center rounded-md bg-ink-800 text-xs font-bold text-white">{g + 1}</span>
+                      <Field label="Judul header (opsional)" className="min-w-0 flex-1">{(fid) => <input id={fid} className="input" value={lines[s0].section} onChange={(e) => setL(s0, { section: e.target.value })} placeholder="Mis. Inspection & Maintenance PI 4Y+1Y" />}</Field>
+                      {heads.length > 1 && <button className="mb-1 rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => setLines(lines.filter((_, k) => k < s0 || k >= endOf(g)))} aria-label={`Hapus header ${g + 1}`}><Trash2 size={16} /></button>}</div>
+                    <label className="flex items-center gap-2 text-[12.5px]" title="Satu harga untuk semua row di header ini. Harganya diisi di row pertama dan dicetak digabung."><input type="checkbox" className="size-4 accent-brand-500" checked={!!lines[s0].pkg} onChange={(e) => setL(s0, { pkg: e.target.checked })} />Harga paket (satu harga untuk semua row di header ini)</label>
+                    {lines.slice(s0, endOf(g)).map((l, r) => { const i = s0 + r; const detail = isDetail(i); return (
+                  <div key={r} className="grid gap-3 rounded-lg border border-ink-200 bg-white p-3 sm:grid-cols-6 lg:grid-cols-12">
+                    <div className="flex items-center gap-2 sm:col-span-6 lg:col-span-12"><span className="text-xs font-bold text-ink-800">Row {r + 1}</span>
                       {l.part_number_id ? <span className="text-xs text-ink-500">PN dari Master</span>
-                        : <span className="text-xs text-ink-500">{l.pn.trim() ? 'PN diketik manual, tidak diajukan ke Engineering' : type === 'RQ' ? 'Tanpa PN: cukup isi Description' : 'Pilih PN dari Master, atau ketik PN sendiri'}</span>}
-                      {lines.length > 1 && <button className="ml-auto rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => removeLine(i)} aria-label="Hapus baris"><Trash2 size={15} /></button>}</div>
-                    <Field label="Judul kelompok (opsional)" hint="Dicetak tebal di atas baris ini, tanpa nomor dan harga. Mis. Inspection & Maintenance PI 4Y+1Y" className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.section} onChange={(e) => setL(i, { section: e.target.value })} />}</Field>
+                        : <span className="text-xs text-ink-500">{l.pn.trim() ? 'PN diketik manual, tidak diajukan ke Engineering' : type === 'RQ' ? 'PN boleh dikosongkan' : 'Pilih PN dari Master, atau ketik PN sendiri'}</span>}
+                      {lines.length > 1 && <button className="ml-auto rounded-lg p-1.5 text-ink-400 hover:bg-signal-50 hover:text-signal-500" onClick={() => setLines(dropLines(lines, (_, k) => k === i))} aria-label="Hapus row"><Trash2 size={15} /></button>}</div>
                       <Field label="Part Number" required={type === 'SQ'} hint={type === 'RQ' ? 'Opsional. Pilih dari daftar Master, atau ketik PN sendiri.' : 'Pilih dari daftar Master, atau ketik PN sendiri.'} className="sm:col-span-6 lg:col-span-5">{(fid) => <PnPicker id={fid} value={l.part_number_id} label={l.pn}
                         onChange={(p) => setL(i, p ? { part_number_id: p.id, pn: p.pn, description: p.description, uom: p.uom } : { part_number_id: null, pn: '', description: '' })}
                         onFree={(pn) => setL(i, { part_number_id: null, pn })} />}</Field>
-                      {!l.part_number_id ? <Field label="Description" required className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
+                      {!l.part_number_id ? <Field label="Description" className="sm:col-span-2 lg:col-span-3">{(fid) => <input id={fid} className="input" value={l.description} onChange={(e) => setL(i, { description: e.target.value })} />}</Field>
                       : <div className="text-[12px] text-ink-600 sm:col-span-2 lg:col-span-3 lg:pt-6"><b>{l.description}</b></div>}
                       <Field label="UOM" hint="Otomatis dari PN; dapat diganti." className="sm:col-span-2 lg:col-span-2">{(fid) => <UomInput id={fid} value={l.uom} onChange={(v) => setL(i, { uom: v })} />}</Field>
                     <Field label="Qty" required className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} value={l.qty} onChange={(n) => setL(i, { qty: n })} />}</Field>
-                    <Field label="Unit price" className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.detail ? 0 : l.unit_price} disabled={l.detail} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
+                    <Field label={l.start && l.pkg ? 'Harga paket' : 'Unit price'} hint={detail ? 'Ikut harga paket di row 1.' : undefined} className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={detail ? 0 : l.unit_price} disabled={detail} onChange={(n) => setL(i, { unit_price: n })} />}</Field>
                     {type === 'SQ' && <Field label="Cond" hint="mis. NE, OH, SV" className="sm:col-span-2 lg:col-span-2">{(fid) => <input id={fid} className="input uppercase" value={l.cond} onChange={(e) => setL(i, { cond: e.target.value })} />}</Field>}
                     <Field label={type === 'SQ' ? 'Lead Time' : 'TAT'} className={type === 'SQ' ? 'sm:col-span-3 lg:col-span-2' : 'sm:col-span-3 lg:col-span-3'}>{(fid) => <input id={fid} className="input" value={l.tat} onChange={(e) => setL(i, { tat: e.target.value })} />}</Field>
-                    <label className={cx('flex items-center gap-2 text-[12.5px] sm:col-span-6 lg:col-span-12', i === 0 && 'text-ink-400')} title={i === 0 ? 'Item pertama selalu item utama.' : 'Harga paket: harga dicantumkan pada item utama di atasnya; item ini dicetak tanpa nomor dan tanpa harga.'}><input type="checkbox" className="size-4 accent-brand-500" checked={!!l.detail} disabled={i === 0 && !l.detail} onChange={(e) => setDetail(i, e.target.checked)} />Rincian paket (harga ikut item di atasnya)</label>
                     <Field label="Remarks" hint="Tercetak di kolom Remarks." className="sm:col-span-6 lg:col-span-12">{(fid) => <input id={fid} className="input" value={l.note} onChange={(e) => setL(i, { note: e.target.value })} />}</Field>
                     <div className="grid items-end gap-3 rounded-lg bg-ink-50 p-2.5 sm:col-span-6 sm:grid-cols-6 lg:col-span-12 lg:grid-cols-12">
                       <Field label="Harga modal / unit (IDR)" hint="Internal, tidak dicetak." className="sm:col-span-2 lg:col-span-3">{(fid) => <MoneyInput id={fid} value={l.cost_price} onChange={(n) => setCost(i, { cost_price: n })} />}</Field>
                       <Field label="Markup %" className="sm:col-span-2 lg:col-span-2">{(fid) => <NumberInput id={fid} negative value={l.markup_pct} onChange={(n) => setCost(i, { markup_pct: n })} />}</Field>
                       <div className="flex flex-wrap items-center gap-2 text-[12.5px] sm:col-span-2 lg:col-span-7">
                         {l.part_number_id && <Button size="sm" v="secondary" icon={Calculator} busy={act.busy} onClick={() => void loadCost(i)}>Ambil harga modal stok</Button>}
-                        {l.cost_price > 0 && !l.detail && (h.currency !== 'IDR' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi Kurs (Rp per 1 {h.currency}) pada Header agar harga jual dihitung.</span>
+                        {l.cost_price > 0 && !detail && (h.currency !== 'IDR' && !(cv.fx_rate > 0) ? <span className="text-amber-700">Isi Kurs (Rp per 1 {h.currency}) pada Header agar harga jual dihitung.</span>
                           : <span className="text-ink-500">Harga jual = {fmtMoney(l.cost_price, 'IDR')} × {1 + (l.markup_pct || 0) / 100}{h.currency !== 'IDR' ? ` ÷ ${cv.fx_rate}` : ''} → Unit price</span>)}
                       </div>
                     </div>
-                    <div className="sm:col-span-6 lg:col-span-12"><PriceHistory key={`${l.part_number_id ?? ''}|${l.pn}`} pn={l.pn} partNumberId={l.part_number_id} excludeQuotationId={id} onUse={(n) => { if (!l.detail) setL(i, { unit_price: n }) }} /></div>
-                    <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}>{l.detail ? <span className="text-ink-500">Rincian paket</span> : <><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></>}</div>
-                  </div>
+                    <div className="sm:col-span-6 lg:col-span-12"><PriceHistory key={`${l.part_number_id ?? ''}|${l.pn}`} pn={l.pn} partNumberId={l.part_number_id} excludeQuotationId={id} onUse={(n) => { if (!detail) setL(i, { unit_price: n }) }} /></div>
+                    <div className={`flex items-end justify-end text-[13px] sm:col-span-3 ${type === 'SQ' ? 'lg:col-span-3' : 'lg:col-span-4'}`}>{detail ? <span className="text-ink-500">Rincian paket</span> : <><span className="text-ink-500">Amount&nbsp;</span><b className="tabular">{fmtMoney((l.qty || 0) * (l.unit_price || 0), h.currency)}</b></>}</div>
+                  </div>) })}
+                    <Button size="sm" v="secondary" icon={Plus} onClick={() => addRow(g)}>Tambah row</Button>
+                  </section>
                 </motion.div>
               ))}
             </AnimatePresence>

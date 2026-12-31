@@ -47,7 +47,7 @@ export function ItemImport({ title, fields, rule, pnOptional = false, template, 
     if (p && !p.active) return { st: 'error', note: `PN ${p.pn} berstatus Inactive di Master.` }
     if (p) return { st: 'master', note: [r.description && r.description.trim().toUpperCase() !== p.description.trim().toUpperCase() ? 'Description diambil dari Master.' : '', r.warn ?? ''].filter(Boolean).join(' ') }
     if (rule === 'required') return { st: 'error', note: 'PN belum terdaftar di Master Part Number. Daftarkan lewat Engineering terlebih dahulu.' }
-    if (!r.description) return { st: 'error', note: 'PN belum terdaftar di Master: kolom DESCRIPTION wajib diisi.' }
+    if (!r.description && rule !== 'typed') return { st: 'error', note: 'PN belum terdaftar di Master: kolom DESCRIPTION wajib diisi.' }
     return { st: 'new', note: [rule === 'new' ? 'Saat dokumen disimpan, PN diajukan otomatis ke Engineering (PENDING).' : rule === 'typed' ? 'Dipakai sesuai ketikan, tidak diajukan ke Engineering.' : 'Tidak terhubung ke Master; DO barang stok tetap mewajibkan PN terdaftar.', r.warn ?? ''].filter(Boolean).join(' ') }
   }
   const judged = rows.map((r) => ({ r, ...judge(r) }))
@@ -84,7 +84,7 @@ export function ItemImport({ title, fields, rule, pnOptional = false, template, 
       <div className="space-y-4 text-[13px]">
         <ol className="list-decimal space-y-1 pl-5 text-ink-700">
           <li>Unduh template, atau pakai file sendiri (.xlsx/.csv) yang memuat kolom PART NUMBER dan QTY. Kolom lain bila ada: {fields.filter((f) => f !== 'pn' && f !== 'qty').map((f) => ITEM_COLS[f].header).join(', ')}.</li>
-          <li>Setiap PN dicocokkan ke Master Part Number: PN terdaftar memakai Description dari Master, dan UOM Master bila kolom UOM kosong. {rule === 'new' ? 'PN yang belum terdaftar menjadi PN baru (Description wajib) dan diajukan ke Engineering saat dokumen disimpan.' : rule === 'free' || rule === 'typed' ? 'PN yang belum terdaftar tetap dapat dipakai sebagai teks bebas (Description wajib).' : 'PN yang belum terdaftar ditolak.'}</li>
+          <li>Setiap PN dicocokkan ke Master Part Number: PN terdaftar memakai Description dari Master, dan UOM Master bila kolom UOM kosong. {rule === 'new' ? 'PN yang belum terdaftar menjadi PN baru (Description wajib) dan diajukan ke Engineering saat dokumen disimpan.' : rule === 'typed' ? 'PN yang belum terdaftar dipakai sesuai ketikan dan tidak diajukan ke Engineering.' : rule === 'free' ? 'PN yang belum terdaftar tetap dapat dipakai sebagai teks bebas (Description wajib).' : 'PN yang belum terdaftar ditolak.'}</li>
           {fields.includes('alt_qty') && <li>Satu baris boleh berisi QTY dan QTY (ALT.PN); qty PN alternate menjadi baris tersendiri pada PN alternate.</li>}
           {pnOptional && <li>PART NUMBER boleh dikosongkan bila DESCRIPTION terisi.</li>}
           <li>Baris ditambahkan ke daftar item (baris kosong diganti); semua isian tetap dapat diubah, dan tombol Tambah baris tetap dapat dipakai.</li>
