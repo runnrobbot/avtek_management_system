@@ -10,7 +10,7 @@ import { canDo } from '@/lib/roles'
 import { cx, fmtMoney } from '@/lib/format'
 import { quoteTotals } from '@/lib/rules'
 import { MAT_CATEGORIES, type Customer, type MatCategory, type PnRequest, type Quotation, type QuotationItem, type QuoteNote } from '@/lib/types'
-import { CONDITION_TEMPLATES, quoteNo, quoteNotes } from '@/lib/quotation'
+import { CONDITION_TEMPLATES, quoteNo, quoteNotes, rqBullets } from '@/lib/quotation'
 import { COMPANY_FIELDS, loadCompany } from '@/lib/company'
 import { WORK_PACKAGE_FIELDS, type WorkPackage } from '@/forms/dto'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
@@ -59,7 +59,7 @@ export default function QuotationForm() {
   useEffect(() => {
     const d = existing.data; if (!d) return
     setType(d.q.type); setCust({ id: d.q.customer_id, name: d.q.customer_snapshot.name })
-    setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: d.q.conditions.join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
+    setH({ no: d.q.no, quote_date: d.q.quote_date, subject: d.q.subject, reference: d.q.reference, valid_until: d.q.valid_until ?? '', attention: d.q.attention, payment_terms: d.q.payment_terms, currency: d.q.currency, tax_rate: d.q.tax_rate, conditions: (d.q.type === 'RQ' ? rqBullets(d.q.conditions) : d.q.conditions).join('\n'), prepared_by_name: d.q.prepared_by_name, prepared_by_title: d.q.prepared_by_title ?? '' })
     setCv(currencyState(d.q)); setWp(d.q.work_package ?? {}); setIntro(d.q.intro ?? ''); setClosing(d.q.closing ?? ''); setNotes(quoteNotes(d.q))
     setLines(d.items.map((i) => ({ part_number_id: i.part_number_id, pn: i.pn, description: i.description, uom: i.uom, qty: i.qty, unit_price: i.unit_price, tat: i.tat, cond: i.cond ?? '', note: i.note ?? '', section: i.section ?? '', cost_price: Number(i.cost_price ?? 0), markup_pct: Number(i.markup_pct ?? 0), pn_status: i.part_number_id ? undefined : i.pn_status, eng_note: i.pn_request_id ? d.notes.get(i.pn_request_id) ?? '' : '', isNew: !i.part_number_id && !!i.pn.trim(), category: '', manufacturer: '', pn_note: '', detail: !!i.package_detail })))
   }, [existing.data])
@@ -247,8 +247,8 @@ export default function QuotationForm() {
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-700">Template: {t.name}</p><Button size="sm" v="secondary" icon={ListPlus} onClick={() => applyTpl(t.lines)}>Pakai semua</Button></div>
                 <div className="flex flex-wrap gap-2">{t.lines.map((c) => <label key={c} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-ink-200 px-3 text-[12.5px] hover:bg-ink-50"><input type="checkbox" className="size-4 accent-brand-500" checked={condLines.includes(c)} onChange={() => toggleCond(c)} />{c}</label>)}</div>
               </div>))}
-            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
-            <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris bernomor (1., 2., a), b)) dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
+            <Field label="Standard conditions (dapat diedit manual)">{(fid) => <textarea id={fid} className="input min-h-28" value={h.conditions} onChange={(e) => setH({ ...h, conditions: e.target.value })} placeholder={type === 'RQ' ? 'Contoh:\nNOTE :\n• Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\n• ...' : 'Contoh:\nNOTE :\n1. Estimate Turn Around Time (TAT) is 15 working days.\nTERM OF PAYMENT :\na) ...'} />}</Field>
+            <p className="text-xs text-ink-500">Judul berhuruf kapital (mis. NOTE :, TERM OF PAYMENT :) dicetak tebal. Baris berbulatan (•) atau bernomor dan kalimat yang diakhiri titik dua dicetak apa adanya; baris lain diberi tanda "-".</p>
           </div>
         </Card>
         <Card title="Narasi penutup" subtitle="Teks bebas di bawah Standard Conditions (opsional), mis. ucapan terima kasih, kontak, atau catatan khusus proyek. Tercetak seperti diketik.">

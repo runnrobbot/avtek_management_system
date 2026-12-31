@@ -5,7 +5,7 @@ import { BOLD, GridForm, pageZoom, paginateGrow, rowHeights } from '@/forms/Grid
 import { LAYOUTS } from '@/forms/layouts'
 import { LAYOUTS as PATCHED } from '@/forms/layoutPatch'
 import { bindRQ, bindSQ, formatConditions, RQ_SPEC, SQ_SPEC, workPackageLines, type RQPrint } from '@/forms/dto'
-import { CONDITION_TEMPLATES } from '@/lib/quotation'
+import { CONDITION_TEMPLATES, rqBullets } from '@/lib/quotation'
 
 /* Contoh RQ.459 (Sinar Cemerlang, PI 4Y+1Y HE-4113): catatan ±25 poin, WORK PACKAGE, judul kelompok item, Remarks. */
 const NOTES = CONDITION_TEMPLATES.RQ[0].lines
@@ -43,7 +43,7 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
     const html = renderToStaticMarkup(createElement(GridForm, { spec: RQ_SPEC, bound, part: parts[0] }))
     const m = /data-overlay="conditions"[^>]*font-size:([\d.]+)px/.exec(html)!
     expect(Number(m[1])).toBeGreaterThanOrEqual(9); expect(Number(m[1])).toBeLessThanOrEqual(11)   // dirapatkan sedikit agar satu halaman, tetap terbaca
-    expect(html).toContain('c) Warranty will be covered for any fault caused by Avtek Transutama work man ship only.')
+    expect(html).toContain('• Warranty will be covered for any fault caused by Avtek Transutama work man ship only.')
     expect(html).toMatch(/font-weight:700[^>]*>NOTE :/)
   })
   it('catatan sangat panjang: blok bawah tidak melebihi satu halaman; huruf mengecil secukupnya, total & tanda tangan tetap ada', () => {
@@ -101,5 +101,14 @@ describe('Cetakan RQ/SQ (Firman 31 Des)', () => {
   })
   it('RQ: kolom TAT / Remarks bergaris di tiap baris item', () => {
     const L = PATCHED.RQ; for (let r = 24; r <= 53; r++) expect(L.styles[L.cells.find((c: { a: string }) => c.a === 'J' + r).s]).toMatchObject({ bl: 'thin', br: 'medium', bt: 'thin', bb: 'thin' })
+  })
+})
+
+describe('Template Standard Conditions RQ (Firman 31 Des)', () => {
+  it('memakai bulatan, tanpa nomor/huruf; baris template lama ikut diganti, tulisan sendiri tetap', () => {
+    const all = CONDITION_TEMPLATES.RQ.flatMap((t) => t.lines)
+    expect(all.some((l) => /^(\d+\.|[a-z]\))\s/.test(l))).toBe(false); expect(new Set(all).size).toBe(all.length)
+    expect(formatConditions([all[1]])).toEqual([all[1]])
+    expect(rqBullets(['NOTE :', '1. ' + all[1].slice(2), '9. WARRANTY', '1. Tulisan sendiri'])).toEqual(['NOTE :', all[1], '• WARRANTY', '1. Tulisan sendiri'])
   })
 })
