@@ -134,7 +134,7 @@ export function formatConditions(lines: string[]): string[] {
 }
 /** Baris item tabel RQ/SQ: judul kelompok (tebal, tanpa nomor/harga) disisipkan di atas item; nomor hanya untuk item.
     Harga paket (0147, sama dengan RO 0100): paket = item utama + rincian berurutan di bawahnya. Rincian tanpa nomor; Unit Price (H) dan
-    Total (I) item utama digabung setinggi paket lewat `_pkg`; baris item utama dicetak tebal. */
+    Total (I) item utama digabung setinggi paket lewat `_pkg`. Yang tebal hanya judul header, bukan part (Firman 1 Jan 2027). */
 function itemRows<T extends { section?: string; detail?: boolean }>(items: T[], cell: (i: T) => Record<string, string>, price: (i: T) => { H: string; I: string }): Record<string, string>[] {
   const out: Record<string, string>[] = []; let no = 0, lead = -1
   items.forEach((i, k) => {
@@ -143,9 +143,7 @@ function itemRows<T extends { section?: string; detail?: boolean }>(items: T[], 
     const pkg: Record<string, string> = sub || items[k + 1]?.detail ? { _pkg: String(lead) } : {}
     const p = price(items[lead])
     if (i.section?.trim()) out.push({ C: BOLD + i.section.trim(), ...(sub ? { ...p, ...pkg } : {}) })
-    const c = cell(i)
-    if (pkg._pkg && !sub) for (const [a, v] of Object.entries(c)) if (v) c[a] = BOLD + v
-    out.push({ B: sub ? '' : String(no), ...c, ...p, ...pkg })
+    out.push({ B: sub ? '' : String(no), ...cell(i), ...p, ...pkg })
   })
   return out
 }

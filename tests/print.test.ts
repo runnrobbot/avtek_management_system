@@ -42,7 +42,7 @@ describe('Konversi mata uang cetak', () => {
       const rows = r.bound.items
       expect(rows.map((x) => x.B ?? '-')).toEqual(['1', '', '-', '', '2'])
       expect(rows.map((x) => x._pkg ?? '')).toEqual(['0', '0', '0', '0', ''])
-      expect(rows[0].C).toBe(BOLD + 'OVERHAUL'); expect(rows[1].C).toBe('SUB 1')
+      expect(rows[0].C).toBe('OVERHAUL'); expect(rows[1].C).toBe('SUB 1')
       const n4 = (x: typeof rows) => renderToStaticMarkup(createElement(GridForm, { spec, bound: r.bound, itemsChunk: x })).match(/rowspan="4"/gi)?.length ?? 0
       expect(n4(rows) - n4(rows.map((x) => ({ ...x, _pkg: '' })))).toBe(2)
     }
