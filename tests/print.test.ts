@@ -4,8 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
 import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
-import { PODoc, poNotesUnits, poPageItems, poBlankRows } from '@/print/PoDoc'
-import { BOLD, GridForm, MASK, paginateGrow, pageZoom } from '@/forms/GridForm'
+import { PODoc, poPages } from '@/print/PoDoc'
+import { PAGES } from '@/print/pages'
+import { Pages } from '@/print/Docs'
+import { BOLD, GridForm, MASK, chunkRows, pageZoom, paginate } from '@/forms/GridForm'
 import { bindRO, RO_SPEC } from '@/forms/dto'
 import { LAYOUTS } from '@/forms/layoutPatch'
 import { LAYOUTS as RAW } from '@/forms/layouts'
@@ -39,7 +41,7 @@ describe('Konversi mata uang cetak', () => {
     const h = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items }))
     expect(h.match(/background:#000/g)?.length).toBe(7); expect(h).not.toMatch(/777|1[.,]554|IDR/); expect(h).toContain('AKTUATOR')
     const d = { no: 'PO.1', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], attn: '', buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: MASK, items: [{ desc: 'SEAL', pn: 'P', qty: 2, uom: 'EA', cond: 'NE', lead: '', price: 777 }], internalRef: '', commentLines: [], externalRef: '', disc: 0, vatRate: 11, shipping: 0, bank: 0, misc: 0, docs: [], signerName: '', signerTitle: '' }
-    const p = renderToStaticMarkup(createElement(PODoc, { d, items: d.items, page: 0, pages: 1 }))
+    const p = renderToStaticMarkup(createElement(PODoc, { d, page: poPages(d).pages[0] }))
     expect(p.match(/background:#000/g)?.length).toBe(9); expect(p).not.toMatch(/777|1[.,]554|USD|IDR/); expect(p).toContain('SEAL')
   })
   it('RQ/SQ harga paket (0147): rincian tanpa nomor, Unit Price + Total digabung setinggi paket (termasuk baris judul), total hanya item utama', () => {
@@ -79,8 +81,7 @@ describe('Konversi mata uang cetak', () => {
     expect(nh.match(/colspan="6"/gi)?.length).toBe(2)   // B..G
     expect(n.bound.items.slice(0, 2).map((x) => x._pkg)).toEqual(['0', '0'])
     // Firman (22 Des): tabel RO tetap punya baris kosong sampai 10 baris template, dengan atau tanpa notes
-    expect(paginateGrow(RO_SPEC, n.bound, pageZoom('RO', false))).toMatchObject([{ kind: 'only', hi: 5, pad: 5 }])
-    expect(paginateGrow(RO_SPEC, r.bound, pageZoom('RO', false))).toMatchObject([{ kind: 'only', hi: 4, pad: 6 }])
+    expect(paginate(RO_SPEC, n.bound)).toHaveLength(1); expect(paginate(RO_SPEC, n.bound)[0]).toMatchObject({ zoom: pageZoom('RO', false), rows: { length: 10 } })
     const s = bindSQ({ no: 'SQ.1', date: '2026-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'USD', conditions: [], taxRate: 0, items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1611.23, lead: '' }] })
     expect(s.bound.cells.I30).toMatch(/1[.,]611[.,]23$/)
   })
@@ -92,7 +93,7 @@ const po = (n: number, p: Partial<POPrint> = {}): POPrint => ({ no: 'PO.0431/11/
   items: Array.from({ length: n }, (_, i) => ({ desc: i === 0 ? 'Cable' : `ITEM ${i + 1}${i % 5 === 4 ? ' dengan deskripsi panjang yang membungkus beberapa baris pada kolom deskripsi' : ''}`, remarks: i === 0 ? 'Packed in 500 FT/ Roll' : '', pn: i === 0 ? 'M22759/18-20-9' : `PN-${i + 1}`, qty: i === 0 ? 2000 : 1, uom: i === 0 ? 'FT' : 'EA', cond: 'NE', lead: 'STOCK', price: i === 0 ? 0.177 : 10 })),
   internalRef: 'SUP/0654/11/26/INT', commentLines: ['Gyro Shop & Stock Store'], externalRef: 'PLEASE RELEASE THE ORDER SHIP COMPLETE.', disc: 0, vatRate: 0, shipping: 0, bank: 0, misc: 0,
   docs: ['Certificate of Conformance', 'FAA Form 8130 / JAR Form 1', 'Packing Slip'], signerName: 'Harjady Halim', signerTitle: 'Director', ...p })
-const html = (d: POPrint) => { const parts = poPageItems(d.items); return parts.map((items, k) => renderToStaticMarkup(createElement(PODoc, { d, items, page: k, pages: parts.length }))) }
+const html = (d: POPrint) => poPages(d).pages.map((page) => renderToStaticMarkup(createElement(PODoc, { d, page })))
 
 describe('cetak AT-069 (PO)', () => {
   it('Notes item (0104): baris kosong lalu tiap notes satu baris tebal, Full Description s.d. Lead Time; ikut di halaman terakhir', () => {
@@ -100,18 +101,14 @@ describe('cetak AT-069 (PO)', () => {
     const [h] = html(d)
     expect(h.match(/colspan="6"/gi)?.length).toBe(2)
     expect(h).toContain('Harga termasuk ongkir'); expect(h).toContain('Notes kedua')
-    expect(poNotesUnits(d.itemNotes)).toBe(3)
-    expect(poPageItems(po(8).items, 0)).toHaveLength(1); expect(poPageItems(po(8).items, 10).length).toBeGreaterThan(1)   // notes ikut dihitung di halaman terakhir
   })
-  it('tabel PO diisi baris kosong sampai 10 baris seperti RO, di bawah notes; tidak menambah halaman', () => {
-    const plain = (n: number, p: Partial<POPrint> = {}) => { const d = po(n, p); return { ...d, items: d.items.map((i) => ({ ...i, desc: 'ITEM', remarks: '' })) } }
-    expect(poBlankRows(plain(2))).toBe(8)
-    const d = plain(2, { itemNotes: ['Notes A', 'Notes B'] }); expect(poBlankRows(d)).toBe(5)
+  it('tabel PO selalu 10 baris (item, keterangan, notes, lalu baris kosong)', () => {
+    const d = po(2, { itemNotes: ['Notes A', 'Notes B'] })   // 2 item + 1 keterangan + 1 kosong + 2 notes = 6
+    expect(poPages(d).pages.map((p) => p.rows.length)).toEqual([6])
     const [h] = html(d); const after = h.slice(h.indexOf('Notes B'), h.indexOf('Comments or Special'))
-    expect(after.match(/<tr/g)?.length).toBe(5 + 1)   // 5 baris kosong + baris pertama tabel total
-    expect(poBlankRows(plain(12))).toBe(0)
-    expect(poBlankRows(plain(1, { commentLines: Array.from({ length: 14 }, () => 'x') }))).toBeLessThan(3)
+    expect(after.match(/<tr/g)?.length).toBe(4 + 1)   // 4 baris kosong + baris pertama tabel total
     expect(html(po(30)).join('')).not.toContain('NaN')
+    expect(poPages(po(1)).zoom).toBe(1); expect(poPages(po(1, { commentLines: Array.from({ length: 40 }, () => 'x') })).zoom).toBeLessThan(1)
   })
   it('memuat semua isian (1)–(29) seperti contoh: Sub Total, Disc, Shipping Cost, Bank fee, Hazmat, Grand Total, tick box', () => {
     const [h] = html(po(1))
@@ -135,13 +132,11 @@ describe('cetak AT-069 (PO)', () => {
     const [h] = html(po(1, { disc: 0, discPct: 10, vatRate: 11 }))   // 354 × 10% = 35,40; (354 − 35,4) × 11% = 35,05
     expect(h).toContain('Disc (10%)'); expect(h).toContain('35.40'); expect(h).toContain('353.65')
   })
-  it.each([1, 10, 20, 30, 50])('pagination %i item: semua item tercetak, total hanya di halaman terakhir', (n) => {
-    const d = po(n); const parts = poPageItems(d.items)
-    expect(parts.flat()).toHaveLength(n)
-    const pages = html(d)
-    expect(pages.filter((h) => h.includes('Grand Total'))).toHaveLength(1); expect(pages.at(-1)).toContain('Grand Total')
-    expect(pages.filter((h) => h.includes('SHIP To :'))).toHaveLength(1)
-    if (n >= 20) expect(parts.length).toBeGreaterThan(1)
+  it.each([1, 10, 20, 30, 50])('pagination %i item: semua item tercetak, header dan total di tiap halaman', (n) => {
+    const d = po(n); const { pages } = poPages(d)
+    expect(pages.flatMap((p) => p.rows).filter((r) => r.kind === 'item').map((r) => (r.kind === 'item' ? r.n : 0))).toEqual(Array.from({ length: n }, (_, i) => i + 1))
+    expect(pages).toHaveLength(Math.ceil((n + 1) / 10))   // item pertama punya baris keterangan
+    for (const h of html(d)) { expect(h).toContain('Grand Total'); expect(h).toContain('SHIP To :') }
   })
 })
 
@@ -150,8 +145,8 @@ describe('cetak RQ, RN, DO', () => {
   it('RQ multi halaman tetap memuat semua baris', () => {
     const { bound } = bindRQ({ no: 'RQ.1/2026', date: '2026-01-02', issuer: ISS, preparedTitle: '', customerLines: ['NAM AIR'], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: 'Sales', cur: 'IDR', conditions: [], taxRate: 11,
       items: Array.from({ length: 40 }, (_, i) => ({ desc: `D${i}`, pn: `P${i}`, qty: 1, uom: 'EA', unitPrice: 1, tat: '' })) })
-    const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
-    expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(40)
+    const parts = paginate(RQ_SPEC, bound)
+    expect(parts).toHaveLength(4); expect(parts.flatMap((p) => p.rows).map((r) => r.B)).toEqual(Array.from({ length: 40 }, (_, i) => String(i + 1)))
   })
   it('SQ: Lead Time dan Remarks kolom terpisah bersebelahan (J dan K), lebar halaman tetap', () => {
     const { bound } = bindSQ({ ...sq(1), items: [{ desc: 'A', pn: 'P', qty: 1, uom: 'EA', cond: 'NE', unitPrice: 1, lead: '7 Days', note: 'Exchange' }] })
@@ -178,16 +173,14 @@ describe('cetak RQ, RN, DO', () => {
     expect(bound.cells).toMatchObject({ B6: 'PT. Avtek Transutama', B8: 'Telp: +6221 6930088', B9: 'Email : sales@avtektransutama.com', C42: 'Doti', C43: 'Account Manager', I42: '( Bapak Donny )' })
     expect(bound.images).toEqual({ preparedSig: 'data:image/png;base64,AAAA', customerSig: 'data:image/png;base64,BBBB' })
   })
-  it.each([1, 10, 30, 50])('SQ pagination %i item: semua item tercetak, total hanya di halaman terakhir', (n) => {
-    const { bound } = bindSQ(sq(n))
-    const parts = paginateGrow(SQ_SPEC, bound, pageZoom('SQ', false))
-    expect(parts.reduce((s, p) => s + (p.hi - p.lo), 0)).toBe(n)
-    expect(parts.filter((p) => p.kind === 'last' || p.kind === 'only')).toHaveLength(1)
-    if (n >= 30) expect(parts.length).toBeGreaterThan(1)
+  it.each([1, 10, 30, 50])('SQ pagination %i item: 10 baris per halaman, total di tiap halaman', (n) => {
+    const { bound } = bindSQ(sq(n)); const parts = paginate(SQ_SPEC, bound)
+    expect(parts).toHaveLength(Math.ceil(n / 10)); expect(parts.every((p) => p.rows.length === 10)).toBe(true)
+    expect(parts.flatMap((p) => p.rows).filter((r) => r.B)).toHaveLength(n)
   })
   it('RN mencetak NIL bila tidak ada missing item dan tidak mencetak data internal', () => {
-    const { bound, pages } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', qty: i + 1, uom: 'EA', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
-    expect(bound.cells.J23).toBe('NIL'); expect(pages).toBe(2)
+    const { bound } = bindRN({ no: '001/01/26/RN/SS', supplier: 'Textron', yourRef: 'INV', yourRefDate: '2026-01-05', ourRef: 'PO.001', date: '2026-01-07', items: Array.from({ length: 7 }, (_, i) => ({ desc: 'O-RING', pn: `P${i}`, sn: '', qty: i + 1, uom: 'EA', conform: i !== 2 })), missing: [], docs: { po: true, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: 'Store' })
+    expect(bound.cells.J23).toBe('NIL'); expect(paginate(RN_SPEC, bound)).toHaveLength(1)
     expect(bound.overlays?.sigdate).toBeUndefined(); expect(bound.cells.I12).toBe('7.  Date RN')   // tanpa tanggal di samping tanda tangan; (7) Date RN
     expect(bound.cells.L10).toBe('5-Jan-26'); expect(bound.cells.L12).toBe('7-Jan-26')   // (5) tanggal dokumen Your Ref, (7) tanggal RN terbit
     expect(bound.items[2]).toMatchObject({ O: '', P: '√', M: '3 EA' })   // kolom Qty (M–N) di samping Serial No.
@@ -238,4 +231,34 @@ it('RQ / SQ: nama dan alamat customer yang panjang turun baris, tidak menabrak k
   // sangat panjang: huruf dikecilkan, teks tetap utuh
   const long = bindRQ({ ...base, customerLines: ['PT. CUSTOMER', `${addr} ${addr} ${addr}`, 'INDONESIA'] }).bound
   expect([13, 14, 15, 16, 17].map((r) => long.cells[`C${r}`]).join(' ')).toContain('INDONESIA'); expect(long.scale!.C14).toBeLessThan(1)
+})
+
+describe('halaman cetak (Firman 1 Jan 2027): 10 baris, header dan footer sama di tiap halaman', () => {
+  it('pembagian baris: judul header tidak terpisah dari part-nya, baris kosong pemisah tidak mengawali halaman', () => {
+    const r = (n: number) => Array.from({ length: n }, (_, k) => `i${k}`); const o = { head: (x: string) => x === 'H', gap: (x: string) => x === '' }
+    expect(chunkRows([...r(9), 'H', 'p'], o).map((p) => p.length)).toEqual([9, 2]); expect(chunkRows([...r(10), '', 'n'], o)).toEqual([r(10), ['n']])
+    expect(chunkRows([])).toEqual([[]]); expect(chunkRows(r(20)).map((p) => p.length)).toEqual([10, 10])
+  })
+  it('semua form: nomor berurut, header + footer tiap halaman, nomor halaman hanya bila lebih dari satu', () => {
+    const L = (n: number) => Array.from({ length: n }, (_, k) => k + 1)
+    const ord = { no: 'X', date: '2027-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'IDR', commentLines: [], vatRate: 0, signerName: 'S', signerTitle: '' }
+    const q = { no: 'X', date: '2027-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'IDR', conditions: [], taxRate: 0 }
+    const forms: [string, string, string, (n: number) => ReturnType<typeof PAGES.po>][] = [
+      ['mt', 'MATERIAL TICKET', 'Approved by', (n) => PAGES.mt({ date: '', no: 'X', requirement: '', jo: '', wo: '', customer: '', description: '', pn: '', sn: '', ecd: '', requestedBy: '', items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', alt: '', sn: '', qty: 1, uom: 'EA', issued: null, bal: null, remarks: '' })) })],
+      ['pl', 'PICK LIST NO.', 'PERSON ON DUTY', (n) => PAGES.pl({ no: 'X', name: '', jo: '', date: '', wo: '', takeAt: '', returnAt: '', cats: [], receivedBy: '', onDuty: '', items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', qty: 1, remarks: '' })) })],
+      ['po', 'PURCHASE ORDER', 'Authorized Signature', (n) => PAGES.po({ ...ord, attn: '', internalRef: '', externalRef: '', disc: 0, shipping: 0, bank: 0, misc: 0, docs: [], items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', qty: 1, uom: 'EA', cond: '', lead: '', price: 1 })) })],
+      ['ro', 'RO #', 'Authorized Signature', (n) => PAGES.ro(bindRO({ ...ord, discount: 0, items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', sn: '', qty: 1, uom: 'EA', remarks: '', price: 1 })) }))],
+      ['rq', 'Valid', 'Grand Total', (n) => PAGES.rq(bindRQ({ ...q, items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', qty: 1, uom: 'EA', unitPrice: 1, tat: '' })) }))],
+      ['sq', 'Valid', 'Sub Total', (n) => PAGES.sq(bindSQ({ ...q, items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', qty: 1, uom: 'EA', cond: '', unitPrice: 1, lead: '' })) }))],
+      ['rn', 'Date RN', 'Received', (n) => PAGES.rn(bindRN({ no: 'X', supplier: '', yourRef: '', yourRefDate: '', ourRef: '', date: '', missing: [], docs: { po: false, dn: false, tag: false, other: false }, nonconf: '', suggestion: '', receivedBy: '', items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', sn: '', qty: 1, conform: true })) }))],
+      ['do', 'Deliver To', 'FAA', (n) => PAGES.do(bindDO({ no: 'X', toLines: [], yourRef: '', yourRefDate: '', ourRef: '', ourRefDate: '', date: '', shippedBy: '', receivedBy: '', docs: {}, items: L(n).map((k) => ({ desc: `#${k}#`, pn: '', sn: '', qty: 1, uom: 'EA', remarks: '' })) }))]]
+    for (const [key, head, foot, build] of forms) for (const n of [1, 10, 11, 25]) {
+      const pages = build(n); expect(pages, key).toHaveLength(Math.ceil(n / 10)); expect(new Set(pages.map((p) => p.zoom)).size).toBe(1)
+      const h = pages.map((p) => renderToStaticMarkup(createElement('div', null, p.node)))
+      h.forEach((x, k) => { expect(x, `${key} header ${k}`).toContain(head); expect(x, `${key} footer ${k}`).toContain(foot); expect([...x.matchAll(/#(\d+)#/g)].map((m) => Number(m[1]))).toEqual(L(n).slice(k * 10, k * 10 + 10)) })
+      if (n > 10) expect(h[1]).toMatch(/>11</)   // nomor melanjutkan halaman sebelumnya
+      const doc = renderToStaticMarkup(createElement(Pages, { doc: { title: '', code: 'AT-1', fileName: '', pages } }))
+      expect(doc.match(/data-page-no/g)?.length ?? 0).toBe(n > 10 ? pages.length : 0)
+    }
+  })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { BOLD, GridForm, pageZoom, paginateGrow, rowHeights } from '@/forms/GridForm'
+import { BOLD, GridForm, pageZoom, paginate, rowHeights } from '@/forms/GridForm'
 import { LAYOUTS } from '@/forms/layouts'
 import { LAYOUTS as PATCHED } from '@/forms/layoutPatch'
 import { bindRQ, bindSQ, formatConditions, RQ_SPEC, SQ_SPEC, workPackageLines, type RQPrint } from '@/forms/dto'
@@ -38,7 +38,7 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
     const base = LAYOUTS.RQ.rows as number[]; const grown = rowHeights(RQ_SPEC, bound)
     const total = (a: number[]) => a.reduce((x, y) => x + y, 0)
     expect(total(grown) - total(base)).toBeGreaterThan(300)                 // ±30 baris teks → kotak jauh lebih tinggi dari 5 baris template
-    const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
+    const parts = paginate(RQ_SPEC, bound)
     expect(parts).toHaveLength(1)
     const html = renderToStaticMarkup(createElement(GridForm, { spec: RQ_SPEC, bound, part: parts[0] }))
     const m = /data-overlay="conditions"[^>]*font-size:([\d.]+)px/.exec(html)!
@@ -52,7 +52,7 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
     const RH = rowHeights(RQ_SPEC, bound); const r1 = LAYOUTS.RQ.area.r1
     const bottom = RH.slice(RQ_SPEC.items!.last - r1 + 1).reduce((x, y) => x + y, 0)
     expect(bottom).toBeLessThan(pageH('RQ'))
-    const parts = paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))
+    const parts = paginate(RQ_SPEC, bound)
     const last = renderToStaticMarkup(createElement(GridForm, { spec: RQ_SPEC, bound, part: parts[parts.length - 1] }))
     expect(last).toContain('Grand Total'); expect(last).toContain('Benyamin')
   })
@@ -63,7 +63,7 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
     expect(bound.overlays!.workpkg).toContain(BOLD + 'Registration : HE-4113')
     expect(bound.items.map((r) => [r.B ?? '', r.C])).toEqual([['', BOLD + 'Inspection & Maintenance PI 4Y+1Y'], ['1', 'Labor Cost'], ['2', 'Material Consumable and Mandatory Parts']])
     expect(bound.cells.J22).toBe('Remarks'); expect(bound.items[2].J).toBe('Estimasi')
-    const html = renderToStaticMarkup(createElement(GridForm, { spec: RQ_SPEC, bound, part: paginateGrow(RQ_SPEC, bound, pageZoom('RQ', false))[0] }))
+    const html = renderToStaticMarkup(createElement(GridForm, { spec: RQ_SPEC, bound, part: paginate(RQ_SPEC, bound)[0] }))
     expect(html).toContain('data-overlay="workpkg"'); expect(html).toContain('<b>Inspection &amp; Maintenance PI 4Y+1Y</b>')
     expect(bindRQ({ ...rq459(), workPackage: {} }).bound.overlays!.workpkg).toEqual([])
   })
@@ -77,12 +77,12 @@ describe('RQ.459: catatan panjang muat di cetakan', () => {
 })
 
 describe('Notes item RQ/SQ (0114)', () => {
-  const html = (spec: typeof RQ_SPEC, b: ReturnType<typeof bindRQ>['bound']) => paginateGrow(spec, b, pageZoom(spec.key, false)).map((part) => renderToStaticMarkup(createElement(GridForm, { spec, bound: b, part }))).join('')
+  const html = (spec: typeof RQ_SPEC, b: ReturnType<typeof bindRQ>['bound']) => paginate(spec, b).map((part) => renderToStaticMarkup(createElement(GridForm, { spec, bound: b, part }))).join('')
   it('0149: satu baris kosong, lalu tiap notes satu baris tanpa digabung; Qty, UOM, harga di kolomnya dan ikut Sub Total', () => {
     const note = (text: string, qty = 0, uom = '', unitPrice = 0) => ({ text, qty, uom, unitPrice })
     const itemNotes = [note('  Harga belum termasuk ongkir '), note(' '), note('Ongkir', 2, 'LOT', 50)]
     const base = bindRQ({ ...rq459(), cur: 'IDR' }).bound; const rq = bindRQ({ ...rq459(), cur: 'IDR', itemNotes }).bound
-    expect(rq.items.slice(-3)).toEqual([{}, { C: BOLD + 'Harga belum termasuk ongkir' }, { C: BOLD + 'Ongkir', F: '2', G: 'LOT', H: expect.stringMatching(/50$/), I: expect.stringMatching(/100$/) }])
+    expect(rq.items.slice(-3)).toEqual([{ _gap: '1' }, { C: BOLD + 'Harga belum termasuk ongkir' }, { C: BOLD + 'Ongkir', F: '2', G: 'LOT', H: expect.stringMatching(/50$/), I: expect.stringMatching(/100$/) }])
     const num = (x: string) => Number(x.replace(/\D/g, '')); expect(num(rq.cells.I55) - num(base.cells.I55)).toBe(100)
     // notes teks saja tidak mengubah total
     expect(bindRQ({ ...rq459(), itemNotes: itemNotes.slice(0, 2) }).bound.cells).toEqual(bindRQ(rq459()).bound.cells)

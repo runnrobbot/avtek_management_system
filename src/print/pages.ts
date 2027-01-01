@@ -2,9 +2,9 @@ import { createElement } from 'react'
 import { DO_SPEC, JO_SPEC, RN_SPEC, RO_SPEC, RQ_SPEC, SQ_SPEC, type MTPrint, type PLPrint, type POPrint } from '@/forms/dto'
 import type { Bound } from '@/forms/GridForm'
 import type { Pdr } from '@/lib/types'
-import { gridPages, MT_ROWS, MTDoc, PL_ROWS, PLDoc, plainPage, type DocPage } from './Docs'
+import { gridPages, MT_ROWS, MTDoc, mtRowHeights, PL_ROWS, PLDoc, plainPage, plainZoom, plRowHeights, type DocPage } from './Docs'
 import { PDRDoc } from './PdrDoc'
-import { PODoc, poNotesUnits, poPageItems } from './PoDoc'
+import { PODoc, poPages } from './PoDoc'
 
 /* Kode form dan susunan halaman tiap dokumen. Dipakai dokumen sebenarnya (build.ts) dan halaman Preview Form (sample.ts),
    sehingga perubahan tampilan form otomatis sama di keduanya. */
@@ -27,6 +27,9 @@ const atBox = (ps: DocPage[]): DocPage[] => ps.map((p) => ({ ...p, codeAtBox: tr
 /** Bingkai luar form + kode form di pojok kiri bawah garis bingkai (RO, Pak Donny 22 Des). */
 const framed = (ps: DocPage[]): DocPage[] => atBox(ps).map((p) => ({ ...p, node: createElement('div', { style: { border: '1px solid #000', padding: '6px 8px' } }, p.node) }))
 const times = (n: number, f: (k: number, n: number) => DocPage) => Array.from({ length: Math.max(1, n) }, (_, k) => f(k, Math.max(1, n)))
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+/** Tinggi MT / Pick List tanpa baris item (px; diukur di Chrome, sedikit dilebihkan). */
+const MT_H = 310, PL_H = 400
 interface Grid { bound: Bound; pages: number }
 
 export const PAGES = {
@@ -36,8 +39,8 @@ export const PAGES = {
   ro: (b: Grid) => framed(gridPages(RO_SPEC, b.bound, b.pages)),
   rq: (b: Grid) => gridPages(RQ_SPEC, b.bound, b.pages),
   sq: (b: Grid) => gridPages(SQ_SPEC, b.bound, b.pages),
-  po: (d: POPrint) => { const parts = poPageItems(d.items, poNotesUnits(d.itemNotes)); return parts.map((items, k) => plainPage('PO', createElement(PODoc, { d, items, page: k, pages: parts.length }))) },
-  mt: (d: MTPrint) => atBox(times(Math.ceil(d.items.length / MT_ROWS), (page, pages) => plainPage('MT', createElement(MTDoc, { d, page, pages })))),
-  pl: (d: PLPrint) => atBox(times(Math.ceil(d.items.length / PL_ROWS), (page, pages) => plainPage('PL', createElement(PLDoc, { d, page, pages })))),
+  po: (d: POPrint) => { const { pages, zoom } = poPages(d); return pages.map((page) => plainPage('PO', createElement(PODoc, { d, page }), zoom)) },
+  mt: (d: MTPrint) => { const n = Math.ceil(d.items.length / MT_ROWS); const z = plainZoom(MT_H + sum(mtRowHeights(d)[0]), n); return atBox(times(n, (page, pages) => plainPage('MT', createElement(MTDoc, { d, page, pages }), z))) },
+  pl: (d: PLPrint) => { const n = Math.ceil(d.items.length / PL_ROWS); const z = plainZoom(PL_H + sum(plRowHeights(d)[0]), n); return atBox(times(n, (page, pages) => plainPage('PL', createElement(PLDoc, { d, page, pages }), z))) },
   pdr: (d: Pdr) => atBox([plainPage('PDR', createElement(PDRDoc, { d }))]),
 }

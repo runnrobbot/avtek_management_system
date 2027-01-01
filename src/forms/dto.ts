@@ -29,7 +29,7 @@ export function bindRN(p: RNPrint): { bound: Bound; pages: number } {
   if (!p.missing.length) c.J23 = 'NIL'
   ms.slice(0, 6).forEach((m, i) => { const row = 23 + (i % 3); const left = i < 3; const col = left ? { n: 'A', d: 'B', p: 'D', q: 'F' } : { n: 'I', d: 'J', p: 'M', q: 'P' }; if (p.missing.length) c[col.n + row] = String(i + 1); c[col.d + row] = m.desc; c[col.p + row] = m.pn; c[col.q + row] = m.qty })
   const rows = p.items.map((i, k) => ({ A: String(k + 1), B: i.desc, G: i.pn, K: i.sn, M: [i.qty ?? '', i.uom ?? ''].join(' ').trim(), O: i.conform ? '√' : '', P: i.conform ? '' : '√' }))
-  return { bound: { cells: c, items: rows, images: { recvSig: p.receivedSig } }, pages: Math.max(1, Math.ceil(rows.length / 5)) }
+  return { bound: { cells: c, items: rows, images: { recvSig: p.receivedSig } }, pages: 1 }
 }
 
 // ---------- DO · AT-031
@@ -46,7 +46,7 @@ export function bindDO(p: DOPrint): { bound: Bound; pages: number } {
   c.D31 = yesNo(!!p.docs['Certificate of Maintenance']); c.D32 = yesNo(!!p.docs['DGCA FORM 21-18']); c.D33 = yesNo(!!p.docs['FAA 8130-3']); c.D34 = yesNo(!!p.docs['C of C'])
   c.G31 = yesNo(!!p.docs['ATA 106']); c.G32 = yesNo(!!p.docs['Tear Down Report']); c.G33 = yesNo(!!p.docs['Strip report']);
   const rows = p.items.map((i, k) => ({ B: String(k + 1), C: i.desc, D: i.pn, E: i.sn, F: String(i.qty), G: i.uom, H: i.remarks }))
-  return { bound: { cells: c, items: rows, text: { 'TextBox 5': ['1.     No:', '        ' + p.no] }, overlays: { note: p.note?.trim() ? p.note.trim().split(/\r?\n/) : [] } }, pages: Math.max(1, Math.ceil(rows.length / 12)) }
+  return { bound: { cells: c, items: rows, text: { 'TextBox 5': ['1.     No:', '        ' + p.no] }, overlays: { note: p.note?.trim() ? p.note.trim().split(/\r?\n/) : [] } }, pages: 1 }
 }
 
 // ---------- JO · AT-009
@@ -94,7 +94,7 @@ export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   p.vendorLines.slice(0, 6).forEach((l, i) => { c['B' + (14 + i)] = l }); p.billLines.slice(0, 6).forEach((l, i) => { c['D' + (14 + i)] = l }); p.shipLines.slice(0, 6).forEach((l, i) => { c['H' + (14 + i)] = l })
   // paket = item utama + rincian berurutan di bawahnya; nomor Item No. hanya untuk item bukan-rincian
   let no = 0, lead = -1
-  const rows = p.items.map((i, k) => {
+  const rows: Record<string, string>[] = p.items.map((i, k) => {
     if (!i.detail || lead < 0) { lead = k; no++ }
     const L = p.items[lead]; const pkg = p.items[k + 1]?.detail || i.detail ? String(lead) : ''
     const b = (s: string) => (pkg && k === lead && s ? BOLD + s : s)
@@ -104,7 +104,7 @@ export function bindRO(p: ROPrint): { bound: Bound; pages: number } {
   // Notes item (Firman 22 Des): setelah satu baris kosong di bawah item terakhir, tiap notes satu baris tebal, digabung Full Description s.d. Remaks; tinggi baris mengikuti teks
   const blank = { A: '', B: '', C: '', D: '', E: '', F: '', G: '', H: '', I: '', _pkg: '' }
   const notes = (p.itemNotes ?? []).map((s) => s.trim()).filter(Boolean)
-  if (notes.length) rows.push(blank, ...notes.map((s) => ({ ...blank, B: BOLD + s, _wide: 'B:G' })))
+  if (notes.length) rows.push({ ...blank, _gap: '1' }, ...notes.map((s) => ({ ...blank, B: BOLD + s, _wide: 'B:G' })))
   return { bound: { cells: c, items: rows, overlays: { comments: p.commentLines } }, pages: 1 }
 }
 
@@ -142,7 +142,7 @@ function itemRows<T extends { section?: string; detail?: boolean }>(items: T[], 
     if (!sub) { lead = k; no++ }
     const pkg: Record<string, string> = sub || items[k + 1]?.detail ? { _pkg: String(lead) } : {}
     const p = price(items[lead])
-    if (i.section?.trim()) out.push({ C: BOLD + i.section.trim(), ...(sub ? { ...p, ...pkg } : {}) })
+    if (i.section?.trim()) out.push({ C: BOLD + i.section.trim(), _head: '1', ...(sub ? { ...p, ...pkg } : {}) })
     out.push({ B: sub ? '' : String(no), ...cell(i), ...p, ...pkg })
   })
   return out
@@ -161,7 +161,7 @@ export interface QuoteNotePrint { text: string; qty: number; uom: string; unitPr
     Qty / UOM / harga di kolomnya masing-masing (kosong bila tidak diisi). */
 const noteRows = (notes: QuoteNotePrint[] | undefined, qtyCol: string, uomCol: string, price: (i: QuoteNotePrint) => { H: string; I: string }): Record<string, string>[] => {
   const n = (notes ?? []).filter((x) => x.text.trim())
-  return n.length ? [{}, ...n.map((x) => ({ C: BOLD + x.text.trim(), ...(x.qty > 0 ? { [qtyCol]: String(x.qty) } : {}), ...(x.uom.trim() ? { [uomCol]: x.uom.trim() } : {}), ...(x.unitPrice > 0 ? price(x) : {}) }))] : []
+  return n.length ? [{ _gap: '1' }, ...n.map((x) => ({ C: BOLD + x.text.trim(), ...(x.qty > 0 ? { [qtyCol]: String(x.qty) } : {}), ...(x.uom.trim() ? { [uomCol]: x.uom.trim() } : {}), ...(x.unitPrice > 0 ? price(x) : {}) }))] : []
 }
 /** Narasi bebas: dicetak seperti diketik; judul berhuruf kapital semua dicetak tebal. */
 export const introLines = (s?: string) => {
@@ -175,7 +175,7 @@ const condLines = (p: { conditions: string[]; closing?: string }) => { const cl 
 const woLines = (p: { customerWo?: string; customerWoDate?: string }, fmt: Parameters<typeof fdate>[1]) =>
   p.customerWo?.trim() ? [`WO No. : ${p.customerWo.trim()}`, ...(p.customerWoDate ? [`Date : ${fdate(p.customerWoDate, fmt)}`] : [])] : []
 export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRate: number }) => { const sub = round2(p.items.reduce((n, i) => n + i.qty * i.unitPrice, 0)); const tax = round2(sub * p.taxRate / 100); return { sub, tax, grand: round2(sub + tax) } }
-export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], itemSpan: ['H', 'I'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, intro: { from: 'B21', to: 'J21', font: 13, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true }, custwo: { from: 'H70', to: 'I70', font: 13, grow: true, align: 'center' } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } },
+export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J54', 'B56:B60', 'I55:I57', 'C62'], itemSpan: ['H', 'I'], items: { first: 24, last: 54, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, intro: { from: 'B21', to: 'J21', font: 13, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true }, custwo: { from: 'H70', to: 'I70', font: 13, grow: true, align: 'center' } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } },
   // "Date :" (B62, kolom No. yang sempit) dan tanggal (C62) saling menimpa → satu teks di B62:D62
   merge: { B62: 'B62:D62' } }
 /** Perkiraan lebar teks KAPITAL (em) untuk Tahoma / Trebuchet MS, dengan sedikit cadangan. */

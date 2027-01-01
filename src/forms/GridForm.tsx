@@ -112,43 +112,62 @@ export function rowHeights(spec: Spec, bound: Bound, maxBottom?: number): number
   return rows
 }
 
-export type PartKind = 'only' | 'first' | 'mid' | 'last'
-export interface Part { kind: PartKind; lo: number; hi: number; pad?: number; fitBottom?: number }
+/** Semua form bertabel item: 10 baris per halaman, selalu tampil 10 (sisanya kosong); header dan footer lengkap di tiap halaman (Firman 1 Jan 2027). */
+export const ITEM_ROWS = 10
+/** Bagi baris per 10. head = baris yang tidak boleh terpisah dari baris sesudahnya (judul header); gap = baris kosong pemisah, dibuang bila jatuh di awal halaman. */
+export function chunkRows<T>(rows: T[], o: { head?: (r: T) => boolean; gap?: (r: T) => boolean } = {}): T[][] {
+  const out: T[][] = [[]]
+  rows.forEach((r, i) => {
+    let p = out[out.length - 1]
+    if (p.length === ITEM_ROWS || (p.length === ITEM_ROWS - 1 && i < rows.length - 1 && o.head?.(r))) out.push(p = [])
+    if (!p.length && out.length > 1 && o.gap?.(r)) return
+    p.push(r)
+  })
+  return out
+}
+/** Tinggi baris tiap halaman disamakan jumlahnya supaya letak footer sama di semua halaman. */
+export function evenRows(pages: number[][]): number[][] {
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0); const max = Math.max(...pages.map(sum))
+  return pages.map((p) => p.map((h) => h + (max - sum(p)) / p.length))
+}
+/** Ruang nomor halaman di tepi bawah kertas (px); tanpa nomor halaman cukup tepi yang tidak tercetak printer. */
+export const PAGE_NO_SPACE = 28
+const EDGE = 20
+/** Satu halaman form: baris itemnya, tinggi tiap baris (hanya bila lebih dari satu halaman), zoom, dan batas tinggi blok bawah. */
+export interface Part { rows: Record<string, string>[]; heights?: number[]; zoom: number; fitBottom?: number }
 const colLetter = (a: string) => a.replace(/\d+/g, '')
+/** Baris template untuk baris item ke-i dari n: baris terakhir memakai baris template terakhir (garis penutup tabel). */
+const templateRow = (i: number, n: number, f: number, l: number) => (i === n - 1 ? l : Math.min(f + i, Math.max(f, l - 1)))
 /** Estimasi tinggi tiap baris item (px, sebelum zoom): baris template atau jumlah baris teks terbungkus × tinggi huruf, mana yang lebih besar. */
-export function itemHeights(spec: Spec, bound: Bound): number[] {
-  const L = LAYOUTS[spec.key]; const f = spec.items!.first - L.area.r1, cap = spec.items!.last - L.area.r1 - f + 1
+export function itemHeights(spec: Spec, bound: Bound, rows = bound.items): number[] {
+  const L = LAYOUTS[spec.key]; const f = spec.items!.first - L.area.r1, l = spec.items!.last - L.area.r1
   const fs = (c: any) => (L.styles[c.s].sz || 11) * 96 / 72; const RH = rowHeights(spec, bound)
-  return bound.items.map((it, i) => {
-    const tr = spec.items!.styleRow ? spec.items!.styleRow - L.area.r1 : f + Math.min(i, cap - 1); let h = RH[tr]
+  return rows.map((it, i) => {
+    const tr = spec.items!.styleRow ? spec.items!.styleRow - L.area.r1 : templateRow(i, rows.length, f, l); let h = RH[tr]
     const wd = it._wide ? it._wide.split(':').map(colN) : null
-    L.cells.filter((c: any) => c.r === tr).forEach((c: any) => { const txt = (it[colLetter(c.a)] || '').replace('\u0001', ' ').replace(BOLD, ''); if (!txt) return; const px = fs(c); const span = wd && colN(colLetter(c.a)) === wd[0] ? wd[1] - wd[0] + 1 : c.cs; const w = L.cols.slice(c.c, c.c + span).reduce((x: number, y: number) => x + y, 0) - 8; const cpl = Math.max(4, Math.floor(w / (px * 0.6))); const lines = txt.split('\n').reduce((n: number, s: string) => n + Math.max(1, Math.ceil(s.length / cpl)), 0); h = Math.max(h, lines * px * 1.22 + 3) })
+    L.cells.filter((c: any) => c.r === tr).forEach((c: any) => { const txt = (it[colLetter(c.a)] || '').replace('\u0001', ' ').replace(BOLD, ''); if (!txt || spec.fit?.includes(c.a)) return; const px = fs(c); const span = wd && colN(colLetter(c.a)) === wd[0] ? wd[1] - wd[0] + 1 : c.cs; const w = L.cols.slice(c.c, c.c + span).reduce((x: number, y: number) => x + y, 0) - 8; const cpl = Math.max(4, Math.floor(w / (px * 0.64))); const lines = txt.split('\n').reduce((n: number, s: string) => n + Math.max(1, Math.ceil(s.length / cpl)), 0); h = Math.max(h, lines * px * 1.22 + 3) })
     return h
   })
 }
-/** Pemisahan halaman eksplisit untuk form "grow" (PO, RO, RQ). Header tabel diulang tiap halaman; blok bawah (total, tanda tangan) selalu utuh di halaman terakhir. */
-export function paginateGrow(spec: Spec, bound: Bound, zoom: number): Part[] {
-  const L = LAYOUTS[spec.key]; const r1 = L.area.r1; const f = spec.items!.first - r1, l = spec.items!.last - r1, cap = l - f + 1
-  const hS = spec.head![0] - r1, hE = spec.head![1] - r1
-  const RH = rowHeights(spec, bound)
-  const sum = (a: number, b: number) => RH.slice(a, b).reduce((x: number, y: number) => x + y, 0)
-  const Ht = sum(0, hS), Hh = sum(hS, hE + 1), Hb = sum(l + 1, RH.length)
-  const m = L.margins; const A = ((11.69 - (m.top || 0) - (m.bottom || 0)) * 96 / zoom) * 0.97
-  const h = itemHeights(spec, bound); const n = h.length
-  const rowL = RH[l]; const core = Ht + Hh + h.reduce((x, y) => x + y, 0) + Hb       // tanpa baris kosong
-  if (core <= A) return [{ kind: 'only', lo: 0, hi: n, pad: Math.max(0, Math.min(cap - n, Math.floor((A - core) / rowL))) }]
-  // Selisih kecil karena catatan panjang: rapatkan huruf catatan (≥ OV_MIN) agar tetap satu halaman.
-  const fitBottom = A - Ht - Hh - h.reduce((x, y) => x + y, 0)
-  const RF = rowHeights(spec, bound, fitBottom)
-  if (RF.slice(l + 1).reduce((x, y) => x + y, 0) <= fitBottom + 0.5) return [{ kind: 'only', lo: 0, hi: n, pad: 0, fitBottom }]
-  // Isi halaman secara berurutan (halaman 1 membawa blok atas); halaman terakhir harus memuat blok bawah utuh.
-  const parts: Part[] = []; let i = 0, first = true, used = 0
-  while (i < n) { used = (first ? Ht : 0) + Hh; const lo = i; while (i < n && (i === lo || used + h[i] <= A)) { used += h[i]; i++ } parts.push({ kind: first ? 'first' : 'mid', lo, hi: i }); first = false }
-  const lastP = parts[parts.length - 1]
-  if (used + Hb <= A) lastP.kind = 'last'
-  else if (lastP.hi - lastP.lo > 1) { lastP.hi -= 1; parts.push({ kind: 'last', lo: lastP.hi, hi: n }) }      // pindahkan satu item agar total tidak sendirian
-  else parts.push({ kind: 'last', lo: n, hi: n })
-  return parts
+/** Halaman form bertabel item: 10 baris per halaman dengan header dan footer lengkap. Bila teks panjang membuat satu halaman tidak muat di A4,
+    catatan dirapatkan dulu (huruf ≥ OV_MIN), lalu seluruh form dikecilkan; zoom sama di semua halaman. */
+export function paginate(spec: Spec, bound: Bound): Part[] {
+  const L = LAYOUTS[spec.key]; const r1 = L.area.r1; const f = spec.items!.first - r1, l = spec.items!.last - r1
+  const grow = spec.items!.mode === 'grow'
+  const pages = chunkRows(bound.items, { head: (r) => !!r._head, gap: (r) => !!r._gap }).map((p) => [...p, ...Array.from({ length: ITEM_ROWS - p.length }, () => ({}))])
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+  const heights = evenRows(pages.map((p) => itemHeights(spec, bound, p)))
+  const RH = rowHeights(spec, bound); const fixed = sum(RH.slice(0, f)) + sum(heights[0]); let bottom = sum(RH.slice(l + 1))
+  const m = marginsOf(spec.key); let zoom = pageZoom(spec.key, !grow)
+  const code = ['RN', 'DO', 'RO'].includes(spec.key) ? Math.max(0, 16 - (spec.codeUp ?? 0)) + (spec.key === 'RO' ? 14 : 0) : 0   // teks "Form AT-xxx" dan bingkai RO
+  const avail = ((11.69 - m.top - m.bottom) * 96 - code - Math.max(0, (pages.length > 1 ? PAGE_NO_SPACE : EDGE) - m.bottom * 96)) * (grow ? 0.97 : 1)
+  let fitBottom: number | undefined
+  if ((fixed + bottom) * zoom > avail) {
+    const room = avail / zoom - fixed; const fitted = sum(rowHeights(spec, bound, room).slice(l + 1))
+    if (fitted < bottom) { fitBottom = room; bottom = fitted }
+    zoom = Math.min(zoom, Math.floor((avail / (fixed + bottom)) * 1000) / 1000)
+  }
+  return pages.map((rows, k) => ({ rows, zoom, fitBottom, heights: pages.length > 1 ? heights[k] : undefined }))
 }
 
 export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound: Bound; itemsChunk?: Record<string, string>[]; part?: Part }) {
@@ -169,13 +188,9 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   })
   cells.forEach((c: any) => { byRC[c.r + ',' + c.c] = c; for (let i = 0; i < c.rs; i++) for (let j = 0; j < c.cs; j++) if (i || j) covered.add(c.r + i + ',' + (c.c + j)) })
   const ncols = L.cols.length
-  const all = itemsChunk ?? bound.items
-  const f = spec.items ? spec.items.first - r1 : -1, l = spec.items ? spec.items.last - r1 : -1, cap = l - f + 1
-  const grow = spec.items?.mode === 'grow'
-  const p: Part = part ?? { kind: 'only', lo: 0, hi: all.length }
-  const showTop = p.kind === 'only' || p.kind === 'first', showBottom = p.kind === 'only' || p.kind === 'last'
-  const shown = grow ? all.slice(p.lo, p.hi) : all
-  const count = spec.items ? (grow ? shown.length + (p.kind === 'only' ? (p.pad ?? Math.max(0, cap - shown.length)) : 0) : cap) : 0
+  const f = spec.items ? spec.items.first - r1 : -1, l = spec.items ? spec.items.last - r1 : -1
+  const shown = part?.rows ?? itemsChunk ?? bound.items
+  const count = Math.max(ITEM_ROWS, shown.length)
   const hStart = spec.head ? spec.head[0] - r1 : f, hEnd = spec.head ? spec.head[1] - r1 : f - 1
   // harga paket: baris item berurutan dengan _pkg sama digabung (rowSpan) pada kolom itemSpan, per halaman
   const spanOf: Record<number, number> = {}; const spanHidden = new Set<number>()
@@ -194,7 +209,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
     return c.t ?? ''
   }
   const row = (tr: number, key: string, itemIdx?: number) => (
-    <tr key={key} style={{ height: RH[tr] }}>
+    <tr key={key} style={{ height: (itemIdx !== undefined ? part?.heights?.[itemIdx] : undefined) ?? RH[tr] }}>
       {Array.from({ length: ncols }, (_, ci) => ci).filter((ci) => !covered.has(tr + ',' + ci)).map((ci) => {
         const c = byRC[tr + ',' + ci]
         if (!c) return <td key={'e' + ci} style={{ padding: 0 }} />
@@ -281,9 +296,9 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
   if (!spec.items) return <div style={{ position: 'relative', width: L.widthPx, color: '#000' }}>{tbl(<tbody>{rowsOf(0, L.rows.length, 'r')}</tbody>, 'one')}{decor}{overlays}{pics}</div>
   return (
     <div style={{ width: L.widthPx, color: '#000' }}>
-      {showTop && <div style={{ position: 'relative' }}>{tbl(<tbody>{rowsOf(0, hStart, 'r')}</tbody>, 'top')}{decor}{overlayNode(true)}</div>}
-      {tbl(<><thead>{rowsOf(hStart, hEnd + 1, 'h')}</thead><tbody>{Array.from({ length: count }, (_, i) => row(spec.items!.styleRow ? spec.items!.styleRow - r1 : f + Math.min(i, cap - 1), 'i' + i, i))}</tbody></>, 'items')}
-      {showBottom && <div style={{ position: 'relative' }} data-part="bottom">{tbl(<tbody>{rowsOf(l + 1, L.rows.length, 'b')}</tbody>, 'bottom')}{overlays}{pics}</div>}
+      <div style={{ position: 'relative' }}>{tbl(<tbody>{rowsOf(0, hStart, 'r')}</tbody>, 'top')}{decor}{overlayNode(true)}</div>
+      {tbl(<><thead>{rowsOf(hStart, hEnd + 1, 'h')}</thead><tbody>{Array.from({ length: count }, (_, i) => row(spec.items!.styleRow ? spec.items!.styleRow - r1 : templateRow(i, count, f, l), 'i' + i, i))}</tbody></>, 'items')}
+      <div style={{ position: 'relative' }} data-part="bottom">{tbl(<tbody>{rowsOf(l + 1, L.rows.length, 'b')}</tbody>, 'bottom')}{overlays}{pics}</div>
     </div>
   )
 }
