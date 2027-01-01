@@ -1,3 +1,4 @@
+import { HiddenPrice } from './HiddenPrice'
 import { Field } from '@/components/ui/primitives'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { cx, fmtMoney } from '@/lib/format'
@@ -51,12 +52,12 @@ export function PoCostFields({ value, onChange, sub, cur, suffix = '', vatHint =
 }
 
 /** Ringkasan total PO di layar: Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → Grand Total. */
-export function PoTotalsList({ t, cur, vatRate, discPct, className }: { t: ReturnType<typeof poTotals>; cur: string; vatRate: number; discPct?: number | null; className?: string }) {
+export function PoTotalsList({ t, cur, vatRate, discPct, className, hidden }: { /** nominal digelapkan (Store, 0155) */ hidden?: boolean; t: ReturnType<typeof poTotals>; cur: string; vatRate: number; discPct?: number | null; className?: string }) {
   return (
     <dl className={cx('ml-auto w-full max-w-xs space-y-1 text-[13px]', className)}>
       {poTotalRows(t, vatRate, discPct, { vatAlways: true }).map(([k, v], i) =>
-        <div key={k} className={cx('flex justify-between', i === 1 && 'text-ink-500')}><dt>{k}</dt><dd className="tabular">{i === 1 && v ? `− ${fmtMoney(v, cur)}` : fmtMoney(v, cur)}</dd></div>)}
-      <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{fmtMoney(t.total, cur)}</dd></div>
+        <div key={k} className={cx('flex justify-between', i === 1 && 'text-ink-500')}><dt>{k}</dt><dd className="tabular">{hidden ? <HiddenPrice /> : i === 1 && v ? `− ${fmtMoney(v, cur)}` : fmtMoney(v, cur)}</dd></div>)}
+      <div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd className="tabular">{hidden ? <HiddenPrice /> : fmtMoney(t.total, cur)}</dd></div>
     </dl>
   )
 }

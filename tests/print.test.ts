@@ -5,7 +5,7 @@ import { PDRDoc } from '@/print/PdrDoc'
 import type { Pdr } from '@/lib/types'
 import { bindDO, bindRN, RN_SPEC, RQ_SPEC, bindRQ, SQ_SPEC, bindSQ, type POPrint, type SQPrint } from '@/forms/dto'
 import { PODoc, poNotesUnits, poPageItems, poBlankRows } from '@/print/PoDoc'
-import { BOLD, GridForm, paginateGrow, pageZoom } from '@/forms/GridForm'
+import { BOLD, GridForm, MASK, paginateGrow, pageZoom } from '@/forms/GridForm'
 import { bindRO, RO_SPEC } from '@/forms/dto'
 import { LAYOUTS } from '@/forms/layoutPatch'
 import { LAYOUTS as RAW } from '@/forms/layouts'
@@ -33,6 +33,14 @@ describe('Konversi mata uang cetak', () => {
   it('cetak RO memakai mata uang dokumen (bukan selalu IDR); SQ USD tampil 2 desimal', () => {
     const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: 'USD', items: [{ desc: 'A', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 1611.23 }], commentLines: [], discount: 0, vatRate: 0 })
     expect(r.bound.cells.I41.startsWith('USD')).toBe(true)
+  })
+  it('RO & PO untuk Store (0155): sel harga, total, dan mata uang hitam tanpa angka; sel lain tetap', () => {
+    const r = bindRO({ signerName: 'X', signerTitle: 'Director', no: 'RO.001', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: MASK, items: [{ desc: 'AKTUATOR', pn: 'P', sn: '', qty: 2, uom: 'EA', remarks: '', price: 777 }], commentLines: [], discount: 0, vatRate: 11 })
+    const h = renderToStaticMarkup(createElement(GridForm, { spec: RO_SPEC, bound: r.bound, itemsChunk: r.bound.items }))
+    expect(h.match(/background:#000/g)?.length).toBe(7); expect(h).not.toMatch(/777|1[.,]554|IDR/); expect(h).toContain('AKTUATOR')
+    const d = { no: 'PO.1', date: '2026-01-01', ref: '', vendorLines: ['V'], billLines: [], shipLines: [], attn: '', buyer: '', shipVia: '', method: '', terms: '', fob: '', cur: MASK, items: [{ desc: 'SEAL', pn: 'P', qty: 2, uom: 'EA', cond: 'NE', lead: '', price: 777 }], internalRef: '', commentLines: [], externalRef: '', disc: 0, vatRate: 11, shipping: 0, bank: 0, misc: 0, docs: [], signerName: '', signerTitle: '' }
+    const p = renderToStaticMarkup(createElement(PODoc, { d, items: d.items, page: 0, pages: 1 }))
+    expect(p.match(/background:#000/g)?.length).toBe(9); expect(p).not.toMatch(/777|1[.,]554|USD|IDR/); expect(p).toContain('SEAL')
   })
   it('RQ/SQ harga paket (0147): rincian tanpa nomor, Unit Price + Total digabung setinggi paket (termasuk baris judul), total hanya item utama', () => {
     const base = { no: 'Q.1', date: '2026-12-31', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: [], attention: '', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'IDR', conditions: [], taxRate: 11 }

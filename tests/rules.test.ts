@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mtBalance, mtItemState, parseCsv, poOutstanding, poTotalRows, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm, vendorLines } from '@/lib/rules'
-import { canDo, canRead, READ } from '@/lib/roles'
+import { mtBalance, mtItemState, NO_PRICE_COLS, parseCsv, poOutstanding, poTotalRows, poTotals, purchaseNeed, quoteTotals, returnable, roTotals, searchTerm, vendorLines } from '@/lib/rules'
+import { canDo, canRead, hidePrice, READ } from '@/lib/roles'
 import type { MtItem } from '@/lib/types'
 
 const item = (p: Partial<MtItem>): MtItem => ({ id: 'i', mt_id: 'm', line_no: 1, part_number_id: 'p', pn: 'X', description: 'X', alt_pn: '', sn: '', uom: 'EA', qty_request: 10, qty_available: null, qty_issued: 0, qty_returned: 0, qty_ordered: 0, qty_received: 0, supplier: '', remarks: '', pn_status: 'OK', pn_request_id: null, ...p })
@@ -67,7 +67,11 @@ describe('matriks role (cermin RLS)', () => {
     expect(canRead('production', 'po')).toBe(false)
     expect(READ.stock).toEqual(['store', 'purchasing', 'maintenance_manager'])
     expect(canRead('production', 'mt')).toBe(true); expect(canRead('production', 'pl')).toBe(true); expect(canRead('production', 'us')).toBe(false)
-    expect(canRead('store', 'po')).toBe(false); expect(canRead('store', 'quotation')).toBe(false)   // Store tidak melihat harga Sales & Purchasing
+    // Store melihat PO & RO tanpa harga (0155); Dashboard Exim berisi biaya, tetap tertutup walau saklar PO aktif
+    expect(canRead('store', 'po')).toBe(true); expect(canRead('store', 'ro')).toBe(true); expect(canRead('store', 'quotation')).toBe(false)
+    expect(hidePrice('store')).toBe(true); expect(hidePrice('purchasing')).toBe(false); expect(hidePrice('maintenance_manager')).toBe(false)
+    expect(canRead('store', 'exim', { po: true })).toBe(false); expect(canRead('purchasing', 'exim', { po: true })).toBe(true); expect(canRead('purchasing', 'exim', { po: false })).toBe(false)
+    expect(Object.values(NO_PRICE_COLS).join(',')).not.toMatch(/price|currency|rate\b(?<!vat_rate)|cost|fee|charges|discount|disc_pct|amount/)
     expect(canRead(null, 'mt')).toBe(false)
     // peta akses dari server (saklar MM) mengalahkan matriks bawaan; admin & halaman umum tidak terpengaruh
     expect(canRead('production', 'po', { po: true })).toBe(true)

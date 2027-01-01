@@ -3,7 +3,8 @@ import { mayRead, must } from '@/services/db'
 import { bindDO, bindJO, bindRN, bindRO, bindRQ, bindSQ, DO_DOCS, type MTPrint, type PLPrint, type POPrint, type RQPrint } from '@/forms/dto'
 import { convert, printCurrency, rateLine } from '@/lib/currency'
 import { mtRequirementText } from '@/lib/types'
-import { customerLines, poChargesOf } from '@/lib/rules'
+import { customerLines, NO_PRICE_COLS, poChargesOf } from '@/lib/rules'
+import { MASK } from '@/forms/GridForm'
 import { orNill, orUnk } from '@/lib/format'
 import { quoteNo, quoteNotes } from '@/lib/quotation'
 import type { Pdr, DeliveryOrder, DoItem, JobOrder, MaterialTicket, MtItem, PickList, PickListItem, PoItem, PurchaseOrder, Quotation, QuotationItem, QuotationRevision, ReceivingNotice, RepairOrder, RnItem, RoItem } from '@/lib/types'
@@ -15,8 +16,11 @@ export type { DocKind } from './pages'
 const file = (code: string, no: string) => `${code}_${no}`.replace(/[^\w.-]+/g, '_')
 const lines = (s: string) => s.split('\n').map((x) => x.trimEnd()).filter((x, i, a) => x || i < a.length - 1)
 const NO_JO = 'Nomor JO tidak ikut tercetak karena divisi Anda tidak memiliki akses ke Job Order.'
+const NO_PRICE = 'Harga, total, dan mata uang digelapkan untuk role Store.'
+/** Mata uang semu untuk dokumen tanpa harga: seluruh sel nominal dicetak hitam. */
+const MASKED: ReturnType<typeof printCurrency> = { ...printCurrency('IDR', null, null), cur: MASK }
 const one = async <T,>(table: string, id: string, select = '*') => must<T>(sb().from(table).select(select).eq('id', id).single())
-const many = async <T,>(table: string, col: string, id: string) => must<T[]>(sb().from(table).select('*').eq(col, id).order('line_no'))
+const many = async <T,>(table: string, col: string, id: string, select = '*') => must<T[]>(sb().from(table).select(select).eq(col, id).order('line_no'))
 
 /** Tanda tangan digital pemegang akun (diatur di halaman Profil). */
 async function personSig(id: string | null | undefined): Promise<string | null> {
@@ -32,7 +36,8 @@ async function personName(id: string | null | undefined): Promise<string> {
   return p ? p.full_name || p.email : ''
 }
 
-export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
+/** noPrice: PO/RO tanpa harga (Store, 0155); kolom harga tidak ikut diambil. */
+export async function buildDoc(kind: DocKind, id: string, noPrice = false): Promise<DocBuild> {
   switch (kind) {
     case 'rn': {
       const r = await one<ReceivingNotice>('receiving_notices', id); const it = await many<RnItem>('rn_items', 'rn_id', id)
@@ -55,26 +60,26 @@ export async function buildDoc(kind: DocKind, id: string): Promise<DocBuild> {
       return { title: `Job Order ${j.jo_no}`, code: printCode('jo'), fileName: file('AT-009', j.jo_no), pages: PAGES.jo(b) }
     }
     case 'po': {
-      const o = await one<PurchaseOrder>('purchase_orders', id); const it = await many<PoItem>('po_items', 'po_id', id)
-      const pc = printCurrency(o.currency, o.print_currency, o.fx_rate, o.print_fx_rate)
+      const o = await one<PurchaseOrder>('purchase_orders', id, noPrice ? NO_PRICE_COLS.po : '*'); const it = await many<PoItem>('po_items', 'po_id', id, noPrice ? NO_PRICE_COLS.po_items : '*')
+      const pc = noPrice ? MASKED : printCurrency(o.currency, o.print_currency, o.fx_rate, o.print_fx_rate)
       // harga satuan dikonversi tanpa pembulatan 2 desimal (harga PO sampai 4 desimal)
       const unit = (n: number) => (pc.converted ? Math.round(n * pc.factor * 10000) / 10000 : n)
       const d: POPrint = { no: o.no, date: o.po_date, ref: o.reference, vendorLines: o.vendor_lines.length ? o.vendor_lines : [o.vendor_name], billLines: o.bill_lines ?? [], shipLines: o.ship_lines ?? [], attn: o.ship_attn ?? '',
         buyer: o.buyer, shipVia: o.ship_via, method: o.method, terms: o.terms, fob: o.fob, cur: pc.cur,
-        items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, remarks: i.remarks ?? '', pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: unit(i.unit_price) })),
+        items: it.map((i) => ({ desc: i.vendor_name && i.vendor_name !== o.vendor_name ? `${i.description} — Vendor: ${i.vendor_name}` : i.description, remarks: i.remarks ?? '', pn: i.pn, qty: i.qty, uom: i.uom, cond: i.condition, lead: i.lead_time, price: unit(i.unit_price ?? 0) })),
         internalRef: o.internal_ref, commentLines: [...lines(o.comments), ...(pc.converted ? [rateLine(pc)] : [])], externalRef: o.external_ref ?? '',
-        disc: convert(o.other_amount, pc), discPct: poChargesOf(o).discPct, vatRate: o.vat_rate, shipping: convert(o.shipping_cost ?? 0, pc), bank: convert(o.bank_fee ?? 0, pc), misc: convert(o.misc_charges ?? 0, pc),
+        disc: convert(o.other_amount ?? 0, pc), discPct: poChargesOf(o).discPct, vatRate: o.vat_rate, shipping: convert(o.shipping_cost ?? 0, pc), bank: convert(o.bank_fee ?? 0, pc), misc: convert(o.misc_charges ?? 0, pc),
         docs: o.delivery_docs ?? [], signerName: o.signer_name || 'Harjady Halim', signerTitle: o.signer_title || 'Director', itemNotes: o.item_notes ?? [] }
       return { title: `Purchase Order ${o.no}`, code: FORM_CODE.po, fileName: file('AT-069', o.no), draft: o.status === 'Cancelled',
         pages: PAGES.po(d),
-        note: `Grand Total = (Sub Total − Disc) + ${o.vat_rate > 0 ? 'Vat + ' : ''}Shipping Cost + Bank fee + Misc Charge.${pc.converted ? ` Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''}` }
+        note: noPrice ? NO_PRICE : `Grand Total = (Sub Total − Disc) + ${o.vat_rate > 0 ? 'Vat + ' : ''}Shipping Cost + Bank fee + Misc Charge.${pc.converted ? ` Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : ''}` }
     }
     case 'ro': {
-      const r = await one<RepairOrder>('repair_orders', id); const it = await many<RoItem>('ro_items', 'ro_id', id)
-      const pc = printCurrency(r.currency || 'IDR', r.print_currency, r.fx_rate, r.print_fx_rate)
+      const r = await one<RepairOrder>('repair_orders', id, noPrice ? NO_PRICE_COLS.ro : '*'); const it = await many<RoItem>('ro_items', 'ro_id', id, noPrice ? NO_PRICE_COLS.ro_items : '*')
+      const pc = noPrice ? MASKED : printCurrency(r.currency || 'IDR', r.print_currency, r.fx_rate, r.print_fx_rate)
       const b = bindRO({ signerName: r.signer_name || 'Harjady Halim', signerTitle: r.signer_title || 'Director', no: r.no, date: r.ro_date, ref: r.reference, vendorLines: r.vendor_lines.length ? r.vendor_lines : [r.vendor_name], billLines: r.bill_lines, shipLines: r.ship_lines, buyer: r.buyer, shipVia: r.ship_via, method: r.method, terms: r.terms, fob: r.fob, cur: pc.cur,
-        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: convert(i.unit_price, pc), detail: !!i.package_detail })), commentLines: [...r.comments.filter(Boolean), ...(pc.converted ? [rateLine(pc)] : [])], discount: convert(r.discount, pc), discPct: r.disc_pct ?? null, vatRate: r.vat_rate, itemNotes: Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : [] })
-      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: PAGES.ro(b), note: pc.converted ? `Discount mengurangi total sebelum PPN. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Discount mengurangi total sebelum PPN.' }
+        items: it.map((i) => ({ desc: i.description, pn: i.pn, sn: i.sn, qty: i.qty, uom: i.uom, remarks: i.remarks, price: convert(i.unit_price ?? 0, pc), detail: !!i.package_detail })), commentLines: [...r.comments.filter(Boolean), ...(pc.converted ? [rateLine(pc)] : [])], discount: convert(r.discount ?? 0, pc), discPct: r.disc_pct ?? null, vatRate: r.vat_rate, itemNotes: Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : [] })
+      return { title: `Repair Order ${r.no}`, code: FORM_CODE.ro, fileName: file('AT-107', r.no), pages: PAGES.ro(b), note: noPrice ? NO_PRICE : pc.converted ? `Discount mengurangi total sebelum PPN. Harga dikonversi ke ${pc.cur} dengan kurs dokumen.` : 'Discount mengurangi total sebelum PPN.' }
     }
     case 'rq': case 'sq': {
       // "<id>@<rev>" = arsip isi sebelum revisi (quotation_revisions); tanpa "@" = isi terkini

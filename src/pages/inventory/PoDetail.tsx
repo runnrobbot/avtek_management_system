@@ -6,9 +6,10 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useAction, useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { must, rpc } from '@/services/db'
-import { canDo } from '@/lib/roles'
+import { canDo, hidePrice } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtPrice, fmtQty } from '@/lib/format'
-import { poChargesOf, poOutstanding, poTotals } from '@/lib/rules'
+import { NO_PRICE_COLS, poChargesOf, poOutstanding, poTotals } from '@/lib/rules'
+import { HiddenPrice } from '@/components/HiddenPrice'
 import { PoTotalsList } from '@/components/PoCostFields'
 import { PO_DOCS } from '@/forms/dto'
 import type { PoItem, PurchaseOrder, ReceivingNotice, RnItem } from '@/lib/types'
@@ -25,17 +26,17 @@ import { ItemNotesView } from '@/components/ItemNotesField'
 import { PrintButton } from '@/print/PrintPreview'
 
 type PoLine = PoItem & { material_tickets: { no: string } | null }
-async function load(id: string) {
-  const o = await must<PurchaseOrder>(sb().from('purchase_orders').select('*').eq('id', id).single())
-  const items = await must<PoLine[]>(sb().from('po_items').select('*, material_tickets(no)').eq('po_id', id).order('line_no'))
+async function load(id: string, noPrice: boolean) {
+  const o = await must<PurchaseOrder>(sb().from('purchase_orders').select(noPrice ? NO_PRICE_COLS.po : '*').eq('id', id).single())
+  const items = await must<PoLine[]>(sb().from('po_items').select(`${noPrice ? NO_PRICE_COLS.po_items : '*'}, material_tickets(no)`).eq('po_id', id).order('line_no'))
   const rnItems = items.length ? await must<RnItem[]>(sb().from('rn_items').select('*').in('po_item_id', items.map((i) => i.id))) : []
   const rns = rnItems.length ? await must<ReceivingNotice[]>(sb().from('receiving_notices').select('*').in('id', [...new Set(rnItems.map((r) => r.rn_id))]).order('created_at')) : []
   return { o, items, rnItems, rns }
 }
 
 export default function PoDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const act = useAction()
-  const { data, error, loading, reload } = useAsync(() => load(id), [id])
+  const { id = '' } = useParams(); const nav = useNavigate(); const toast = useToast(); const { role } = useAuth(); const noPrice = hidePrice(role); const act = useAction()
+  const { data, error, loading, reload } = useAsync(() => load(id, noPrice), [id, noPrice])
   const [cancel, setCancel] = useState(false)
   if (loading && !data) return <Spinner />
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('PO tidak ditemukan.')} retry={reload} /></PageBody>
@@ -50,8 +51,8 @@ export default function PoDetail() {
     { key: 'mt', header: 'Ref MT', cell: (i) => i.mt_id ? <Link className="font-mono text-[12px] text-brand-600 hover:underline" to={`/mt/${i.mt_id}`}>{i.material_tickets?.no}</Link> : <span className="text-ink-400">tanpa MT</span> },
     { key: 'qty', header: 'Qty', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'cond', header: 'Cond / lead', cell: (i) => `${i.condition} · ${i.lead_time || '-'}` },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => fmtPrice(i.unit_price, o.currency) },
-    { key: 'amt', header: 'Amount', align: 'right', cell: (i) => fmtMoney(i.qty * i.unit_price, o.currency) },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => noPrice ? <HiddenPrice /> : fmtPrice(i.unit_price, o.currency) },
+    { key: 'amt', header: 'Amount', align: 'right', cell: (i) => noPrice ? <HiddenPrice /> : fmtMoney(i.qty * i.unit_price, o.currency) },
     { key: 'rcv', header: 'Accepted', align: 'right', cell: (i) => fmtQty(i.qty_received) },
     { key: 'out', header: 'Outstanding', align: 'right', cell: (i) => <b>{fmtQty(poOutstanding(i, rnItems))}</b> },
   ]
@@ -71,28 +72,28 @@ export default function PoDetail() {
           <KVGrid>
             <KV k="PO #" v={o.no} mono /><KV k="Date" v={fmtDate(o.po_date)} /><KV k="Reff" v={o.reference} /><KV k="Vendor" v={o.vendor_lines.length ? <span className="whitespace-pre-line">{o.vendor_lines.join('\n')}</span> : o.vendor_name} />
             <KV k="Buyer" v={o.buyer} /><KV k="Ship via" v={<span className="whitespace-pre-line">{o.ship_via}</span>} /><KV k="Method" v={o.method} /><KV k="Terms / FOB" v={`${o.terms || '-'} / ${o.fob || '-'}`} />
-            <KV k="Internal REF" v={o.internal_ref} mono /><KV k="Currency" v={o.currency} />{o.internal_note && <KV k="Catatan internal (tidak dicetak)" v={o.internal_note} />}
+            <KV k="Internal REF" v={o.internal_ref} mono /><KV k="Currency" v={noPrice ? <HiddenPrice /> : o.currency} />{o.internal_note && <KV k="Catatan internal (tidak dicetak)" v={o.internal_note} />}
           </KVGrid>
           {o.comments && <div className="mt-4 rounded-lg bg-ink-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Comments or Special Instruction</p><p className="mt-1 whitespace-pre-line font-mono text-[12.5px]">{o.comments}</p></div>}
         </Card>
         <Card title="Item & outstanding" pad={false}>
           <DataTable columns={cols} rows={items} />
           <ItemNotesView notes={o.item_notes ?? []} />
-          <PoTotalsList t={tot} cur={o.currency} vatRate={Number(o.vat_rate)} discPct={poChargesOf(o).discPct} className="px-4 py-3" />
+          <PoTotalsList hidden={noPrice} t={tot} cur={o.currency} vatRate={Number(o.vat_rate)} discPct={poChargesOf(o).discPct} className="px-4 py-3" />
         </Card>
-        <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} printRate={o.print_fx_rate} total={tot.total} canEdit={false} onSaved={reload} />
+        {!noPrice && <CurrencyPanel doc="po" id={o.id} currency={o.currency} printCur={o.print_currency} rate={o.fx_rate} printRate={o.print_fx_rate} total={tot.total} canEdit={false} onSaved={reload} />}
         <PrintFieldsPanel subtitle="Tercetak pada AT-069. Ubah lewat tombol Edit PO." canEdit={false} onSaved={reload}
           fields={[{ key: 'bill_lines', label: '(5) Bill To (per baris)', type: 'lines' }, { key: 'ship_lines', label: '(6) Ship To (per baris)', type: 'lines', hint: 'Baris email (terakhir) dicetak setelah Attn.' },
             { key: 'ship_attn', label: 'Attn — Ship To' }, { key: 'external_ref', label: 'External Ref', type: 'area' },
             { key: 'delivery_docs', label: '(28) Dokumen yang wajib disertakan vendor', type: 'checks', options: PO_DOCS },
             { key: 'signer_name', label: '(29) Authorized Signature — nama' }, { key: 'signer_title', label: '(29) Jabatan' }]}
           values={o} save={(v) => ({ fn: 'po_ro_set_print_fields', args: { p_doc: 'po', p_id: o.id, p: v } })} />
-        <EximPanel doc="po" id={o.id} />
-        <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={false} />
+        {!noPrice && <><EximPanel doc="po" id={o.id} />
+        <CostPanel doc="po" id={o.id} currency={o.currency} rate={o.cost_fx_rate} otherCosts={o.other_costs ?? []} stamp={o} canEdit={false} /></>}
         <Card title="Receiving Notice" pad={false}>
           {rns.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada penerimaan.</p> : <ul className="divide-y divide-ink-100">{rns.map((r) => <li key={r.id}><Link to={`/receiving/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><DocNo>{r.no}</DocNo><Badge>{r.status}</Badge><span className="ml-auto text-xs text-ink-500">{fmtDate(r.rn_date)}</span></Link></li>)}</ul>}
         </Card>
-        <AttachmentsPanel docType="po" docId={o.id} canUpload={canDo(role, 'po.create')} />
+        {!noPrice && <AttachmentsPanel docType="po" docId={o.id} canUpload={canDo(role, 'po.create')} />}
         <AuditTrail docType="po" docId={o.id} />
       </PageBody>
       <ConfirmDialog open={cancel} title="Batalkan PO" tone="danger" busy={act.busy} note={{ label: 'Alasan pembatalan', required: true }} onClose={() => setCancel(false)} onConfirm={(r) => void run(() => rpc('po_cancel', { p_id: o.id, p_reason: r }), 'PO dibatalkan; qty dipesan pada MT dikembalikan.')}>

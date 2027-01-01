@@ -53,7 +53,10 @@ function css(st: Record<string, any>): CSSProperties {
 }
 /** Penanda teks tebal di awal baris (judul catatan, judul kelompok item). */
 export const BOLD = '\u0002'
+/** Nominal yang digelapkan: seluruh sel dicetak hitam tanpa angka (PO/RO untuk Store, 0155). Dipakai sebagai mata uang dokumen. */
+export const MASK = '\u0003'
 const renderText = (v: string): ReactNode => {
+  if (v === MASK) return null
   if (v.startsWith(BOLD)) return <b>{v.slice(1)}</b>
   if (v.includes('\u0001')) { const [sym, n] = v.split('\u0001'); return <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><span>{sym}</span><span>{n}</span></span> }
   return v
@@ -204,6 +207,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         const centered = itemIdx === undefined && !!spec.center?.includes(c.a)
         const txt = centered ? cellText(c, itemIdx).trim() : cellText(c, itemIdx)
         const st = { ...sty(c.s) }
+        if (txt === MASK) st.background = '#000'
         if (wideCs) { const last = byRC[tr + ',' + (ci + wideCs - 1)]; if (last) st.borderRight = sty(last.s).borderRight }
         if (centered) st.textAlign = 'center'
         if (itemIdx === undefined && spec.scale?.[c.a]) st.fontSize = `${(parseFloat(String(st.fontSize)) * spec.scale[c.a]).toFixed(1)}px`

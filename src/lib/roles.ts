@@ -1,4 +1,4 @@
-import type { DocType, MtKind, MtSource, Role } from './types'
+import type { AuditRow, DocType, MtKind, MtSource, Role } from './types'
 
 export const ROLES: Role[] = ['sales', 'store', 'ppic_workshop', 'ppic_hangar', 'engineering', 'production', 'purchasing', 'quality', 'maintenance_manager']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
    READ = akses halaman BAWAAN; akses efektif per divisi dapat diubah Maintenance Manager (saklar on/off) dan
    dibaca dari server lewat my_access(). Keamanan sebenarnya tetap ditegakkan RLS & RPC. */
 const ALL = ROLES
-export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price' | 'qs' | 'any', Role[]> = {
+export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price' | 'exim' | 'qs' | 'any', Role[]> = {
   // Sesuai pembagian tugas dari Maintenance Manager: Sales RQ/SQ · Store RN, PDR, MT, PL, DO (tanpa harga Sales/Purchasing) ·
   // PPIC Bizhub JO + rekap US · PPIC Hangar MT & JO · Engineering Master PN & review PN baru · Production MT & PL · Purchasing PO, RO + rekap stok.
   part_number: ALL, pn_request: ALL, customer: ALL, vendor: ALL,
@@ -20,8 +20,9 @@ export const READ: Record<DocType | 'ledger' | 'admin' | 'stock' | 'stock_price'
   us: ['ppic_workshop', 'ppic_hangar', 'maintenance_manager'],
   stock: ['store', 'purchasing', 'maintenance_manager'],
   stock_price: ['purchasing', 'maintenance_manager'],   // tetap, tidak dapat diubah lewat saklar akses halaman (0131)
-  po: ['purchasing', 'maintenance_manager'],
-  ro: ['purchasing', 'maintenance_manager'],
+  po: ['purchasing', 'store', 'maintenance_manager'],   // Store: lihat saja, harga digelapkan (0155)
+  ro: ['purchasing', 'store', 'maintenance_manager'],
+  exim: ['purchasing', 'maintenance_manager'],          // mengikuti saklar PO, kecuali Store (berisi biaya)
   rn: ['store', 'ppic_workshop', 'quality', 'maintenance_manager'],   // PPIC Workshop: lihat saja (0136)
   pdr: ['store', 'quality', 'maintenance_manager'],
   pl: ['store', 'production', 'maintenance_manager'],
@@ -68,11 +69,19 @@ export const ACCESS_PAGES: { key: keyof typeof READ; label: string; note?: strin
 ]
 export type PageAccess = Partial<Record<string, boolean>> | null
 
+/** Store melihat PO & RO tanpa harga: nominal digelapkan di halaman detail dan cetakan (0155). */
+export const hidePrice = (role: Role | null | undefined) => role === 'store'
+/** Riwayat PO/RO untuk divisi tanpa hak melihat harga: discount dan rincian nominal tidak ikut tampil. */
+export const auditFor = (role: Role | null | undefined, a: AuditRow): AuditRow =>
+  hidePrice(role) && (a.doc_type === 'po' || a.doc_type === 'ro')
+    ? { ...a, details: {}, ...('disc_pct' in (a.details ?? {}) ? { from_status: null, to_status: null } : {}) } : a
+
 /** Akses halaman efektif: peta dari server (my_access) bila tersedia, selain itu matriks bawaan. */
-export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pages?: PageAccess) => {
+export const canRead = (role: Role | null | undefined, d: keyof typeof READ, pages?: PageAccess): boolean => {
   if (!role) return false
   if (d === 'any') return true
   if (d === 'admin') return role === 'maintenance_manager'
+  if (d === 'exim') return !hidePrice(role) && canRead(role, 'po', pages)
   const v = pages?.[d]
   return typeof v === 'boolean' ? v : READ[d].includes(role)
 }

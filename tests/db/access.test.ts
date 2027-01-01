@@ -1,3 +1,4 @@
+import { NO_PRICE_COLS } from '@/lib/rules'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TestDb, type Role } from './harness'
 /* Akses halaman per divisi: saklar on/off oleh Maintenance Manager, ditegakkan di RLS (bukan hanya menu). */
@@ -15,6 +16,9 @@ describe('akses halaman per divisi', () => {
     const p = await access(u.production)
     expect(p).toMatchObject({ mt: true, pl: true, po: false, qs: false })
     expect((await access(u.quality)).qs).toBe(true)
+    // Store: halaman PO & RO tampil (0155); semua kolom tanpa harga yang dipakai aplikasi ada di tabelnya
+    expect(await access(u.store)).toMatchObject({ po: true, ro: true, quotation: false })
+    for (const [tb, c] of [['purchase_orders', NO_PRICE_COLS.po], ['po_items', NO_PRICE_COLS.po_items], ['repair_orders', NO_PRICE_COLS.ro], ['ro_items', NO_PRICE_COLS.ro_items]]) await t.as(u.store, `select ${c} from public.${tb}`)
     expect(Object.values(await access(u.maintenance_manager)).every(Boolean)).toBe(true)
   })
   it('hanya Maintenance Manager yang dapat mengatur; akses MM tidak dapat diubah', async () => {

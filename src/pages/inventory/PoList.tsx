@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Download, Plus, ShoppingCart } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { canDo } from '@/lib/roles'
+import { canDo, hidePrice } from '@/lib/roles'
 import { fmtDate } from '@/lib/format'
+import { NO_PRICE_COLS } from '@/lib/rules'
 import { useAction } from '@/hooks/useAsync'
 import { listAll } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
@@ -20,6 +21,7 @@ interface RekapPo {
   internal_ref: string; reference: string; currency: string; unit_price: number; po_status: string; imp_shipper: string; imp_awb: string; imp_ship_date: string | null; exim_note: string
   rn_date: string | null; rn_no: string | null; rn_qty: number | null; rn_uom: string | null; expiry_date: string | null; received_by_name: string | null; inspection_status: string | null
 }
+const REKAP_NO_PRICE = 'po_id,po_date,po_no,vendor_name,line_no,description,pn,qty,uom,condition,internal_ref,reference,po_status,imp_shipper,imp_awb,imp_ship_date,exim_note,rn_date,rn_no,rn_qty,rn_uom,expiry_date,received_by_name,inspection_status'
 // Urutan kolom mengikuti sheet "REKAP PO" pada workbook US COMP-REKAP PO DAN RO.
 const REKAP_PO: CsvColumn<RekapPo>[] = [
   { header: 'Date PO', value: (r) => r.po_date }, { header: 'PO Number', value: (r) => r.po_no }, { header: 'Name Vendor', value: (r) => r.vendor_name },
@@ -34,12 +36,13 @@ const REKAP_PO: CsvColumn<RekapPo>[] = [
 export default function PoList() {
   const nav = useNavigate(); const [sp] = useSearchParams(); const { role } = useAuth(); const toast = useToast(); const exp = useAction()
   const [status, setStatus] = useState(sp.get('status') ?? '')
+  const noPrice = hidePrice(role)
   const statuses = status === 'open' ? PO_OPEN : status ? [status] : []
-  const t = useServerTable<PurchaseOrder>({ table: 'purchase_orders', searchCols: ['no', 'vendor_name', 'reference', 'internal_ref'],
+  const t = useServerTable<PurchaseOrder>({ table: 'purchase_orders', select: noPrice ? NO_PRICE_COLS.po : undefined, searchCols: ['no', 'vendor_name', 'reference', 'internal_ref'],
     inValues: { status: statuses }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
     try {
-      const rows = await listAll<RekapPo>({ table: 'v_rekap_po', search: t.search, searchCols: ['po_no', 'vendor_name', 'reference', 'internal_ref', 'imp_awb', 'imp_shipper', 'exim_note', 'pn'],
+      const rows = await listAll<RekapPo>({ table: 'v_rekap_po', select: noPrice ? REKAP_NO_PRICE : undefined, search: t.search, searchCols: ['po_no', 'vendor_name', 'reference', 'internal_ref', 'imp_awb', 'imp_shipper', 'exim_note', 'pn'],
         inValues: { po_status: statuses }, order: { col: 'po_date', asc: true } })
       if (!rows.length) return toast('warning', 'Tidak ada data PO untuk diekspor.')
       rows.sort((a, b) => a.po_date.localeCompare(b.po_date) || a.po_no.localeCompare(b.po_no) || a.line_no - b.line_no || (a.rn_no ?? '').localeCompare(b.rn_no ?? ''))
@@ -53,7 +56,7 @@ export default function PoList() {
     { key: 'date', header: 'Date', sortKey: 'po_date', cell: (o) => fmtDate(o.po_date) },
     { key: 'vendor', header: 'Vendor', sortKey: 'vendor_name', cell: (o) => o.vendor_name },
     { key: 'ref', header: 'Internal ref (MT)', cell: (o) => <span className="font-mono text-[12px]">{o.internal_ref || '-'}</span> },
-    { key: 'cur', header: 'Currency', cell: (o) => o.currency },
+    ...(noPrice ? [] : [{ key: 'cur', header: 'Currency', cell: (o: PurchaseOrder) => o.currency }]),
     { key: 'awb', header: 'AWB (Exim)', cell: (o) => <span className="font-mono text-[12px]">{o.imp_awb || '-'}</span> },
     { key: 'st', header: 'Status', sortKey: 'status', cell: (o) => <Badge>{o.status}</Badge> },
   ]

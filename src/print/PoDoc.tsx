@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { fdate, num } from '@/forms/fmt'
-import { logoUrl } from '@/forms/GridForm'
+import { logoUrl, MASK } from '@/forms/GridForm'
 import { PO_DOCS, type POPrint } from '@/forms/dto'
 import { poTotalRows, poTotals } from '@/lib/rules'
 
@@ -50,7 +50,7 @@ const price = (n: number) => { const s = String(Math.round(n * 10000) / 10000); 
 /** fit = jumlah karakter yang muat pada ukuran huruf normal; angka panjang (mis. IDR milyaran) dikecilkan agar tidak keluar garis kolom. */
 function Amt({ cur, v, unit, bold, fit = 16 }: { cur: string; v: number; unit?: boolean; bold?: boolean; fit?: number }) {
   const t = v === 0 && !unit ? '-' : unit ? price(v) : num(v, 2)
-  if (!cur) return null   // form kosong (Preview Form): kolom harga dibiarkan kosong
+  if (!cur || cur === MASK) return null   // form kosong (Preview Form): kolom harga dibiarkan kosong
   const n = cur.length + 2 + t.length
   return <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4, fontWeight: bold ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', fontSize: n > fit ? `${Math.max(0.6, fit / n)}em` : undefined }}><span>{cur}</span><span>{t}</span></div>
 }
@@ -66,6 +66,8 @@ function shipBlock(lines: string[], attn: string): { t: string; b?: boolean }[] 
 const Lines = ({ rows }: { rows: { t: string; b?: boolean }[] }) => <div style={{ fontSize: 10, lineHeight: 1.75, padding: '6px 4px 0' }}>{rows.map((r, i) => <div key={i} style={{ fontWeight: r.b ? 700 : 400, whiteSpace: 'pre-wrap' }}>{r.t}</div>)}</div>
 
 export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['items']; page: number; pages: number }) {
+  /** Sel nominal: hitam tanpa angka bila harga disembunyikan (Store, 0155). */
+  const amt = (s: CSSProperties) => td(d.cur === MASK ? { ...s, background: '#000' } : s)
   const first = page === 0; const last = page === pages - 1
   const t = poTotals(d.items.map((i) => ({ qty: i.qty, unit_price: i.price })), d.vatRate, d.disc, { shipping: d.shipping, bank: d.bank, misc: d.misc, discPct: d.discPct })
   const base = d.items.indexOf(items[0])
@@ -115,7 +117,7 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
             const row = <tr key={`i${n}`} style={{ height: 16 }}>
               <td style={td({ textAlign: 'center' })}>{n}</td><td style={td({ wordBreak: 'break-word' })}>{i.desc}</td><td style={td({ wordBreak: 'break-all' })}>{i.pn}</td>
               <td style={td({ textAlign: 'center' })}>{Number.isInteger(i.qty) ? num(i.qty, 0) : num(i.qty, 3).replace(/0+$/, '')}</td><td style={td({ textAlign: 'center' })}>{i.uom}</td><td style={td({ textAlign: 'center' })}>{i.cond}</td>
-              <td style={td({ textAlign: 'center' })}>{i.lead}</td><td style={td({ padding: '2px 3px' })}><Amt cur={d.cur} v={i.price} unit fit={16} /></td><td style={td({ padding: '2px 3px' })}><Amt cur={d.cur} v={Math.round(i.qty * i.price * 100) / 100} fit={17} /></td>
+              <td style={td({ textAlign: 'center' })}>{i.lead}</td><td style={amt({ padding: '2px 3px' })}><Amt cur={d.cur} v={i.price} unit fit={16} /></td><td style={amt({ padding: '2px 3px' })}><Amt cur={d.cur} v={Math.round(i.qty * i.price * 100) / 100} fit={17} /></td>
             </tr>
             const rem = i.remarks?.trim() ? <tr key={`r${n}`} style={{ height: 15 }}><td style={td()} /><td style={td({ whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}>{i.remarks.trim()}</td>{[0, 1, 2, 3, 4, 5, 6].map((x) => <td key={x} style={td()} />)}</tr> : null
             return rem ? [row, rem] : [row]
@@ -141,11 +143,11 @@ export function PODoc({ d, items, page, pages }: { d: POPrint; items: POPrint['i
                     {[d.internalRef, ...d.commentLines].filter((x, j) => j > 0 || x.trim()).map((x, j) => <div key={j} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{x || ' '}</div>)}
                   </div>
                 </td>}
-                <td style={td({ fontSize: 10.5, padding: '0 4px' })}>{k}</td><td style={td({ fontSize: 10.5, padding: '0 6px' })}><Amt cur={d.cur} v={v} fit={22} /></td>
+                <td style={td({ fontSize: 10.5, padding: '0 4px' })}>{k}</td><td style={amt({ fontSize: 10.5, padding: '0 6px' })}><Amt cur={d.cur} v={v} fit={22} /></td>
               </tr>))}
             <tr style={{ height: 34 }}>
               <td style={td({ fontSize: 10.5, lineHeight: 1.3 })}>{d.externalRef.trim() ? <><b>External Ref :</b> {d.externalRef.trim()}</> : null}</td>
-              <td style={td({ fontWeight: 700, fontSize: 11 })}>Grand Total</td><td style={td({ fontSize: 11, padding: '0 6px' })}><Amt cur={d.cur} v={t.total} bold fit={20} /></td>
+              <td style={td({ fontWeight: 700, fontSize: 11 })}>Grand Total</td><td style={amt({ fontSize: 11, padding: '0 6px' })}><Amt cur={d.cur} v={t.total} bold fit={20} /></td>
             </tr>
           </tbody>
         </table>

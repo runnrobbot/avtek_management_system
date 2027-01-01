@@ -17,7 +17,7 @@ const TECH_KEYS = new Set(['className', 'key', 'to', 'href', 'id', 'type', 'tabl
 const looksText = (s, jsx = false) => {
   const t = s.replace(/\s+/g, ' ').trim()
   if (t.length < 2 || !/[A-Za-z]/.test(t)) return false
-  if (!jsx && /^[a-z0-9_.:/-]+$/.test(t)) return false                     // identifier / route / key
+  if (!jsx && /^[a-z0-9_.:/,-]+$/.test(t)) return false                     // identifier / route / key / daftar kolom
   if (/^[A-Z0-9_]+$/.test(t) && t.length <= 4) return false          // kode singkat (PO, RO, MT)
   if (/^(https?:|\/|#|@|data:|\.\/)/.test(t)) return false
   if (/^[\w-]+(\s+[\w-:/[\]().%]+)*$/.test(t) && /\b(px|py|mt|mb|ml|mr|bg|text|flex|grid|rounded|border|gap|w|h|items|justify)-/.test(t)) return false   // kelas CSS

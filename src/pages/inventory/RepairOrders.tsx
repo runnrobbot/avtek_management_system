@@ -9,9 +9,10 @@ import { listAll, mayRead, must, NO_ACCESS, rpc } from '@/services/db'
 import { downloadExcelCsv, toTsv, type CsvColumn } from '@/lib/csv'
 import { EximPanel } from '@/components/EximPanel'
 import { CostPanel } from '@/components/CostPanel'
-import { canDo, canRead } from '@/lib/roles'
+import { canDo, canRead, hidePrice } from '@/lib/roles'
 import { fmtDate, fmtMoney, fmtQty } from '@/lib/format'
-import { poDiscOf, roTotals, vendorLines } from '@/lib/rules'
+import { NO_PRICE_COLS, poDiscOf, roTotals, vendorLines } from '@/lib/rules'
+import { HiddenPrice } from '@/components/HiddenPrice'
 import { DiscInput } from '@/components/PoCostFields'
 import type { MaterialTicket, MtItem, RepairOrder, RoItem, UsComponent, Vendor } from '@/lib/types'
 import { StatusPage } from '@/components/ui/StatusPage'
@@ -52,7 +53,7 @@ const REKAP_RO: CsvColumn<RekapRo>[] = [
 
 function RoList() {
   const nav = useNavigate(); const { role } = useAuth(); const [status, setStatus] = useState(''); const toast = useToast(); const exp = useAction()
-  const t = useServerTable<RepairOrder>({ table: 'repair_orders', searchCols: ['no', 'vendor_name', 'reference', 'eo_no', 'scope'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
+  const t = useServerTable<RepairOrder>({ table: 'repair_orders', select: hidePrice(role) ? NO_PRICE_COLS.ro : undefined, searchCols: ['no', 'vendor_name', 'reference', 'eo_no', 'scope'], eq: { status }, defaultSort: { col: 'created_at', asc: false } })
   const exportRekap = () => exp.run(async () => {
     try {
       const rows = await listAll<RekapRo>({ table: 'v_rekap_ro', search: t.search, searchCols: ['ro_no', 'vendor_name', 'scope', 'exp_awb', 'imp_awb', 'exim_note', 'pn', 'sn'],
@@ -200,10 +201,10 @@ function RoForm() {
 }
 
 function RoDetail() {
-  const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth()
+  const { id = '' } = useParams(); const nav = useNavigate(); const { role } = useAuth(); const noPrice = hidePrice(role)
   const { data, error, loading, reload } = useAsync(async () => {
-    const r = await must<RepairOrder>(sb().from('repair_orders').select('*').eq('id', id).single())
-    const items = await must<RoItem[]>(sb().from('ro_items').select('*').eq('ro_id', id).order('line_no'))
+    const r = await must<RepairOrder>(sb().from('repair_orders').select(noPrice ? NO_PRICE_COLS.ro : '*').eq('id', id).single())
+    const items = await must<RoItem[]>(sb().from('ro_items').select(noPrice ? NO_PRICE_COLS.ro_items : '*').eq('ro_id', id).order('line_no'))
     const comp = await mayRead<UsComponent>('us_components', r.us_component_id)
     const mts = await must<{ mt_id: string; material_tickets: { no: string } | null }[]>(sb().from('ro_items').select('mt_id, material_tickets(no)').eq('ro_id', id).not('mt_id', 'is', null))
     const dos = canRead(role, 'do') ? await must<{ id: string; no: string; do_date: string; status: string }[]>(sb().from('delivery_orders').select('id, no, do_date, status').eq('ro_id', id).order('created_at')) : null
@@ -213,12 +214,13 @@ function RoDetail() {
   if (error || !data) return <PageBody><ErrorState error={error ?? new Error('RO tidak ditemukan.')} retry={reload} /></PageBody>
   const { r, items, comp, dos, mts } = data
   const tot = roTotals(items, r.vat_rate, r.discount)
+  const money = (n: number) => (noPrice ? <HiddenPrice /> : fmtMoney(n, r.currency || 'IDR'))
   const cols: Column<RoItem>[] = [
     { key: 'pn', header: 'Part Number', mobile: 'title', cell: (i) => <><span className="font-mono">{i.pn}</span><TempStockTag /><span className="block text-xs text-ink-500">{i.description}</span></> },
     { key: 'sn', header: 'Serial Number', cell: (i) => i.sn || '-' },
     { key: 'qty', header: 'Qty/UOM', align: 'right', cell: (i) => `${fmtQty(i.qty)} ${i.uom}` },
     { key: 'rem', header: 'Remaks', cell: (i) => i.remarks || '-' },
-    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : fmtMoney(i.unit_price, r.currency || 'IDR')) },
+    { key: 'price', header: 'Unit price', align: 'right', cell: (i) => (i.package_detail ? <span className="text-xs text-ink-500">Rincian paket</span> : noPrice ? <HiddenPrice /> : fmtMoney(i.unit_price, r.currency || 'IDR')) },
     { key: 'rcv', header: 'Diterima', align: 'right', cell: (i) => fmtQty(i.qty_received) },
   ]
   return (
@@ -237,17 +239,17 @@ function RoDetail() {
         <Card title="Item" pad={false}>
           <DataTable columns={cols} rows={items} />
           <dl className="ml-auto w-full max-w-xs space-y-1 px-4 py-3 text-[13px]">
-            <div className="flex justify-between"><dt>Sub Total</dt><dd>{fmtMoney(tot.sub, r.currency || 'IDR')}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{fmtMoney(tot.discount, r.currency || 'IDR')}</dd></div>
-            <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{fmtMoney(tot.ppn, r.currency || 'IDR')}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{fmtMoney(tot.grand, r.currency || 'IDR')}</dd></div>
+            <div className="flex justify-between"><dt>Sub Total</dt><dd>{money(tot.sub)}</dd></div><div className="flex justify-between text-ink-500"><dt>Discount{r.disc_pct !== null && r.disc_pct !== undefined ? ` (${Number(r.disc_pct)}%)` : ''}</dt><dd>{money(tot.discount)}</dd></div>
+            <div className="flex justify-between"><dt>PPN ({r.vat_rate}%)</dt><dd>{money(tot.ppn)}</dd></div><div className="flex justify-between border-t border-ink-200 pt-1 font-bold"><dt>Grand Total</dt><dd>{money(tot.grand)}</dd></div>
           </dl>
           <ItemNotesView notes={Array.isArray(r.item_notes) ? r.item_notes : r.item_note ? [r.item_note] : []} />
         </Card>
-        <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />
+        {!noPrice && <CurrencyPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} printCur={r.print_currency} rate={r.fx_rate} printRate={r.print_fx_rate} total={tot.grand} canEdit={false} onSaved={reload} />}
         {dos && <Card title="DO ke vendor" pad={false}>{dos.length === 0 ? <p className="p-4 text-[13px] text-ink-500">Belum ada DO yang merujuk RO ini.</p>
           : <ul className="divide-y divide-ink-100">{dos.map((d) => <li key={d.id}><Link to={`/delivery/${d.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-ink-50"><span className="font-mono text-[13px] font-semibold">{d.no}</span>{d.status === 'Rejected' && <Badge tone="red">Ditolak</Badge>}<span className="ml-auto text-xs text-ink-500">{fmtDate(d.do_date)}</span></Link></li>)}</ul>}</Card>}
-        <EximPanel doc="ro" id={r.id} />
-        <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} />
-        <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />
+        {!noPrice && <><EximPanel doc="ro" id={r.id} />
+        <CostPanel doc="ro" id={r.id} currency={r.currency || 'IDR'} rate={r.cost_fx_rate} otherCosts={r.other_costs ?? []} stamp={r} canEdit={false} /></>}
+        {!noPrice && <AttachmentsPanel docType="ro" docId={r.id} canUpload={canDo(role, 'ro.create')} />}
         <AuditTrail docType="ro" docId={r.id} />
       </PageBody>
     </>
@@ -255,5 +257,6 @@ function RoDetail() {
 }
 
 export default function RepairOrders() {
-  return <Routes><Route index element={<RoList />} /><Route path="new" element={<RoForm />} /><Route path=":id" element={<RoDetail />} /><Route path=":id/edit" element={<RoEdit />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
+  const { role } = useAuth(); const edit = canDo(role, 'ro.create')
+  return <Routes><Route index element={<RoList />} /><Route path="new" element={edit ? <RoForm /> : <StatusPage code={403} />} /><Route path=":id" element={<RoDetail />} /><Route path=":id/edit" element={edit ? <RoEdit /> : <StatusPage code={403} />} /><Route path="*" element={<StatusPage code={404} />} /></Routes>
 }

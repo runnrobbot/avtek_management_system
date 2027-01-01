@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { History } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
 import { fmtDateTime } from '@/lib/format'
-import { ROLE_LABEL, ROLES } from '@/lib/roles'
+import { auditFor, ROLE_LABEL, ROLES } from '@/lib/roles'
 import type { AuditRow } from '@/lib/types'
 import { PageBody, PageHeader } from '@/components/layout/AppShell'
 import { Badge, Card, EmptyState } from '@/components/ui/primitives'
@@ -10,6 +11,7 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar, useServerTab
 const DOC_TYPES = [['quotation', 'Quotation'], ['company', 'Company Address'], ['pn_request', 'Pengajuan PN'], ['part_number', 'Master PN'], ['customer', 'Customer'], ['vendor', 'Vendor'], ['mt', 'Material Ticket'], ['po', 'PO'], ['ro', 'RO'], ['rn', 'RN'], ['pl', 'Pick List'], ['do', 'DO'], ['jo', 'JO'], ['us', 'US Component'], ['so', 'Saldo awal'], ['qs', 'Quality System'], ['pdr', 'PDR'], ['profile', 'Pengguna']] as const
 
 export default function Audit() {
+  const { role: myRole } = useAuth()
   const [doc, setDoc] = useState(''); const [role, setRole] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
   const t = useServerTable<AuditRow>({ table: 'audit_log', searchCols: ['doc_no', 'action', 'user_name', 'related'], eq: { doc_type: doc, user_role: role }, gte: { at: from || undefined }, lte: { at: to ? `${to}T23:59:59` : undefined }, defaultSort: { col: 'id', asc: false }, pageSize: 30 })
   const cols: Column<AuditRow>[] = [
@@ -33,7 +35,7 @@ export default function Audit() {
             <input type="date" className="input w-auto" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Dari tanggal" />
             <input type="date" className="input w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Sampai tanggal" />
           </Toolbar>
-          <DataTable columns={cols} rows={t.rows} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} empty={<EmptyState icon={History} title="Belum ada catatan audit" />} />
+          <DataTable columns={cols} rows={t.rows?.map((a) => auditFor(myRole, a))} loading={t.loading} error={t.error} retry={t.reload} sort={t.sort} onSort={t.setSort} empty={<EmptyState icon={History} title="Belum ada catatan audit" />} />
           <Pagination page={t.page} pageSize={t.pageSize} count={t.count} onPage={t.setPage} />
         </Card>
       </PageBody>

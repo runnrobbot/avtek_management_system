@@ -61,6 +61,13 @@ export const poTotals = (items: { qty: number; unit_price: number }[], vatRate: 
 export const poChargesOf = (o: { shipping_cost?: number | null; bank_fee?: number | null; misc_charges?: number | null; disc_pct?: number | null }): PoCharges =>
   ({ shipping: Number(o.shipping_cost ?? 0), bank: Number(o.bank_fee ?? 0), misc: Number(o.misc_charges ?? 0), discPct: o.disc_pct === null || o.disc_pct === undefined ? null : Number(o.disc_pct) })
 /** Baris ringkasan total PO, urut sesuai rumus (Firman 18 Des): Sub Total → Disc → Vat → Shipping Cost → Bank fee → Misc Charge → (Grand Total). */
+/** Kolom PO/RO tanpa harga, total, kurs, dan biaya: yang diambil untuk divisi tanpa hak melihat harga (Store, 0155). */
+export const NO_PRICE_COLS = {
+  po: 'id,no,po_date,reference,vendor_name,vendor_lines,vendor_id,buyer,ship_via,method,terms,fob,comments,internal_ref,vat_rate,internal_note,status,cancel_reason,created_at,imp_awb,bill_lines,ship_lines,ship_attn,external_ref,delivery_docs,signer_name,signer_title,item_notes',
+  po_items: 'id,po_id,line_no,part_number_id,pn,description,qty,uom,condition,lead_time,qty_received,mt_id,mt_item_id,remarks,vendor_id,vendor_name',
+  ro: 'id,no,ro_date,reference,vendor_name,vendor_lines,vendor_id,bill_lines,ship_lines,buyer,ship_via,method,terms,fob,scope,eo_no,comments,vat_rate,us_component_id,jo_id,mt_id,status,created_at,exp_awb,imp_awb,signer_name,signer_title,item_note,item_notes',
+  ro_items: 'id,ro_id,line_no,part_number_id,pn,description,sn,qty,uom,remarks,qty_received,mt_id,mt_item_id,package_detail',
+} as const
 export const poTotalRows = (t: ReturnType<typeof poTotals>, vatRate: number, discPct?: number | null, opt: { vatAlways?: boolean; misc?: string } = {}): [string, number][] => [
   ['Sub Total', t.sub], [discPct === null || discPct === undefined ? 'Disc' : `Disc (${Number(discPct)}%)`, t.other],
   ...(opt.vatAlways || vatRate > 0 ? [[`Vat (${Number(vatRate)}%)`, t.vat] as [string, number]] : []),

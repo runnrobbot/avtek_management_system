@@ -3725,5 +3725,7 @@
 "Tiap header berisi satu atau lebih row part. PN dipilih dari Master atau diketik sendiri; PN yang tidak terdaftar tidak diajukan ke Engineering.": "Each header contains one or more part rows. Select the PN from the Master or type it; an unregistered PN is not submitted to Engineering.",
 "Tiap header berisi satu atau lebih row part. PN dipilih dari Master, diketik sendiri, atau dikosongkan; PN yang tidak terdaftar tidak diajukan ke Engineering.": "Each header contains one or more part rows. Select the PN from the Master, type it, or leave it blank; an unregistered PN is not submitted to Engineering.",
 "Opsional; judul header baru, dicetak tebal di atas baris tersebut. Baris di bawahnya yang kolom ini kosong menjadi row header yang sama.": "Optional; title of a new header, printed in bold above the row. Rows below it with this column blank become rows of the same header.",
-"Opsional; PN terdaftar memakai Description dari Master.": "Optional; a registered PN uses the Description from the Master."
+"Opsional; PN terdaftar memakai Description dari Master.": "Optional; a registered PN uses the Description from the Master.",
+"Harga disembunyikan": "Price hidden",
+"Harga, total, dan mata uang digelapkan untuk role Store.": "Prices, totals, and currency are blacked out for the Store role."
 }

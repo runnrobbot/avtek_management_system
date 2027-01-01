@@ -86,14 +86,14 @@ function Gate() {
           <Route path="/mt/new" element={g('mt', <MtForm />, canCreateMt(role, pages))} />
           <Route path="/mt/:id" element={g('mt', <MtDetail />)} />
           <Route path="/purchasing/po" element={g('po', <PoList />)} />
-          <Route path="/purchasing/po/new" element={g('po', <PoForm />)} />
+          <Route path="/purchasing/po/new" element={g('po', <PoForm />, canDo(role, 'po.create'))} />
           <Route path="/purchasing/po/:id" element={g('po', <PoDetail />)} />
-          <Route path="/purchasing/po/:id/edit" element={g('po', <PoEdit />)} />
+          <Route path="/purchasing/po/:id/edit" element={g('po', <PoEdit />, canDo(role, 'po.create'))} />
           <Route path="/purchasing/ro/*" element={g('ro', <RoPages />)} />
-          <Route path="/purchasing/exim" element={g('po', <EximDashboard />)} />
-          <Route path="/purchasing/exim/new" element={g('po', <EximForm />)} />
-          <Route path="/purchasing/exim/:id" element={g('po', <EximPreview />)} />
-          <Route path="/purchasing/exim/:id/edit" element={g('po', <EximForm key="edit" />)} />
+          <Route path="/purchasing/exim" element={g('exim', <EximDashboard />)} />
+          <Route path="/purchasing/exim/new" element={g('exim', <EximForm />)} />
+          <Route path="/purchasing/exim/:id" element={g('exim', <EximPreview />)} />
+          <Route path="/purchasing/exim/:id/edit" element={g('exim', <EximForm key="edit" />)} />
           <Route path="/purchasing/stock-prices" element={g('stock_price', <StockPrices />)} />
           <Route path="/receiving" element={g('rn', <RnList />)} />
           <Route path="/receiving/new" element={g('rn', <RnForm />, canDo(role, 'rn.create'))} />

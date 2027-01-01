@@ -6,7 +6,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { sb } from '@/lib/supabase'
 import { attachmentUrl, listAttachments, must, rpc, uploadAttachments } from '@/services/db'
 import { fmtDateTime } from '@/lib/format'
-import { ROLE_LABEL } from '@/lib/roles'
+import { auditFor, ROLE_LABEL } from '@/lib/roles'
 import { searchTerm } from '@/lib/rules'
 import type { AuditRow, Customer, DocType, JobOrder, PartNumber, Vendor } from '@/lib/types'
 import { Alert, Badge, Button, Card, ErrorState, Field, Skeleton } from './ui/primitives'
@@ -43,12 +43,13 @@ export function AttachmentsPanel({ docType, docId, canUpload, onUploaded }: { do
 }
 
 export function AuditTrail({ docType, docId, title = 'Riwayat & audit trail' }: { docType: string; docId: string; title?: string }) {
+  const { role } = useAuth()
   const { data, error, loading, reload } = useAsync(() => must<AuditRow[]>(sb().from('audit_log').select('*').eq('doc_type', docType).eq('doc_id', docId).order('id', { ascending: false })), [docType, docId])
   return (
     <Card title={<span className="inline-flex items-center gap-2"><History size={15} />{title}</span>}>
       {error ? <ErrorState error={error} retry={reload} /> : loading && !data ? <Skeleton rows={3} /> : !data?.length ? <p className="text-[13px] text-ink-500">Belum ada riwayat.</p> : (
         <ol className="relative space-y-4 border-l-2 border-ink-100 pl-5">
-          {data.map((a, i) => (
+          {data.map((row) => auditFor(role, row)).map((a, i) => (
             <motion.li key={a.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} className="relative">
               <span className="absolute -left-[27px] top-1 size-3 rounded-full border-2 border-white bg-brand-500 ring-2 ring-brand-100" />
               <p className="text-[13px] font-semibold text-ink-900">{a.action}{a.from_status || a.to_status ? <span className="ml-2 font-normal text-ink-500">{a.from_status ?? '–'} → {a.to_status ?? '–'}</span> : null}</p>

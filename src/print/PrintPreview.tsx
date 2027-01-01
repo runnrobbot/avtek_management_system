@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, FileText, Printer } from 'lucide-react'
+import { useAuth } from '@/auth/AuthProvider'
 import { useAsync } from '@/hooks/useAsync'
+import { hidePrice } from '@/lib/roles'
 import { Alert, Button, ErrorState, Spinner } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/overlay'
 import { buildDoc, type DocKind } from './build'
@@ -24,7 +26,8 @@ export function PrintButton({ kind, id, label = 'Preview & Cetak' }: { kind: Doc
 }
 
 export function PrintPreview({ kind, id, onClose }: { kind: DocKind; id: string; onClose: () => void }) {
-  const { data: doc, error, loading, reload } = useAsync(() => buildDoc(kind, id), [kind, id], { live: false })
+  const { role } = useAuth(); const noPrice = hidePrice(role)
+  const { data: doc, error, loading, reload } = useAsync(() => buildDoc(kind, id, noPrice), [kind, id, noPrice], { live: false })
   const [printing, setPrinting] = useState<DocBuild | null>(null)
   useEffect(() => { if (printing) printDoc(printing, () => setPrinting(null)) }, [printing])
   return (
