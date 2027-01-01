@@ -217,3 +217,17 @@ describe('PDR AT-059R1', () => {
     expect((h.match(/<col /g) ?? []).length).toBe(21)               // grid 21 kolom sesuai tabel Word
   })
 })
+
+it('RQ / SQ: nama dan alamat customer yang panjang turun baris, tidak menabrak kotak QUOTATION', () => {
+  const addr = 'Jl. Marsekal Suryadarma No. 8 Selapajang Jaya Kecamatan Neglasari Kota Tangerang Provinsi Banten 15127 Kawasan Bandara Internasional Soekarno Hatta'
+  const base = { no: 'X', date: '2027-01-01', issuer: { name: '', address: '', phone: '', email: '' }, customerLines: ['PT. CUSTOMER', addr, 'INDONESIA'], attention: 'Budi', reference: '', validUntil: '', paymentTerms: '', preparedBy: '', preparedTitle: '', cur: 'IDR', conditions: [], taxRate: 0, items: [] }
+  const rq = bindRQ(base).bound, sq = bindSQ(base).bound
+  for (const [b, rows] of [[rq, [13, 14, 15, 16, 17]], [sq, [14, 15, 16, 17, 18, 19]]] as const) {
+    const ls = rows.map((r) => b.cells[`C${r}`]).filter(Boolean)
+    expect(ls.join(' ')).toBe(`PT. CUSTOMER ${addr} INDONESIA`); expect(Math.max(...ls.map((l) => l.length))).toBeLessThanOrEqual(70); expect(b.scale).toEqual({})
+  }
+  expect(rq.cells.C18).toBe('Attn. : Budi'); expect(sq.cells.C20).toBe('Attn : Budi')
+  // sangat panjang: huruf dikecilkan, teks tetap utuh
+  const long = bindRQ({ ...base, customerLines: ['PT. CUSTOMER', `${addr} ${addr} ${addr}`, 'INDONESIA'] }).bound
+  expect([13, 14, 15, 16, 17].map((r) => long.cells[`C${r}`]).join(' ')).toContain('INDONESIA'); expect(long.scale!.C14).toBeLessThan(1)
+})

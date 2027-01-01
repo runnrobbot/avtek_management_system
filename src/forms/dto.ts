@@ -180,17 +180,40 @@ export const rqTotals = (p: { items: { qty: number; unitPrice: number }[]; taxRa
 export const RQ_SPEC: Spec = { key: 'RQ', data: ['C13:C18', 'J14:J19', 'B24:J51', 'B56:B60', 'I55:I57', 'C62'], itemSpan: ['H', 'I'], items: { first: 24, last: 51, mode: 'grow', styleRow: 31 }, head: [22, 22], logo: 'Picture 1', overlays: { workpkg: { from: 'C19', to: 'H20', font: 11, grow: true }, intro: { from: 'B21', to: 'J21', font: 13, grow: true }, conditions: { from: 'B56', to: 'G60', font: 11, grow: true }, custwo: { from: 'H70', to: 'I70', font: 13, grow: true, align: 'center' } }, images: { preparedSig: { from: 'B64', to: 'C68' }, customerSig: { from: 'H64', to: 'I68' } },
   // "Date :" (B62, kolom No. yang sempit) dan tanggal (C62) saling menimpa → satu teks di B62:D62
   merge: { B62: 'B62:D62' } }
+/** Perkiraan lebar teks KAPITAL (em) untuk Tahoma / Trebuchet MS, dengan sedikit cadangan. */
+const capsEm = (s: string, bold: boolean) => [...s.toUpperCase()].reduce((n, ch) => n + (/[WM@%]/.test(ch) ? 0.92 : /[IJ.,:;'()\-/ ]/.test(ch) ? 0.4 : /\d/.test(ch) ? 0.56 : 0.66), 0) * (bold ? 1.1 : 1)
+const wrapCaps = (s: string, max: number, px: number, bold: boolean): string[] => {
+  const w = (t: string) => capsEm(t, bold) * px; const out: string[] = []; let cur = ''
+  for (let word of s.split(/\s+/).filter(Boolean)) {
+    if (cur && w(`${cur} ${word}`) > max) { out.push(cur); cur = '' }
+    while (w(word) > max) { let k = word.length - 1; while (k > 1 && w(word.slice(0, k)) > max) k--; out.push(word.slice(0, k)); word = word.slice(k) }   // kata tanpa spasi yang melebihi lebar
+    cur = cur ? `${cur} ${word}` : word
+  }
+  return cur ? [...out, cur] : out
+}
+/** Blok customer RQ / SQ (kolom C, baris first sampai last): teks turun baris sebelum kotak QUOTATION di kanannya (max px).
+    Bila barisnya tidak cukup, hurufnya dikecilkan sampai muat. Baris attn = baris Attn. */
+function customerCells(lines: string[], attn: string, o: { first: number; last: number; attnRow: number; max: number; px: number }): { cells: Record<string, string>; scale: Record<string, number> } {
+  const rows = o.last - o.first + 1; const fit = (k: number) => lines.flatMap((l, i) => wrapCaps(l, o.max, o.px * k, i === 0))
+  let k = 1; while (k > 0.4 && fit(k).length > rows) k -= 0.05
+  // nama bisa memakan lebih dari satu baris: tetap tebal di baris lanjutannya
+  const nameRows = lines.length ? wrapCaps(lines[0], o.max, o.px * k, true).length : 0
+  const cells: Record<string, string> = {}; const scale: Record<string, number> = {}
+  fit(k).slice(0, rows).forEach((l, i) => { cells[`C${o.first + i}`] = (i > 0 && i < nameRows ? BOLD : '') + l; if (k < 1) scale[`C${o.first + i}`] = k })
+  cells[`C${o.attnRow}`] = attn; const aw = capsEm(attn, true) * o.px; if (aw > o.max) scale[`C${o.attnRow}`] = Math.max(0.5, o.max / aw)
+  return { cells, scale }
+}
 export function bindRQ(p: RQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: [...p.items, ...(p.itemNotes ?? [])], taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J14: p.no, J15: fdate(p.date, 'dd/mmm/yy'), J16: p.reference, J17: fdate(p.validUntil, 'dd/mmm/yy'), J18: p.paymentTerms, J19: p.preparedBy, B62: 'Date : ' + fdate(p.date, 'd-mmm-yy'), C62: '', H56: `Vat ( ${p.taxRate} % )`, I55: acct(p.cur, t.sub, dec), I56: acct(p.cur, t.tax, dec), I57: acct(p.cur, t.grand, dec), B69: p.preparedBy, B70: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { H69: `     ( ${p.customerName} )` } : {}) }
-  p.customerLines.slice(0, 4).forEach((l, i) => { c['C' + (13 + i)] = l }); c.C18 = p.attention ? 'Attn. : ' + p.attention : ''
+  const cust = customerCells(p.customerLines, p.attention ? 'Attn. : ' + p.attention : '', { first: 13, last: 17, attnRow: 18, max: 580, px: 14.7 }); Object.assign(c, cust.cells)
   c.J22 = lastHeader('TAT', p.items, p.items.some((i) => i.tat?.trim()))
   const intro = subjectLines(p.intro); if (intro.length) c.B21 = ''
   const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, E: i.pn, F: String(i.qty), G: i.uom, J: [i.tat, i.note?.trim()].filter(Boolean).join('\n') }),
     price)
   rows.push(...noteRows(p.itemNotes, 'F', 'G', price))
-  return { bound: { cells: c, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: condLines(p), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, scale: cust.scale, items: rows, overlays: { workpkg: workPackageLines(p.workPackage), intro, conditions: condLines(p), custwo: woLines(p, 'd-mmm-yy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 /** Blok PT kiri atas (B6:B9) sama posisinya pada RQ.431 dan SQ.151. */
 const issuerCells = (i: PrintIssuer): Record<string, string> => ({ B6: i.name, B7: i.address, B8: i.phone ? `Telp: ${i.phone}` : '', B9: i.email ? `Email : ${i.email}` : '' })
@@ -204,14 +227,14 @@ export const SQ_SPEC: Spec = { key: 'SQ', fit: ['J23'], scale: { K23: 0.75 }, da
 export function bindSQ(p: SQPrint): { bound: Bound; pages: number } {
   const t = rqTotals({ items: [...p.items, ...(p.itemNotes ?? [])], taxRate: p.taxRate }); const dec = p.cur === 'IDR' ? 0 : 2
   const c: Record<string, string> = { J15: p.no, J16: fdate(p.date, 'd mmmm yyyy'), J17: p.reference, J18: fdate(p.validUntil, 'd mmmm yyyy'), J19: p.paymentTerms, J20: p.preparedBy, H29: `VAT (${p.taxRate}%)`, I28: acct(p.cur, t.sub, dec), I29: acct(p.cur, t.tax, dec), I30: acct(p.cur, t.grand, dec), C42: p.preparedBy, C43: p.preparedTitle, ...issuerCells(p.issuer), ...(p.customerName ? { I42: `( ${p.customerName} )` } : {}) }
-  p.customerLines.slice(0, 5).forEach((l, i) => { c['C' + (14 + i)] = l }); c.C20 = p.attention ? 'Attn : ' + p.attention : ''
+  const cust = customerCells(p.customerLines, p.attention ? 'Attn : ' + p.attention : '', { first: 14, last: 19, attnRow: 20, max: 560, px: 14.7 }); Object.assign(c, cust.cells)
   c.J23 = 'Lead Time'; c.K23 = 'Remarks'
   const intro = subjectLines(p.intro); if (intro.length) c.B22 = ''
   const price = (i: { qty: number; unitPrice: number }) => ({ H: acct(p.cur, i.unitPrice, dec), I: acct(p.cur, round2(i.qty * i.unitPrice), dec) })
   const rows = itemRows(p.items, (i) => ({ C: i.desc, D: i.pn, E: String(i.qty), F: i.uom, G: i.cond, J: i.lead ?? '', K: i.note?.trim() ?? '' }),
     price)
   rows.push(...noteRows(p.itemNotes, 'E', 'F', price))
-  return { bound: { cells: c, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
+  return { bound: { cells: c, scale: cust.scale, items: rows, overlays: { intro, conditions: condLines(p), custwo: woLines(p, 'd mmmm yyyy') }, images: { preparedSig: p.preparedSig, customerSig: p.customerSig } }, pages: 1 }
 }
 
 // ---------- MT · AT-011 dan Pick List · AT-074 (tanpa workbook; mengikuti halaman PDF form)

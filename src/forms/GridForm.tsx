@@ -28,7 +28,7 @@ export interface Spec {
   itemSpan?: string[]                  // kolom item yang digabung ke bawah untuk baris berurutan dengan `_pkg` sama (harga paket RO); teks dari baris pertama di halaman itu
 }
 /* Baris item dengan kunci `_wide: 'B:G'` digabung dari kolom B sampai G (mis. Notes item RO); teks dari kolom pertama. */
-export interface Bound { cells: Record<string, string>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
+export interface Bound { cells: Record<string, string>; /** pengali huruf per sel untuk dokumen ini (mis. alamat customer yang sangat panjang) */ scale?: Record<string, number>; items: Record<string, string>[]; text?: Record<string, string[]>; overlays?: Record<string, string[]>; images?: Record<string, string | null | undefined> }
 
 const colN = (s: string) => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
 const split = (a: string) => { const m = /^([A-Z]+)(\d+)$/.exec(a)!; return { c: colN(m[1]), r: +m[2], col: m[1] } }
@@ -207,6 +207,7 @@ export function GridForm({ spec, bound, itemsChunk, part }: { spec: Spec; bound:
         if (wideCs) { const last = byRC[tr + ',' + (ci + wideCs - 1)]; if (last) st.borderRight = sty(last.s).borderRight }
         if (centered) st.textAlign = 'center'
         if (itemIdx === undefined && spec.scale?.[c.a]) st.fontSize = `${(parseFloat(String(st.fontSize)) * spec.scale[c.a]).toFixed(1)}px`
+        if (itemIdx === undefined && bound.scale?.[c.a]) st.fontSize = `${(parseFloat(String(st.fontSize)) * bound.scale[c.a]).toFixed(1)}px`
         if (itemIdx === undefined && spec.padLeft?.[c.a]) st.paddingLeft = 3 + spec.padLeft[c.a]
         if (itemIdx === undefined && spec.valign?.[c.a]) { st.verticalAlign = spec.valign[c.a]; if (spec.valign[c.a] === 'bottom') st.paddingBottom = 2 }
         if (itemIdx !== undefined) { st.whiteSpace = 'pre-wrap'; st.wordBreak = 'break-word'; st.overflow = 'hidden' }
